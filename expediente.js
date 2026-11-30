@@ -10,18 +10,15 @@
   let current = null,
     tab = "resumen",
     revision = 0;
-  let sheetUrl = null;
   const sheetResult = dialog.querySelector("#exp-sheet-result");
   const sheetDialog = dialog.querySelector("#exp-sheet-dialog");
   sheetDialog.addEventListener("click", (event) => event.stopPropagation());
   sheetDialog.addEventListener("close", (event) => {
     event.stopPropagation();
-    clearSheet();
+    if (!sheetDialog.open) clearSheet();
   });
   function clearSheet() {
     if (sheetDialog.open) sheetDialog.close();
-    if (sheetUrl) URL.revokeObjectURL(sheetUrl);
-    sheetUrl = null;
     sheetResult.replaceChildren();
     sheetResult.hidden = true;
   }
@@ -49,25 +46,13 @@
         company,
         VSStorage.measurements.get().filter((m) => m.trabajo === job.id),
       ).output("blob");
-      sheetUrl = URL.createObjectURL(blob);
       const filename =
         "visita-" + String(job.id).replace(/[^a-z0-9_-]/gi, "-") + ".pdf";
-      sheetResult.innerHTML =
-        '<p>Tu hoja de visita está lista.</p><a target="_blank" rel="noopener" href="' +
-        sheetUrl +
-        '">Abrir e imprimir</a> <a download="' +
-        filename +
-        '" href="' +
-        sheetUrl +
-        '">Guardar PDF</a>';
       const file = new File([blob], filename, { type: "application/pdf" });
-      const status = sheetResult.querySelector("p");
-      status.setAttribute("role", "status");
-      status.textContent =
-        "Tu hoja de visita está lista. Pulsa Compartir PDF para enviarla como archivo adjunto por la aplicación que elijas.";
-      sheetResult.insertBefore(
-        VSSharePDF(file, sheetResult.querySelector("a[download]"), status),
-        sheetResult.querySelector("a"),
+      VSShowPDFActions(
+        sheetResult,
+        file,
+        "Tu hoja de visita está lista para compartir como archivo adjunto.",
       );
     } catch (error) {
       sheetResult.textContent = "No se pudo preparar la hoja: " + error.message;

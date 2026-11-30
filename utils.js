@@ -605,4 +605,14 @@ if (typeof window !== "undefined") {
     };
     return button;
   };
+  window.VSShowPDFActions = function (host, file, message) {
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.textContent = message;
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Guardar PDF";
+    save.onclick = () => window.VSDownloadFile(file);
+    host.replaceChildren(status, window.VSSharePDF(file, save, status), save);
+  };
 }

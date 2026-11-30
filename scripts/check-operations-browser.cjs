@@ -164,7 +164,9 @@ module.exports = async (page, context, root) => {
   await page.mouse.up();
   await submit();
   await dialog.locator('[data-op="close-pdf"]').click();
-  await dialog.locator("#operations-pdf a[download]").waitFor();
+  const closurePdf = dialog.locator("#operations-pdf");
+  await closurePdf.getByRole("button", { name: "Compartir PDF" }).waitFor();
+  assert.equal(await closurePdf.locator("a").count(), 0);
   const closure = await page.evaluate(
     () =>
       VSStorage.read(VSStorage.keys.trabajos, []).find((x) => x.id === "VS-OPS")
@@ -184,7 +186,7 @@ module.exports = async (page, context, root) => {
   await dialog.getByText("6 de 8 piezas recibidas", { exact: true }).waitFor();
   await dialog.locator('[data-op="panel"][data-value="montaje"]').click();
   await dialog.locator('[data-op="close-pdf"]').click();
-  await dialog.locator("#operations-pdf a[download]").waitFor();
+  await closurePdf.getByRole("button", { name: "Guardar PDF" }).waitFor();
   await dialog.locator('[data-op="overview"]').click();
   await dialog.getByText(/Entrega vencida:/).waitFor();
   await dialog.locator('[data-op="drafts"]').click();

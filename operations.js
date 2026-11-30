@@ -433,6 +433,7 @@
   }
 
   async function closePdf() {
+    const host = dialog.querySelector("#operations-pdf");
     const j = job(selected),
       c = j.operativa.cierre,
       doc = pdfBase("PARTE DE MONTAJE", j);
@@ -484,7 +485,16 @@
         dimensions.height * scale,
       );
     }
-    offerPdf(doc, `montaje-${j.id}.pdf`);
+    if (!dialog.open || !host.isConnected) return;
+    const file = new File([doc.output("blob")], `montaje-${j.id}.pdf`, {
+      type: "application/pdf",
+    });
+    VSShowPDFActions(
+      host,
+      file,
+      "El parte de montaje está listo para compartir como archivo adjunto.",
+    );
+    host.scrollIntoView({ block: "nearest" });
   }
   const dataURL = (blob) =>
     new Promise((resolve, reject) => {

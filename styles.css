@@ -4729,13 +4729,9 @@ html {
   display: none;
 }
 
-#exp-sheet-result a {
-  display: inline-block;
-  padding: 10px 14px;
+#exp-sheet-result button,
+#operations-pdf button {
   margin: 4px 6px 0 0;
-  border: 1px solid currentColor;
-  border-radius: 8px;
-  text-decoration: none;
 }
 #exp-sheet-result p {
   margin: 0 0 6px;
@@ -4756,14 +4752,9 @@ html {
   background: #dfece3;
 }
 .exp-header-actions [data-exp-sheet]:focus-visible,
-#exp-sheet-result a:focus-visible {
+#exp-sheet-result button:focus-visible {
   outline: 3px solid #15523e;
   outline-offset: 3px;
-}
-#exp-sheet-result a {
-  color: #15523e;
-  border-color: #c7d9ce;
-  font-size: 14px;
 }
 
 /* Preferencias personales del inicio */

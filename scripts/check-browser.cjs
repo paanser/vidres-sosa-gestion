@@ -1016,12 +1016,42 @@ async function checkMobileFields(page) {
   );
   const sheet = page.locator("#exp-sheet-result");
   await sheet
-    .getByText("Tu hoja de visita está lista.", { exact: false })
+    .getByText(
+      "Tu hoja de visita está lista para compartir como archivo adjunto.",
+    )
     .waitFor();
+  const shareSheet = sheet.getByRole("button", { name: "Compartir PDF" });
+  assert.equal(await sheet.locator("a").count(), 0);
+  await page.evaluate(() => {
+    navigator.canShare = ({ files }) => files[0] instanceof File;
+    navigator.share = async (payload) => {
+      const [file] = payload.files;
+      window.sharedSheet = {
+        keys: Object.keys(payload),
+        name: file.name,
+        type: file.type,
+        header: await file.slice(0, 5).text(),
+      };
+    };
+  });
+  await shareSheet.click();
+  await page.waitForFunction(() => window.sharedSheet);
+  const sharedSheet = await page.evaluate(() => window.sharedSheet);
+  assert.deepEqual(sharedSheet.keys, ["files"]);
+  assert.match(sharedSheet.name, /^visita-.*\.pdf$/);
+  assert.equal(sharedSheet.type, "application/pdf");
+  assert.equal(sharedSheet.header, "%PDF-");
+  await page.evaluate(() => {
+    navigator.canShare = () => false;
+  });
   const downloadReady = page.waitForEvent("download");
-  await sheet.locator("a[download]").click();
+  await shareSheet.click();
   const sheetDownload = await downloadReady;
-  assert.match(sheetDownload.suggestedFilename(), /^visita-.*\.pdf$/);
+  assert.equal(sheetDownload.suggestedFilename(), sharedSheet.name);
+  await page.evaluate(() => {
+    delete navigator.canShare;
+    delete navigator.share;
+  });
   const pdfBytes = await fs.readFile(await sheetDownload.path());
   assert.equal(pdfBytes.subarray(0, 5).toString(), "%PDF-");
   assert.ok(pdfBytes.length > 1000);

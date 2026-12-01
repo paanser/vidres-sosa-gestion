@@ -1,8 +1,6 @@
 "use strict";
 const RELEASE = "__BUILD_VERSION__";
-const VERSION = RELEASE.startsWith("__")
-  ? "20261201-partidas-presupuesto"
-  : RELEASE;
+const VERSION = RELEASE.startsWith("__") ? "20261201-diseno-2" : RELEASE;
 const PREFIX = "vidres-sosa:" + self.registration.scope + ":",
   CACHE = PREFIX + VERSION;
 const ASSETS = [
@@ -21,6 +19,8 @@ const ASSETS = [
   "backup.js",
   "tariffs.js",
   "tools.js",
+  "vendor/inter-latin-variable.woff2",
+  "vendor/inter-LICENSE.txt",
   "vendor/jspdf.umd.min.js",
   "vendor/jspdf.plugin.autotable.min.js",
   "brand-logo.js",

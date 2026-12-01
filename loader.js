@@ -86,6 +86,13 @@ function loadAsset(element, start, label) {
       : Promise.resolve();
     // Attach a handler now, even if authentication has not finished yet.
     styled.catch(() => {});
+    const font = document.createElement("link");
+    font.rel = "preload";
+    font.as = "font";
+    font.type = "font/woff2";
+    font.crossOrigin = "anonymous";
+    font.href = "vendor/inter-latin-variable.woff2";
+    document.head.appendChild(font);
     for (const name of modules) {
       const preload = document.createElement("link");
       preload.rel = "preload";

@@ -403,3 +403,8 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` (en una sola línea).
 | `white`, `#fff`                                                                        | `--vs-surface` para fondos y `--vs-on-accent` para texto blanco |
 
 - Verificación: 113 pruebas unitarias, Prettier, revisión de secretos, `git diff --check` y prueba de navegador completa con datos ficticios.
+
+## Paso 2 · Legibilidad y accesibilidad · 1 de diciembre de 2026
+
+- Inter variable se sirve desde el mismo origen con licencia OFL. Tamaño mínimo de 12 px para el texto de interfaz, texto secundario más oscuro e indicador de foco también en enlaces, selectores y elementos plegables.
+- Pendiente tras este paso: iconos, avisos, Inicio, esquema de color y módulos.

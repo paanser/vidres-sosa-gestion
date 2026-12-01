@@ -1,3 +1,11 @@
+@font-face {
+  font-family: Inter;
+  src: url("vendor/inter-latin-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   --vs-border-strong: #cbdcd1;
   --vs-border-soft: #d5dfd8;
@@ -52,7 +60,7 @@
   --vs-bg: #f4f6f5;
   --vs-border: #e0e8e3;
   --vs-text: #192b22;
-  --vs-muted: #65776c;
+  --vs-muted: #55675c;
   font-family:
     Inter,
     system-ui,
@@ -112,7 +120,7 @@ nav button:hover {
 }
 aside small {
   margin-top: auto;
-  color: #85928b;
+  color: var(--vs-muted);
   padding: var(--vs-space-20) 10px;
 }
 main {
@@ -427,10 +435,8 @@ footer {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible {
-  outline: 3px solid #4da87c;
+:is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid #28644a;
   outline-offset: 2px;
 }
 @media (max-width: 600px) {
@@ -529,7 +535,7 @@ textarea:focus-visible {
   background: #e6f3ea;
   color: #15583c;
   text-align: left;
-  font-size: 11px;
+  font-size: var(--vs-font-12);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -554,7 +560,7 @@ textarea:focus-visible {
     min-width: 490px;
   }
   .cal-job {
-    font-size: 10px;
+    font-size: var(--vs-font-12);
   }
 }
 
@@ -781,7 +787,7 @@ header {
 header .muted {
   letter-spacing: 1.2px;
   font-weight: 700;
-  font-size: 10px;
+  font-size: var(--vs-font-12);
 }
 .home-page .clients-page-heading > .muted {
   display: none;
@@ -876,14 +882,14 @@ textarea:focus {
   margin: var(--vs-space-4) 0 6px;
 }
 .quote-eyebrow {
-  font-size: 10px;
+  font-size: var(--vs-font-12);
   letter-spacing: 1.4px;
   font-weight: 800;
   color: var(--vs-green);
   margin: 0;
 }
 .quote-status {
-  font-size: 11px;
+  font-size: var(--vs-font-12);
   font-weight: 750;
   color: #996b1e;
   background: #fff5df;
@@ -977,7 +983,7 @@ textarea:focus {
   color: #365442;
 }
 .quote-metric-label {
-  font-size: 10px;
+  font-size: var(--vs-font-12);
   letter-spacing: 1px;
   text-transform: uppercase;
   font-weight: 800;
@@ -1200,7 +1206,7 @@ textarea:focus {
     font-size: 21px;
   }
   .quote-status {
-    font-size: 10px;
+    font-size: var(--vs-font-12);
     padding: 6px 9px;
   }
   .quote-lines-heading {
@@ -1997,7 +2003,7 @@ textarea:focus {
     gap: 0;
   }
   #expediente .exp-tabs button {
-    font-size: calc(10px * var(--vs-reading-scale));
+    font-size: calc(var(--vs-font-12) * var(--vs-reading-scale));
     padding-inline: 1px;
   }
   .exp-body {
@@ -3210,7 +3216,7 @@ nav button[data-page="criticos"].active {
   #quote-print table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 10px;
+    font-size: var(--vs-font-12);
   }
   #quote-print td,
   #quote-print th {
@@ -3860,7 +3866,7 @@ body:not(.authenticated) > #quote-print {
     color: #111;
   }
   #quote-print h2 {
-    font-size: 10px;
+    font-size: var(--vs-font-12);
     margin: 0 0 2mm;
   }
   #quote-print .quote-doc-reference {
@@ -3879,7 +3885,7 @@ body:not(.authenticated) > #quote-print {
     margin: 1.5mm 0;
   }
   #quote-print table {
-    font-size: 10px;
+    font-size: var(--vs-font-12);
     table-layout: auto;
   }
   #quote-print th {
@@ -3974,7 +3980,7 @@ input[data-measure] {
     justify-content: center;
     gap: 5px;
     white-space: nowrap;
-    font-size: clamp(10px, 2.9vw, var(--vs-font-12));
+    font-size: var(--vs-font-12);
     padding: var(--vs-space-8) 2px;
     min-height: 60px;
   }
@@ -5833,4 +5839,15 @@ select[name="estado"]:has(option:nth-child(6):checked) {
 
 [data-measure][data-quote-error] ~ .measure-feedback {
   display: none;
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+  :where(
+    button,
+    select,
+    textarea,
+    input:not([type="checkbox"], [type="radio"], [type="range"])
+  ):not([hidden]) {
+    min-height: 44px;
+  }
 }

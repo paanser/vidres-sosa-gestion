@@ -371,3 +371,35 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` (en una sola línea).
   recargo guardado a cero, actualización explícita, modos de pulido,
   normal/rápido, doble y persistencia tras recargar.
 - Publicación autorizada por el usuario mediante el workflow Pages existente.
+
+## Paso 1 · Sistema de diseño · 1 de diciembre de 2026
+
+- Variables de diseño reunidas al principio de `styles.css`. Los controles conservan la escala de lectura configurable. Los radios de 7 a 16 px pasan al valor más cercano de 8, 12 o 16 px. Se conservan los círculos y las píldoras.
+- Pendiente tras este paso: accesibilidad, iconos, avisos, Inicio, esquema de color y módulos.
+
+| Colores anteriores                                                                     | Variable                                                        |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `#15523e`, `#155b43`, `#116243`, `#155b40`, `#145942`                                  | `--vs-green`                                                    |
+| `#e0e8e3`, `#e3e9e6`, `#e2e9e5`, `#dce7df`, `#dce7e0`, `#dce8df`, `#dbe8df`, `#dbe9df` | `--vs-border`                                                   |
+| `#cbdcd1`, `#c7d9ce`, `#c7dace`, `#c5d8cc`, `#cadfd2`, `#c9dfd2`                       | `--vs-border-strong`                                            |
+| `#d5dfd8`, `#d8dfdc`, `#dce5df`                                                        | `--vs-border-soft`                                              |
+| `#f7faf8`, `#fafcfb`, `#f7f9f8`, `#f5f9f6`, `#f5f8f6`, `#f4f8f5`                       | `--vs-surface-subtle`                                           |
+| `#eff8f3`, `#eff8f2`, `#f2f8f4`                                                        | `--vs-surface-accent`                                           |
+| `#b42318`                                                                              | `--vs-error`                                                    |
+| `#fff1f0`                                                                              | `--vs-error-surface`                                            |
+| `#12844b`                                                                              | `--vs-success`                                                  |
+| `#865515`                                                                              | `--vs-warning`                                                  |
+| `#fff0d9`                                                                              | `--vs-warning-surface`                                          |
+| `#285b9b`                                                                              | `--vs-info`                                                     |
+| `#e5eeff`                                                                              | `--vs-info-surface`                                             |
+| `#7651a0`                                                                              | `--vs-status-production`                                        |
+| `#f1e7fc`                                                                              | `--vs-status-production-surface`                                |
+| `#246849`                                                                              | `--vs-status-finished`                                          |
+| `#e3f2e9`                                                                              | `--vs-status-finished-surface`                                  |
+| `#a34657`                                                                              | `--vs-status-rejected`                                          |
+| `#fbe6e9`                                                                              | `--vs-status-rejected-surface`                                  |
+| `#475569`                                                                              | `--vs-status-archived`                                          |
+| `#eceef0`                                                                              | `--vs-status-archived-surface`                                  |
+| `white`, `#fff`                                                                        | `--vs-surface` para fondos y `--vs-on-accent` para texto blanco |
+
+- Verificación: 113 pruebas unitarias, Prettier, revisión de secretos, `git diff --check` y prueba de navegador completa con datos ficticios.

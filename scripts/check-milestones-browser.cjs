@@ -123,18 +123,16 @@ module.exports = async (page) => {
         await page.locator(`[data-saved-quote="${id}"] summary`).click();
         await noQuoteMilestones();
       }
-      assert.equal(
-        await page
-          .locator(`[data-saved-quote="${id}"] [data-whatsapp]`)
-          .isVisible(),
-        true,
-      );
+      await page
+        .locator(`[data-saved-quote="${id}"] [data-whatsapp]`)
+        .waitFor();
       await page
         .locator(`[data-saved-quote="${id}"] button[data-load]`)
         .click();
       await page.locator(".quote-editor").waitFor();
       await noQuoteMilestones();
       await page.locator("#quote-close").click();
+      await page.locator(".quote-editor").waitFor({ state: "hidden" });
       await noQuoteMilestones();
     }
   }

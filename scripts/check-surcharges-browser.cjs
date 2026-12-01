@@ -36,10 +36,12 @@ module.exports = async (page) => {
   assert.equal(saved.pricing.surchargeRules.area5, false);
   assert.equal(saved.lines[0].surcharge_circles, true);
   await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
   await page.locator(`button[data-load="${saved.id}"]`).click();
   assert.match(await notice.textContent(), /50 %: desactivado/);
   assert.match(await notice.textContent(), /Círculos.*100 %/);
   await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
   await page.locator("#quote-quick").click();
   await page.locator('[data-field="doubleGlazing"]').check();
   await set("#quick-w", "3.000");
@@ -55,6 +57,7 @@ module.exports = async (page) => {
     /50 %: desactivado/,
   );
   await page.locator("#quick-close").click();
+  await page.locator(".quick-quote-editor").waitFor({ state: "hidden" });
   await page.evaluate(async (quote) => {
     const key = "vs-quote-prototype-v1";
     const legacyLine = {
@@ -101,6 +104,7 @@ module.exports = async (page) => {
     true,
   );
   await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
   const duplicate = page.locator('[data-duplicate="P-LEGACY-RECARGOS"]');
   const options = duplicate.locator("xpath=ancestor::details");
   if (await options.count()) await options.locator("summary").click();
@@ -115,6 +119,7 @@ module.exports = async (page) => {
   assert.match(await third.textContent(), /2.400 mm · 20 %: \d/);
   assert.match(await third.textContent(), /5 m² · 50 %: \d/);
   await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
   console.log(
     "PASS recargos: detección, tramo único, casillas, formas, presupuestos anteriores, duplicación y presupuesto rápido",
   );

@@ -461,6 +461,7 @@ module.exports = async function checkQuotes(page, context, root) {
     /12,50/,
   );
   await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
   const duplicate = page.locator(`[data-duplicate="${savedId}"]`);
   const options = duplicate.locator("xpath=ancestor::details");
   if (await options.count()) await options.locator("summary").click();
@@ -680,6 +681,7 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   // Reproduce un presupuesto de dos piezas, incluido el redondeo del cristal.
   await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
   const exampleId = "P-TEST-DESGLOSE";
   await page.evaluate(async (id) => {
     const key = "vs-quote-prototype-v1";

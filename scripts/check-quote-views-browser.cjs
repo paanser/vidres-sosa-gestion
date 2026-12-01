@@ -5,6 +5,7 @@ const path = require("node:path");
 module.exports = async (page, context, root) => {
   await page.evaluate(() => vidresNavigate("presupuestos"));
   await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
   const original = await page.evaluate(async () => {
     const key = "vidres-section-view-v1:" + VSAuth.user.id + ":presupuestos";
     const previous = {
@@ -40,15 +41,16 @@ module.exports = async (page, context, root) => {
   assert.equal(await page.locator("#quote-quick").isVisible(), true);
   assert.equal(await page.locator(".quote-saved-panel").isVisible(), true);
   await page.locator("#quote-quick").click();
-  assert.equal(await page.locator(".quick-quote-editor").isVisible(), true);
+  await page.locator(".quick-quote-editor").waitFor();
   assert.equal(await page.locator(".quote-editor").count(), 0);
   await page.locator("#quick-close").click();
+  await page.locator(".quick-quote-editor").waitFor({ state: "hidden" });
   assert.equal(await page.locator(".quote-editor").count(), 0);
-  assert.equal(await page.locator(".quote-saved-panel").isVisible(), true);
+  await page.locator(".quote-saved-panel").waitFor();
   await page.locator("#quote-new").click();
-  assert.equal(await page.locator(".quote-editor").isVisible(), true);
+  await page.locator(".quote-editor").waitFor();
   await page.locator("#quote-close").click();
-  assert.equal(await page.locator(".quote-editor").count(), 0);
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
   await page.locator("#quote-search").fill("Cliente de vistas");
   assert.equal(
     await page.locator("#section-customize-dialog").isVisible(),

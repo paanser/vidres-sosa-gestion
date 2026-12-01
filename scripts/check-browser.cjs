@@ -102,6 +102,21 @@ async function checkMobileFields(page) {
       });
     },
   );
+  await context.addInitScript(() => {
+    new MutationObserver(() => {
+      const question = document.querySelector("#vs-question[open]");
+      if (
+        question &&
+        !window.probarPregunta &&
+        question.querySelector("[data-question-field]").hidden
+      )
+        question.querySelector("[data-question-accept]").click();
+    }).observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["open"],
+    });
+  });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => d.accept());
@@ -847,8 +862,8 @@ async function checkMobileFields(page) {
   await page.locator("#form [name=descripcion]").fill("Prueba completa");
   await page.locator("#new-measure-add").click();
   assert.deepEqual(
-    await page.evaluate(() => {
-      const piece = vidresNewMeasures.read("TEST")[0];
+    await page.evaluate(async () => {
+      const piece = (await vidresNewMeasures.read("TEST"))[0];
       return [piece.ancho, piece.alto];
     }),
     [null, null],

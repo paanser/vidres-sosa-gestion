@@ -271,14 +271,16 @@ module.exports = async (page, context, root) => {
     });
     await page.evaluate(() => VSOperations.open("VS-OPS"));
   }
-  page.removeAllListeners("dialog");
-  page.once("dialog", (d) => d.accept("Plantilla de templado"));
   await dialog.locator('[data-op="template"]').click();
+  const question = page.getByRole("dialog", { name: "Nombre de la plantilla" });
+  await question
+    .getByRole("textbox", { name: "Nombre" })
+    .fill("Plantilla de templado");
+  await question.getByRole("button", { name: "Guardar" }).click();
   await dialog
     .locator("[data-op-message]")
     .filter({ hasText: "Plantilla guardada" })
     .waitFor();
-  page.on("dialog", (d) => d.accept());
   await dialog.locator('[data-op="close"]').click();
   await page.locator("#add").click();
   const templateId = await page.evaluate(

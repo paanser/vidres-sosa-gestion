@@ -55,14 +55,21 @@ module.exports = async function checkMeters(page, context, root) {
   assert.match(await page.locator(".quote-result").textContent(), /0.831 m/);
   await context.setOffline(false);
   await h.fill("0.830");
-  const refuse = (dialog) => dialog.dismiss();
-  page.removeAllListeners("dialog");
-  page.on("dialog", refuse);
+  await page.evaluate(() => (window.probarPregunta = true));
   await w.fill("12");
   await w.blur();
+  const question = page.getByRole("dialog", { name: "Confirmar acción" });
+  await question.waitFor();
+  await page.keyboard.press("Escape");
+  await question.waitFor({ state: "hidden" });
+  await page.waitForFunction(() =>
+    /Confirma/.test(
+      document.querySelector(".quote-editor input[data-measure]")
+        .validationMessage,
+    ),
+  );
   assert.match(await w.evaluate((el) => el.validationMessage), /Confirma/);
-  page.removeAllListeners("dialog");
-  page.on("dialog", (dialog) => dialog.accept());
+  await page.evaluate(() => (window.probarPregunta = false));
   await w.fill("1.234");
   await page.evaluate(() => {
     window.print = () => {};
@@ -206,8 +213,9 @@ module.exports = async function checkMeters(page, context, root) {
   );
   await keypad.locator("[data-kp-accept]").click();
   assert.deepEqual(
-    await page.evaluate(() => {
-      const d = vidresNewMeasures.read("VS-FICTICIO")[0].croquis.dims[0];
+    await page.evaluate(async () => {
+      const d = (await vidresNewMeasures.read("VS-FICTICIO"))[0].croquis
+        .dims[0];
       return { valor: d.valor, unit: d.unit };
     }),
     { valor: "1,234", unit: "m" },

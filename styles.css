@@ -5870,3 +5870,57 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+#vs-question {
+  width: min(440px, calc(100vw - 32px));
+  padding: var(--vs-space-24);
+  border: 1px solid var(--vs-border-strong);
+  border-radius: var(--vs-radius-16);
+  background: var(--vs-surface);
+  color: var(--vs-text);
+  box-shadow: var(--vs-shadow-dialog);
+}
+#vs-question::backdrop {
+  background: #10251b85;
+}
+#vs-question h2 {
+  margin: 0;
+  font-size: var(--vs-font-20);
+}
+#vs-question p {
+  overflow-wrap: anywhere;
+}
+#vs-question label:not([hidden]) {
+  display: grid;
+  gap: var(--vs-space-4);
+  margin-bottom: var(--vs-space-16);
+}
+.vs-question-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--vs-space-8);
+}
+.vs-question-actions button {
+  min-height: 44px;
+}
+.vs-notices {
+  position: fixed;
+  inset: auto var(--vs-space-16) calc(84px + env(safe-area-inset-bottom, 0px))
+    auto;
+  z-index: 1000;
+  max-width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.vs-notices:not(:empty) {
+  padding: var(--vs-space-12) var(--vs-space-16);
+  border-radius: var(--vs-radius-12);
+  background: var(--vs-green);
+  color: var(--vs-on-accent);
+  box-shadow: var(--vs-shadow-popover);
+  overflow-wrap: anywhere;
+}
+.vs-loading {
+  color: var(--vs-muted);
+  font-weight: 600;
+}

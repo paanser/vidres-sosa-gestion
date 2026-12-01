@@ -169,7 +169,7 @@
 
   async function createResponsibilityLetter() {
     const job = getJob();
-    if (!job) return alert("No se encontró el expediente.");
+    if (!job) return VSUI.notice("No se encontró el expediente.");
     const form = document.createElement("dialog");
     form.className = "responsibility-dialog";
     form.style.cssText =
@@ -233,7 +233,7 @@
     async function generate(save) {
       const fields = new FormData(form.querySelector("form"));
       const cliente = String(fields.get("cliente") || "").trim();
-      if (!cliente) return alert("Introduce el cliente.");
+      if (!cliente) return VSUI.notice("Introduce el cliente.");
       const doc = new jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
       const red = "#d9071b",
         green = "#00aa72",
@@ -756,7 +756,7 @@
       body.innerHTML =
         '<section class="exp-section"><div class="exp-section-head"><h3>Medidas en papel</h3><label class="exp-upload">' +
         VSUtils.icon("camara") +
-        ' Foto de medidas<input type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden></label><label class="exp-upload">Elegir de la galería<input type="file" accept="image/*" multiple data-exp-measure-photo hidden></label></div><p class="muted">Las fotos se guardan en el servidor privado y se incluyen en la copia completa.</p><div id="exp-paper-photos" class="measure-paper-grid">Cargando fotos…</div></section>' +
+        ' Foto de medidas<input type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden></label><label class="exp-upload">Elegir de la galería<input type="file" accept="image/*" multiple data-exp-measure-photo hidden></label></div><p class="muted">Las fotos se guardan en el servidor privado y se incluyen en la copia completa.</p><div id="exp-paper-photos" class="measure-paper-grid"><p class="vs-loading" role="status">Cargando fotos…</p></div></section>' +
         '<div class="exp-section"><div class="exp-section-head"><h3>Mediciones del expediente</h3><button class="primary" data-exp-draw-measure>' +
         VSUtils.icon("lapiz") +
         ' Dibujar medidas</button><button type="button" data-exp-add-measure>+ Añadir medida</button><button type="button" data-exp-quote-measures>Crear presupuesto desde medidas</button></div>' +
@@ -820,7 +820,7 @@
     }
     if (tab === "fotos") {
       body.innerHTML =
-        '<div class="exp-section"><div class="exp-section-head"><h3>Fotografías del trabajo</h3><label class="exp-upload">+ Añadir fotos<input id="exp-files" type="file" accept="image/*" multiple hidden></label></div><p class="muted">Las imágenes se comprimen antes de guardarse. Se guardan en el servidor privado y se incluyen en la copia completa.</p><div id="exp-photos" class="exp-gallery">Cargando fotos…</div></div>';
+        '<div class="exp-section"><div class="exp-section-head"><h3>Fotografías del trabajo</h3><label class="exp-upload">+ Añadir fotos<input id="exp-files" type="file" accept="image/*" multiple hidden></label></div><p class="muted">Las imágenes se comprimen antes de guardarse. Se guardan en el servidor privado y se incluyen en la copia completa.</p><div id="exp-photos" class="exp-gallery"><p class="vs-loading" role="status">Cargando fotos…</p></div></div>';
       try {
         const items = (await photos(jobId)).filter((p) => p.tipo !== "medidas");
         if (!active()) return;
@@ -884,7 +884,7 @@
     }
     if (tab === "documentos") {
       body.innerHTML =
-        '<section class="exp-section"><div class="exp-section-head"><h3>Documentos vinculados</h3><button type="button" data-exp-new-letter class="primary">+ Carta de responsabilidad</button><label class="exp-upload">+ Añadir documento<input id="exp-doc-files" type="file" accept=".pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,application/pdf" multiple hidden></label></div><p class="muted">Documentos privados compartidos entre dispositivos e incluidos en la copia completa. Máximo 8 MB por archivo.</p><div id="exp-doc-list">Cargando documentos…</div></section>';
+        '<section class="exp-section"><div class="exp-section-head"><h3>Documentos vinculados</h3><button type="button" data-exp-new-letter class="primary">+ Carta de responsabilidad</button><label class="exp-upload">+ Añadir documento<input id="exp-doc-files" type="file" accept=".pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,application/pdf" multiple hidden></label></div><p class="muted">Documentos privados compartidos entre dispositivos e incluidos en la copia completa. Máximo 8 MB por archivo.</p><div id="exp-doc-list"><p class="vs-loading" role="status">Cargando documentos…</p></div></section>';
       try {
         const items = await documentItems();
         if (!active() || tab !== "documentos") return;
@@ -1113,7 +1113,7 @@
         (m) => m.trabajo === current,
       );
       if (!pieces.length) {
-        alert("Añade primero una medida al expediente");
+        VSUI.notice("Añade primero una medida al expediente");
         return;
       }
       dialog.close();
@@ -1130,15 +1130,16 @@
       try {
         await openDocument(b.dataset.expDocOpen);
       } catch {
-        alert("No se pudo descargar el documento.");
+        VSUI.notice("No se pudo descargar el documento.");
       }
     } else if (b.dataset.expDocDelete) {
-      if (!confirm("¿Eliminar este documento del expediente?")) return;
+      if (!(await VSUI.confirm("¿Eliminar este documento del expediente?")))
+        return;
       try {
         await deleteDocument(b.dataset.expDocDelete);
         render();
       } catch {
-        alert("No se pudo eliminar el documento.");
+        VSUI.notice("No se pudo eliminar el documento.");
       }
     } else if (b.hasAttribute("data-exp-edit")) {
       dialog.close();
@@ -1153,7 +1154,7 @@
       dialog.close();
       window.vidresOpenMeasurement?.(b.dataset.expMeasure);
     } else if (b.dataset.expDeletePhoto) {
-      if (!confirm("¿Eliminar esta fotografía?")) return;
+      if (!(await VSUI.confirm("¿Eliminar esta fotografía?"))) return;
       await removePhoto(b.dataset.expDeletePhoto);
       render();
     } else if (b.dataset.expPaperOpen) {
@@ -1175,12 +1176,12 @@
     if (e.target.hasAttribute("data-exp-measure-photo")) {
       const files = [...e.target.files];
       if (files.length > 12) {
-        alert("Añade un máximo de 12 fotos por operación.");
+        VSUI.notice("Añade un máximo de 12 fotos por operación.");
         return;
       }
       for (const file of files) {
         if (!file.type.startsWith("image/") || file.size > 20_000_000) {
-          alert("Archivo no admitido: " + file.name);
+          VSUI.notice("Archivo no admitido: " + file.name);
           continue;
         }
         try {
@@ -1194,7 +1195,7 @@
             fecha: new Date().toISOString(),
           });
         } catch (error) {
-          alert("No se pudo guardar " + file.name + ": " + error.message);
+          VSUI.notice("No se pudo guardar " + file.name + ": " + error.message);
         }
       }
       render();
@@ -1203,13 +1204,13 @@
     if (e.target.id === "exp-doc-files") {
       const files = [...e.target.files];
       if (files.length > 12) {
-        alert("Añade como máximo 12 documentos a la vez.");
+        VSUI.notice("Añade como máximo 12 documentos a la vez.");
         return;
       }
       const allowed = /\.(pdf|txt|csv|doc|docx|xls|xlsx|jpg|jpeg|png)$/i;
       for (const file of files) {
         if (file.size > 8_000_000 || !allowed.test(file.name)) {
-          alert("Documento no admitido (máximo 8 MB): " + file.name);
+          VSUI.notice("Documento no admitido (máximo 8 MB): " + file.name);
           continue;
         }
         try {
@@ -1221,7 +1222,7 @@
             fecha: new Date().toISOString(),
           });
         } catch {
-          alert("No se pudo guardar " + file.name);
+          VSUI.notice("No se pudo guardar " + file.name);
         }
       }
       render();
@@ -1231,12 +1232,12 @@
     const photoJobId = current;
     const files = [...e.target.files];
     if (files.length > 12) {
-      alert("Añade un máximo de 12 fotos por operación.");
+      VSUI.notice("Añade un máximo de 12 fotos por operación.");
       return;
     }
     for (const file of files) {
       if (!file.type.startsWith("image/") || file.size > 20_000_000) {
-        alert("Archivo no admitido: " + file.name);
+        VSUI.notice("Archivo no admitido: " + file.name);
         continue;
       }
       try {
@@ -1250,7 +1251,7 @@
           fecha: new Date().toISOString(),
         });
       } catch (err) {
-        alert("No se pudo guardar " + file.name + ": " + err.message);
+        VSUI.notice("No se pudo guardar " + file.name + ": " + err.message);
       }
     }
     render();

@@ -1,6 +1,6 @@
 "use strict";
 const RELEASE = "__BUILD_VERSION__";
-const VERSION = RELEASE.startsWith("__") ? "20261201-diseno-2" : RELEASE;
+const VERSION = RELEASE.startsWith("__") ? "20261201-diseno-4" : RELEASE;
 const PREFIX = "vidres-sosa:" + self.registration.scope + ":",
   CACHE = PREFIX + VERSION;
 const ASSETS = [
@@ -12,6 +12,7 @@ const ASSETS = [
   "users.js",
   "migration.js",
   "styles.css",
+  "ui.js",
   "utils.js",
   "storage.js",
   "calculations.js",

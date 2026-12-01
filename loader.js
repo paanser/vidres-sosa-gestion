@@ -27,6 +27,7 @@ function loadAsset(element, start, label) {
 }
 (async () => {
   const modules = [
+    "ui",
     "utils",
     "storage",
     "calculations",

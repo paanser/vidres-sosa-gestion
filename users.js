@@ -13,7 +13,7 @@
       try {
         await handler();
       } catch (e) {
-        alert(e.message);
+        VSUI.notice(e.message);
       } finally {
         b.disabled = false;
       }
@@ -58,7 +58,7 @@
       e.preventDefault();
       if (!form.reportValidity()) return;
       if (p.value !== c.value) {
-        alert("Las contraseñas no coinciden");
+        VSUI.notice("Las contraseñas no coinciden");
         return;
       }
       save.disabled = true;
@@ -66,7 +66,7 @@
         await onSubmit(p.value, actual?.value);
         dialog.close();
       } catch (err) {
-        alert(err.message);
+        VSUI.notice(err.message);
       } finally {
         save.disabled = false;
       }
@@ -180,7 +180,16 @@
     section.append(form);
     host.append(section);
     async function refresh() {
-      const result = await VSAuth.json("/admin/users");
+      const loading = node("p", "Cargando usuarios…");
+      loading.className = "vs-loading";
+      loading.setAttribute("role", "status");
+      list.prepend(loading);
+      let result;
+      try {
+        result = await VSAuth.json("/admin/users");
+      } finally {
+        loading.remove();
+      }
       if (!section.isConnected) return;
       list.replaceChildren();
       for (const u of result.users) {
@@ -211,11 +220,11 @@
           ),
           button(u.activo ? "Desactivar" : "Activar", async () => {
             if (
-              !confirm(
+              !(await VSUI.confirm(
                 (u.activo ? "¿Desactivar a " : "¿Activar a ") +
                   u.nombre +
                   "? Sus sesiones quedarán revocadas.",
-              )
+              ))
             )
               return;
             await VSAuth.json("/admin/users/" + u.id, "PATCH", {
@@ -224,7 +233,7 @@
             await refresh();
           }),
           button("Eliminar", async () => {
-            if (!confirm("¿Eliminar a " + u.nombre + "?")) return;
+            if (!(await VSUI.confirm("¿Eliminar a " + u.nombre + "?"))) return;
             await VSAuth.json("/admin/users/" + u.id, "DELETE");
             await refresh();
           }),
@@ -246,7 +255,7 @@
         form.reset();
         await refresh();
       } catch (err) {
-        alert(err.message);
+        VSUI.notice(err.message);
       } finally {
         create.disabled = false;
       }

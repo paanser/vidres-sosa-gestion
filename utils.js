@@ -236,7 +236,7 @@ if (typeof window !== "undefined") {
         try {
           await handler.call(this, event);
         } catch (error) {
-          alert(
+          VSUI.notice(
             "No se pudo confirmar la operación. Conserva el formulario. " +
               error.message,
           );
@@ -305,15 +305,29 @@ if (typeof window !== "undefined") {
     }
     return result;
   }
-  function accept(input) {
+  const acceptingMeasures = new WeakMap();
+  async function accept(input) {
     const r = update(input);
     if (!r.ok) return false;
     if (r.confirmation && confirmed.get(input) !== input.value) {
-      if (!confirm(r.confirmation)) {
-        input.setCustomValidity("Confirma la medida o corrígela.");
-        return false;
+      const value = input.value;
+      let pending = acceptingMeasures.get(input);
+      if (pending?.value !== value) {
+        const answer = VSUI.confirm(r.confirmation).then((accepted) => {
+          if (acceptingMeasures.get(input)?.answer === answer)
+            acceptingMeasures.delete(input);
+          if (input.value !== value) return false;
+          if (!accepted) {
+            input.setCustomValidity("Confirma la medida o corrígela.");
+            return false;
+          }
+          confirmed.set(input, value);
+          return true;
+        });
+        pending = { value, answer };
+        acceptingMeasures.set(input, pending);
       }
-      confirmed.set(input, input.value);
+      return pending.answer;
     }
     return true;
   }
@@ -340,9 +354,9 @@ if (typeof window !== "undefined") {
       update(input);
     });
   }
-  function validate(root) {
+  async function validate(root) {
     for (const input of root.querySelectorAll("[data-measure]")) {
-      if (!accept(input)) {
+      if (!(await accept(input))) {
         input.reportValidity();
         input.focus();
         return false;

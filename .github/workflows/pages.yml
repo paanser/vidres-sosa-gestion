@@ -45,7 +45,7 @@ jobs:
       - name: Preparar archivos públicos
         run: |
           mkdir public
-          cp index.html styles.css manifest.json version.json loader.js auth.js users.js migration.js utils.js storage.js calculations.js files.js backup.js tariffs.js tools.js brand-logo.js quote-pdf.js milestones.js facturadirecta.js quotes.js sketch.js job-measures.js app.js ai-config.js voice.js enhancements.js job-sheet-pdf.js expediente.js operations-model.js operations.js pwa.js sw.js public/
+          cp index.html styles.css manifest.json version.json loader.js auth.js users.js migration.js ui.js utils.js storage.js calculations.js files.js backup.js tariffs.js tools.js brand-logo.js quote-pdf.js milestones.js facturadirecta.js quotes.js sketch.js job-measures.js app.js ai-config.js voice.js enhancements.js job-sheet-pdf.js expediente.js operations-model.js operations.js pwa.js sw.js public/
           mkdir public/vendor
           cp vendor/jspdf.umd.min.js vendor/jspdf.plugin.autotable.min.js vendor/jspdf-LICENSE.txt vendor/jspdf-autotable-LICENSE.txt vendor/inter-latin-variable.woff2 vendor/inter-LICENSE.txt vendor/README.md public/vendor/
           cp -R icons public/icons

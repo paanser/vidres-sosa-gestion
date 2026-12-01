@@ -881,23 +881,23 @@ window.vidresAppReady = (async () => {
               },
             }
           : {}),
-        onUseDims: ({ ancho, alto }) => {
+        onUseDims: async ({ ancho, alto }) => {
           const measureForm = document.querySelector("#measure-form");
-          const setMeasure = (name, value) => {
+          const setMeasure = async (name, value) => {
             if (value == null) return;
             const input = measureForm.elements[name];
             if (!input) return;
             if (
               input.value.trim() !== "" &&
-              !confirm(
+              !(await VSUI.confirm(
                 `El campo ${name} ya tiene ${input.value}. ¿Sustituirlo por ${value}?`,
-              )
+              ))
             )
               return;
             VSMeasureInput.set(input, value);
           };
-          setMeasure("ancho", ancho);
-          setMeasure("alto", alto);
+          await setMeasure("ancho", ancho);
+          await setMeasure("alto", alto);
         },
       },
     );
@@ -1445,12 +1445,12 @@ window.vidresAppReady = (async () => {
     try {
       await VSBackup.exportData(false);
     } catch (e) {
-      alert(e.message);
+      VSUI.notice(e.message);
     }
   }
   function importBackup(file) {
     VSBackup.importFile(file).catch((e) =>
-      alert("No se pudo importar: " + e.message),
+      VSUI.notice("No se pudo importar: " + e.message),
     );
   }
   const dlg = $("#editor"),
@@ -1533,7 +1533,7 @@ window.vidresAppReady = (async () => {
       })
       .catch(() => {
         if (requestId === workerOptionsRequest && dlg.open)
-          alert(
+          VSUI.notice(
             "No se pudo cargar la lista de usuarios. Cierra y vuelve a abrir el parte para reintentarlo.",
           );
       });
@@ -1545,15 +1545,15 @@ window.vidresAppReady = (async () => {
       templateSelect.id = "job-template";
       label.append(templateSelect);
       $("#formtitle").after(label);
-      templateSelect.addEventListener("change", () => {
+      templateSelect.addEventListener("change", async () => {
         const t = (window.vidresPlantillasList?.() || []).find(
           (x) => x.id === templateSelect.value,
         );
         if (!t) return;
         if (
-          !confirm(
+          !(await VSUI.confirm(
             "¿Aplicar la descripción, notas y piezas de la plantilla? Sustituirá esos campos y las piezas que hayas añadido.",
-          )
+          ))
         ) {
           templateSelect.value = "";
           return;
@@ -1671,13 +1671,14 @@ window.vidresAppReady = (async () => {
     jobs = next;
   };
   window.vidresDeleteJob = async (id) => {
-    if (!confirm("¿Quieres eliminar el expediente " + id + "?")) return false;
+    if (!(await VSUI.confirm("¿Quieres eliminar el expediente " + id + "?")))
+      return false;
     if (
-      !confirm(
+      !(await VSUI.confirm(
         "¿Confirmas la eliminación definitiva del expediente " +
           id +
           " y de sus medidas, fotos y documentos? Esta acción no se puede deshacer.",
-      )
+      ))
     )
       return false;
     try {
@@ -1705,7 +1706,7 @@ window.vidresAppReady = (async () => {
       render();
       return true;
     } catch (e) {
-      alert("No se pudo eliminar el trabajo: " + e.message);
+      VSUI.notice("No se pudo eliminar el trabajo: " + e.message);
       return false;
     }
   };
@@ -1844,13 +1845,13 @@ window.vidresAppReady = (async () => {
     if (!e.target.classList.contains("job-measure-photo")) return;
     const files = [...e.target.files];
     if (files.length > 12) {
-      alert("Añade un máximo de 12 fotos por operación.");
+      VSUI.notice("Añade un máximo de 12 fotos por operación.");
       e.target.value = "";
       return;
     }
     for (const file of files) {
       if (!file.type.startsWith("image/") || file.size > 20_000_000) {
-        alert("Archivo no admitido: " + file.name);
+        VSUI.notice("Archivo no admitido: " + file.name);
         continue;
       }
       try {
@@ -1866,7 +1867,7 @@ window.vidresAppReady = (async () => {
         if (editing) await VSFiles.put("photos", record);
         else pendingMeasurePhotos.push(record);
       } catch (error) {
-        alert("No se pudo preparar " + file.name + ": " + error.message);
+        VSUI.notice("No se pudo preparar " + file.name + ": " + error.message);
       }
     }
     e.target.value = "";
@@ -1928,15 +1929,15 @@ window.vidresAppReady = (async () => {
       if (!job) return;
       const archive = archiveButton.hasAttribute("data-job-archive");
       if (archive && job.estado !== "Finalizado") {
-        alert("Solo se pueden archivar trabajos finalizados.");
+        VSUI.notice("Solo se pueden archivar trabajos finalizados.");
         return;
       }
       if (
-        !confirm(
+        !(await VSUI.confirm(
           archive
             ? "¿Archivar este trabajo? Seguirá disponible en Archivo."
             : "¿Sacar este expediente del archivo?",
-        )
+        ))
       )
         return;
       const next = jobs.map((j) =>
@@ -1949,7 +1950,9 @@ window.vidresAppReady = (async () => {
         jobs = next;
         render();
       } catch {
-        alert("No se pudo guardar el cambio. No se ha archivado el trabajo.");
+        VSUI.notice(
+          "No se pudo guardar el cambio. No se ha archivado el trabajo.",
+        );
       }
       return;
     }
@@ -1996,7 +1999,7 @@ window.vidresAppReady = (async () => {
     }
     const noteDelete = e.target.closest("[data-note-delete]");
     if (noteDelete) {
-      if (confirm("¿Eliminar esta nota rápida?")) {
+      if (await VSUI.confirm("¿Eliminar esta nota rápida?")) {
         await saveNotes(
           notes.filter((n) => n.id !== noteDelete.dataset.noteDelete),
         );
@@ -2019,7 +2022,7 @@ window.vidresAppReady = (async () => {
       try {
         await VSBackup.exportData(true);
       } catch (error) {
-        alert(error.message);
+        VSUI.notice(error.message);
       }
       return;
     }
@@ -2083,7 +2086,7 @@ window.vidresAppReady = (async () => {
     }
     if (e.target.closest("#measure-add")) {
       if (!jobs.length) {
-        alert("Crea primero un trabajo.");
+        VSUI.notice("Crea primero un trabajo.");
         return;
       }
       measurementEditor(null);
@@ -2096,7 +2099,7 @@ window.vidresAppReady = (async () => {
     }
     const md = e.target.closest("[data-measure-delete]");
     if (md) {
-      if (confirm("¿Eliminar esta medición?")) {
+      if (await VSUI.confirm("¿Eliminar esta medición?")) {
         const nextMeasurements = measurements.filter(
           (x) => x.id !== md.dataset.measureDelete,
         );
@@ -2259,7 +2262,9 @@ window.vidresAppReady = (async () => {
           );
         });
       } catch {
-        alert("No se pudo guardar la ficha. Revisa el espacio disponible.");
+        VSUI.notice(
+          "No se pudo guardar la ficha. Revisa el espacio disponible.",
+        );
         return;
       }
       clients = nextClients;
@@ -2277,7 +2282,10 @@ window.vidresAppReady = (async () => {
     "submit",
     VSForms.guard(async (e) => {
       e.preventDefault();
-      if (!VSMeasureInput.validate(e.target) || !e.target.reportValidity())
+      if (
+        !(await VSMeasureInput.validate(e.target)) ||
+        !e.target.reportValidity()
+      )
         return;
       const data = new FormData(e.target),
         m = Object.fromEntries(
@@ -2304,7 +2312,7 @@ window.vidresAppReady = (async () => {
         !Number.isInteger(Number(m.cantidad)) ||
         Number(m.cantidad) <= 0
       ) {
-        alert("Revisa trabajo, ancho, alto y cantidad.");
+        VSUI.notice("Revisa trabajo, ancho, alto y cantidad.");
         return;
       }
       m.croquis = window.vidresSketch.read(
@@ -2318,7 +2326,7 @@ window.vidresAppReady = (async () => {
       try {
         await VSStorage.measurements.replace(next);
       } catch {
-        alert(
+        VSUI.notice(
           "No se pudo guardar la medición y su croquis. Conserva el formulario e inténtalo de nuevo.",
         );
         return;
@@ -2357,7 +2365,7 @@ window.vidresAppReady = (async () => {
           Number(values.duracion) < 1 ||
           Number(values.duracion) > 1440)
       ) {
-        alert("Revisa la duración: de 1 a 1440 minutos");
+        VSUI.notice("Revisa la duración: de 1 a 1440 minutos");
         return;
       }
       if (
@@ -2409,7 +2417,7 @@ window.vidresAppReady = (async () => {
         );
         const id = "VS-" + String(max + 1).padStart(4, "0");
         createdJobId = id;
-        const added = window.vidresNewMeasures.read(id);
+        const added = await window.vidresNewMeasures.read(id);
         nextJobs.push({
           id,
           ...values,
@@ -2447,7 +2455,7 @@ window.vidresAppReady = (async () => {
         state[NOTE_KEY] = nextNotes;
         await VSStorage.patchValues(state);
       } catch (error) {
-        alert(
+        VSUI.notice(
           "No se pudo confirmar el guardado. Conserva el formulario. " +
             error.message,
         );
@@ -2465,7 +2473,7 @@ window.vidresAppReady = (async () => {
         }
       } catch (error) {
         renderPendingMeasurePhotos();
-        alert(
+        VSUI.notice(
           "El parte y las medidas están guardados. Quedan fotos pendientes; vuelve a pulsar Guardar para reintentar. " +
             error.message,
         );

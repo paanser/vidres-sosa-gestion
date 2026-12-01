@@ -54,9 +54,9 @@
           if (
             address &&
             (!field.value.trim() ||
-              confirm(
+              (await VSUI.confirm(
                 "¿Sustituir la dirección actual por la aproximada obtenida del mapa?",
-              ))
+              )))
           ) {
             field.value = address.slice(0, field.maxLength);
           }

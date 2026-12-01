@@ -413,3 +413,9 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` (en una sola línea).
 
 - Los pictogramas de las acciones y tarjetas proceden de un conjunto SVG común en `index.html`. Los controles conservan su texto o nombre accesible y el saludo se muestra sin emoji.
 - Pendiente tras este paso: avisos, Inicio, esquema de color y módulos.
+
+## Paso 4 · Avisos y confirmaciones · 1 de diciembre de 2026
+
+- Avisos temporales con texto seguro y anuncio accesible. Las confirmaciones de la interfaz esperan una respuesta explícita, permiten Escape y mantienen las condiciones anteriores. El nombre de la plantilla se introduce en el mismo componente.
+- La carga de usuarios, fotografías y documentos muestra un estado visible. Se mantienen los diálogos de los flujos protegidos de copia y migración.
+- Pendiente tras este paso: Inicio, esquema de color y módulos.

@@ -420,7 +420,8 @@
     const host = panel.querySelector("[data-quote-paper]");
     if (host.dataset.loaded) return;
     host.dataset.loaded = "true";
-    host.textContent = "Cargando fotos de medidas…";
+    host.innerHTML =
+      '<p class="vs-loading" role="status">Cargando fotos de medidas…</p>';
     try {
       const photos = await VSFiles.all("photos", {
         trabajo: panel.dataset.job,
@@ -1127,7 +1128,7 @@
 
   function valid(print = false) {
     if (uploadingDrawing) {
-      alert("Espera a que termine de cargar el dibujo.");
+      VSUI.notice("Espera a que termine de cargar el dibujo.");
       return false;
     }
     const root = document.querySelector(
@@ -1285,7 +1286,7 @@
       return false;
     }
     if (!Number.isFinite(sum(draft).total)) {
-      alert("Revisa los importes del presupuesto.");
+      VSUI.notice("Revisa los importes del presupuesto.");
       return false;
     }
     if (!quickMode && dropEmptyGlass()) {
@@ -1294,7 +1295,7 @@
     }
     return VSMeasureInput.validate(root);
   }
-  function discard() {
+  async function discard() {
     fromForm();
     if (!draft) return true;
     const old = quotes().find((q) => q.id === draft.id);
@@ -1315,14 +1316,16 @@
       return true;
     return (
       JSON.stringify(old || fresh()) === JSON.stringify(draft) ||
-      confirm("¿Descartar los cambios del presupuesto sin guardar?")
+      (await VSUI.confirm(
+        "¿Descartar los cambios del presupuesto sin guardar?",
+      ))
     );
   }
   async function saveDraft() {
     fromForm();
     if (quickMode) readQuickForm();
     if (quickMode && !draft.client.trim()) draft.client = "Sin cliente";
-    if (!valid()) return;
+    if (!(await valid())) return;
     const task = async () => {
       const list = quotes(),
         old = list.find((q) => q.id === draft.id);
@@ -1373,7 +1376,7 @@
         copy.status === "Aceptado" &&
         old?.status !== "Aceptado" &&
         copy.job &&
-        confirm("¿Cambiar el trabajo vinculado a En producción?")
+        (await VSUI.confirm("¿Cambiar el trabajo vinculado a En producción?"))
       )
         await window.vidresChangeJobStatus?.(copy.job, "En producción");
       quickMode = false;
@@ -1384,13 +1387,13 @@
       if (navigator.locks) await navigator.locks.request("vidres-quotes", task);
       else await task();
     } catch (e) {
-      alert("No se pudo guardar el presupuesto: " + e.message);
+      VSUI.notice("No se pudo guardar el presupuesto: " + e.message);
     }
   }
-  function printQuote(internal = false) {
+  async function printQuote(internal = false) {
     if (quickMode) readQuickForm();
     else fromForm();
-    if (!valid(true)) return;
+    if (!(await valid(true))) return;
     let host = document.querySelector("#quote-print");
     if (!host) {
       host = document.createElement("section");
@@ -1401,7 +1404,7 @@
       renderQuoteDocument(host, draft, internal);
       VSQuotePDF.show(host, quotePdfName(draft, internal));
     } catch (error) {
-      alert("No se pudo preparar el PDF. " + error.message);
+      VSUI.notice("No se pudo preparar el PDF. " + error.message);
     }
   }
   function quotePdfName(quote, internal = false) {
@@ -1535,21 +1538,21 @@
       } else if (b.id === "quote-measures-retry") {
         await loadMeasurePhotos(b.closest("#quote-measures"));
       } else if (b.id === "quote-new") {
-        if (discard()) {
+        if (await discard()) {
           quickMode = false;
           editorOpen = true;
           draft = fresh();
           sync();
         }
       } else if (b.id === "quote-quick") {
-        if (discard()) {
+        if (await discard()) {
           draft = fresh();
           draft.clientSource = "quote";
           quickMode = true;
           sync();
         }
       } else if (b.id === "quick-close" || b.id === "quote-close") {
-        if (discard()) {
+        if (await discard()) {
           quickMode = false;
           editorOpen = false;
           draft = null;
@@ -1557,12 +1560,12 @@
         }
       } else if (b.id === "quick-copy") {
         updateQuickResult();
-        if (!valid(true)) return;
+        if (!(await valid(true))) return;
         await copyText(quickMessage());
-        alert("Mensaje copiado.");
+        VSUI.notice("Mensaje copiado.");
       } else if (b.id === "quick-whatsapp") {
         updateQuickResult();
-        if (!valid(true)) return;
+        if (!(await valid(true))) return;
         openQuoteMessage(draft);
       } else if (b.id === "quick-save") {
         await saveDraft();
@@ -1578,7 +1581,7 @@
       } else if (b.id === "quote-save") await saveDraft();
       else if (b.id === "quote-whatsapp") {
         fromForm();
-        if (valid(true)) openQuoteMessage(draft);
+        if (await valid(true)) openQuoteMessage(draft);
       } else if (b.dataset.whatsapp) {
         const quote = quotes().find((item) => item.id === b.dataset.whatsapp);
         if (quote) openQuoteMessage(quote);
@@ -1619,10 +1622,10 @@
         fromForm();
         draft.lines.splice(Number(b.dataset.remove), 1);
         sync();
-      } else if (b.id === "quote-pdf") printQuote();
-      else if (b.id === "quote-pdf-internal") printQuote(true);
+      } else if (b.id === "quote-pdf") await printQuote();
+      else if (b.id === "quote-pdf-internal") await printQuote(true);
       else if (b.dataset.load || b.dataset.editQuote) {
-        if (discard()) {
+        if (await discard()) {
           editorOpen = true;
           draft = structuredClone(
             quotes().find(
@@ -1634,7 +1637,7 @@
             document.querySelector("#quote-lines-title").focus();
         }
       } else if (b.dataset.deleteQuote) {
-        if (confirm("¿Eliminar definitivamente este presupuesto?")) {
+        if (await VSUI.confirm("¿Eliminar definitivamente este presupuesto?")) {
           await VSStorage.write(
             Q,
             quotes().filter((q) => q.id !== b.dataset.deleteQuote),
@@ -1646,7 +1649,7 @@
           sync();
         }
       } else if (b.dataset.duplicate) {
-        if (discard()) {
+        if (await discard()) {
           editorOpen = true;
           draft = structuredClone(
             quotes().find((q) => q.id === b.dataset.duplicate),
@@ -1664,14 +1667,14 @@
         }
       }
     } catch (error) {
-      alert(error.message);
+      VSUI.notice(error.message);
     }
   };
-  window.vidresQuoteDoubleClick = (e) => {
+  window.vidresQuoteDoubleClick = async (e) => {
     const detail = e.target.closest(".quote-saved-detail[data-load]");
     if (!detail) return;
     const quote = quotes().find((item) => item.id === detail.dataset.load);
-    if (quote && discard()) {
+    if (quote && (await discard())) {
       editorOpen = true;
       draft = structuredClone(quote);
       sync();
@@ -1729,7 +1732,7 @@
         line.drawing = drawing;
         if (draft?.lines.includes(line)) sync();
       } catch (error) {
-        alert(error.message);
+        VSUI.notice(error.message);
       } finally {
         uploadingDrawing = false;
         input.disabled = false;
@@ -1879,8 +1882,8 @@
           }),
         };
       });
-  window.vidresQuoteStartForJob = (id, client, measures) => {
-    if (!discard()) return;
+  window.vidresQuoteStartForJob = async (id, client, measures) => {
+    if (!(await discard())) return;
     quickMode = false;
     editorOpen = true;
     draft = fresh();
@@ -1900,8 +1903,8 @@
     window.vidresQuotePage = "presupuestos";
     window.vidresNavigate("presupuestos");
   };
-  window.vidresQuoteOpenSaved = (id) => {
-    if (discard()) {
+  window.vidresQuoteOpenSaved = async (id) => {
+    if (await discard()) {
       quickMode = false;
       editorOpen = true;
       draft = structuredClone(quotes().find((q) => q.id === id));
@@ -1969,7 +1972,7 @@
       if (
         messageKind === "quote" &&
         targetId &&
-        confirm("¿Marcar este presupuesto como Enviado?")
+        (await VSUI.confirm("¿Marcar este presupuesto como Enviado?"))
       ) {
         const today = localToday(),
           followup = addDays(today, Number(config().followupDays) || 4);
@@ -2048,7 +2051,7 @@
     if (
       status === "Aceptado" &&
       quote.job &&
-      confirm("¿Cambiar el trabajo vinculado a En producción?")
+      (await VSUI.confirm("¿Cambiar el trabajo vinculado a En producción?"))
     )
       await window.vidresChangeJobStatus?.(quote.job, "En producción");
   };

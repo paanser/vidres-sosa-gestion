@@ -742,6 +742,7 @@ window.vidresAppReady = (async () => {
     if (!$("#content .section-customize")) customizeSection();
   }).observe($("#content"), { childList: true });
   function render() {
+    window.vidresQuotePage = page;
     const advancedFiltersOpen = $(".advanced-work-filters")?.open ?? false;
     if (usagePanel) {
       document.querySelector("main").appendChild(usagePanel);
@@ -969,7 +970,6 @@ window.vidresAppReady = (async () => {
       window.vidresToolsRender?.(page);
       return;
     } else if (page === "presupuestos") {
-      window.vidresQuotePage = page;
       window.vidresQuoteJobs = () =>
         jobs.map((j) => ({ id: j.id, cliente: j.cliente }));
       window.vidresQuoteRender?.();

@@ -461,6 +461,7 @@
     return `<div class="quote-toolbar"><button type="button" class="quick-quote-button" id="quote-quick">⚡ Presupuesto rápido</button><button type="button" class="primary" id="quote-new">+ Nuevo presupuesto</button><button type="button" id="quote-settings">Ajustes de tarifas</button>${editorOpen ? '<button type="button" id="quote-close">← Volver a presupuestos</button>' : ""}</div>`;
   }
   function sync() {
+    if (window.vidresQuotePage !== "presupuestos") return;
     if (quickMode) {
       quickSync();
       return;
@@ -1611,7 +1612,6 @@
         thickness: m.espesor || "",
         glass: m.tipo,
       }));
-    window.vidresQuotePage = "presupuestos";
     window.vidresNavigate("presupuestos");
   };
   window.vidresQuoteOpenSaved = async (id) => {
@@ -1619,7 +1619,6 @@
       quickMode = false;
       editorOpen = true;
       draft = structuredClone(quotes().find((q) => q.id === id));
-      window.vidresQuotePage = "presupuestos";
       window.vidresNavigate("presupuestos");
     }
   };

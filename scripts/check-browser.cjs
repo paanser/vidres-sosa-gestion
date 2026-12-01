@@ -205,8 +205,19 @@ async function checkMobileFields(page) {
     await quickResult.textContent(),
     /Base imponible de venta: 327,87/,
   );
+  await page.evaluate(() => (window.probarPregunta = true));
   await page.locator("#quick-close").click();
-  await page.evaluate(() => window.vidresNavigate("ajustes-general"));
+  await page.getByRole("dialog", { name: "Confirmar acción" }).waitFor();
+  await page.evaluate(async () => {
+    const question = document.querySelector("#vs-question");
+    const closed = new Promise((resolve) =>
+      question.addEventListener("close", resolve, { once: true }),
+    );
+    question.querySelector("[data-question-accept]").click();
+    window.vidresNavigate("ajustes-general");
+    await closed;
+    window.probarPregunta = false;
+  });
   assert.equal(await page.locator("#cfg-energy").inputValue(), "0.314");
   await page.locator("#cfg-energy").fill("0");
   await page.locator("#cfg-save").click();
@@ -811,6 +822,7 @@ async function checkMobileFields(page) {
     1,
   );
   await page.locator("#quick-close").click();
+  await page.locator("#quote-new").waitFor();
   await page.evaluate(() => window.vidresNavigate("inicio"));
   console.log(
     "PASS notas sin borrado al tocar, Más opciones y clientes en todos los formularios",

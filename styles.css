@@ -4059,7 +4059,8 @@ input[data-measure] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.quote-aluminum-result {
+.quote-aluminum-result,
+.quote-material-result {
   font-weight: bold;
   padding-top: 12px;
 }
@@ -5775,4 +5776,22 @@ select[name="estado"]:has(option:nth-child(6):checked) {
 
 .responsibility-signature button {
   margin-top: 10px;
+}
+
+.quote-validation-error {
+  display: block;
+  margin-top: 0.25rem;
+  color: #b42318;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+[data-quote-error][aria-invalid="true"]:is(input, select, textarea),
+.select-search-trigger[aria-invalid="true"],
+.quote-line:has([data-quote-error]) {
+  border-color: #b42318;
+}
+
+[data-measure][data-quote-error] ~ .measure-feedback {
+  display: none;
 }

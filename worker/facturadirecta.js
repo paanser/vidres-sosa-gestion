@@ -21,7 +21,7 @@ export function quoteInvoice(quote, tariffs = []) {
   const result = calculations.quoteDetails(quote);
   const lines = quote.lines.flatMap((line, index) => {
     const value = result.lines[index];
-    if (["concept", "aluminum"].includes(line.kind))
+    if (calculations.isNonGlass(line))
       return [{ description: line.description, amount: cents(value.sale) }];
     const name = (
       line.glass ||

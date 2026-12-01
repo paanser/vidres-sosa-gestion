@@ -207,9 +207,6 @@ module.exports = async (page) => {
   // Un vidrio parcialmente cumplimentado se conserva y se explica el fallo.
   await page.locator("#quote-add").click();
   await page.locator('[data-field="w"]').fill("1.000");
-  const alerts = [];
-  const capture = (dialog) => alerts.push(dialog.message());
-  page.on("dialog", capture);
   await page.locator("#quote-pdf").click();
   assert.equal(await page.evaluate(() => window.pdfWithoutGlassCount), 3);
   assert.equal(await page.locator('[data-field="w"]').count(), 1);
@@ -221,16 +218,60 @@ module.exports = async (page) => {
   );
   await page.locator('[data-field="h"]').fill("1.000");
   await page.locator("#quote-pdf").click();
-  assert.match(alerts.at(-1), /Línea 2:.*vidrio/);
+  assert.match(
+    await page.locator('[data-line="1"] .quote-validation-error').textContent(),
+    /precio de vidrio/,
+  );
   await page.locator('[data-remove="1"]').click();
   await page.locator('[data-field="description"]').fill("");
   await page.locator("#quote-pdf").click();
-  assert.match(alerts.at(-1), /Línea 1:.*descripción/);
-  page.off("dialog", capture);
+  assert.match(
+    await page.locator('[data-line="0"] .quote-validation-error').textContent(),
+    /descripción/,
+  );
   await page.locator('[data-remove="0"]').click();
   assert.equal(await page.locator(".quote-line").count(), 0);
+  await page.locator("#quote-add-material").click();
+  await page.locator("#quote-add-concept").click();
+  await page.locator("#quote-save").click();
+  const materials = page.locator('[data-line="0"]');
+  const labor = page.locator('[data-line="1"]');
+  assert.equal(await materials.locator(".quote-validation-error").count(), 2);
+  assert.equal(await labor.locator(".quote-validation-error").count(), 2);
+  assert.equal(
+    await materials
+      .locator("textarea")
+      .evaluate((el) => el === document.activeElement),
+    true,
+  );
+  await materials.locator("textarea").fill("Herrajes de aluminio");
+  assert.equal(await materials.locator(".quote-validation-error").count(), 1);
+  await materials.locator('[data-field="amount"]').fill("80");
+  await materials.locator('[data-field="materialMargin"]').fill("25");
+  assert.match(
+    await materials.locator(".quote-material-result").textContent(),
+    /100,00/,
+  );
+  await labor.locator("textarea").fill("Mano de obra");
+  await labor.locator('[data-field="amount"]').fill("50");
+  assert.equal(await labor.locator('[data-field$="Margin"]').count(), 0);
+  await page.locator("#quote-client").fill("Cliente materiales ficticio");
+  await page.locator("#quote-margin").fill("35");
+  await page.locator("#quote-save").click();
+  await page.waitForFunction(() =>
+    VSStorage.read("vs-quote-prototype-v1", []).some(
+      (q) =>
+        q.client === "Cliente materiales ficticio" &&
+        q.lines[0].materialMargin === "25",
+    ),
+  );
+  await page.locator("#quote-pdf").click();
+  const materialPdf = await page.locator("#quote-print").textContent();
+  assert.match(materialPdf, /Herrajes de aluminio100,00/);
+  assert.match(materialPdf, /Mano de obra50,00/);
+  assert.doesNotMatch(materialPdf, /80,00|Margen añadido/);
   await page.evaluate(() => window.vidresNavigate("inicio"));
   console.log(
-    "PASS aluminio: dibujo, cálculo, guardado, recarga, duplicado y PDF cliente/interno",
+    "PASS aluminio y materiales: dibujo, márgenes por partida, mano de obra, avisos en línea, guardado y PDF",
   );
 };

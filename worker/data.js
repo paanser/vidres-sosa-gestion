@@ -312,10 +312,11 @@ export function checked(values) {
           fail(400, "Dibujo no válido");
         return;
       }
-      if (l.kind === "concept") {
+      if (l.kind === "concept" || l.kind === "material") {
         text(l.description, 300, 1);
         if (!l.description.trim()) fail(400, "Descripción no válida");
         number(l.amount);
+        if (l.kind === "material") number(l.materialMargin ?? 0, 0, 10000);
         return;
       }
       if (l.kind != null) fail(400, "Tipo de línea no válido");

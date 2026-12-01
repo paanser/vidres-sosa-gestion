@@ -3,6 +3,8 @@
   const U =
     typeof module !== "undefined" ? require("./utils.js") : root.VSUtils;
   const { num, round6 } = U;
+  const isNonGlass = (line) =>
+    ["concept", "aluminum", "material"].includes(line.kind);
   const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
   // Solo espesores explícitos; los códigos de capas y las cámaras no son vidrio.
   function glassThickness(name) {
@@ -28,7 +30,7 @@
     return value > 0 && value <= 30 ? value : 0;
   }
   function inferThickness(line) {
-    if (["concept", "aluminum"].includes(line.kind)) return 0;
+    if (isNonGlass(line)) return 0;
     if (!line.doubleGlazing) return glassThickness(line.glass);
     const base = (line.doubleComposition || "4/16/4").split("/");
     if (base.length !== 3) return 0;
@@ -91,7 +93,7 @@
   function glassSurcharges(line, config, area, qty) {
     if (
       !line.doubleGlazing ||
-      ["concept", "aluminum"].includes(line.kind) ||
+      isNonGlass(line) ||
       num(line.w) <= 0 ||
       num(line.h) <= 0
     )
@@ -130,7 +132,7 @@
   function supplements(line, area, qty) {
     if (
       line.doubleGlazing ||
-      ["concept", "aluminum"].includes(line.kind) ||
+      isNonGlass(line) ||
       num(line.w) <= 0 ||
       num(line.h) <= 0
     )
@@ -217,7 +219,7 @@
       ),
       area = Math.max(
         (aw * ah) / 10000,
-        w > 0 && h > 0 && !["concept", "aluminum"].includes(line.kind)
+        w > 0 && h > 0 && !isNonGlass(line)
           ? config.minimumArea === "auto"
             ? line.doubleGlazing
               ? 0.7
@@ -231,9 +233,7 @@
     const polishingUnitCost = ml * edgeParts * num(line.edgePrice);
     const subtotal = (glassUnitCost + polishingUnitCost) * qty;
     const thickness = num(line.thickness);
-    const weight = ["concept", "aluminum"].includes(line.kind)
-      ? 0
-      : real * qty * thickness * 2.5;
+    const weight = isNonGlass(line) ? 0 : real * qty * thickness * 2.5;
     const energyRate = config.energyDisabled === true ? 0 : num(config.energy);
     let energy = 0;
     if (config.energyMode === "kg") energy = weight * energyRate;
@@ -281,9 +281,13 @@
             : NaN
           : 1 + marginRate / 100,
       lines = quote.lines.map((line) => {
-        if (line.kind === "aluminum") {
+        if (line.kind === "aluminum" || line.kind === "material") {
+          const rate =
+            line.kind === "aluminum"
+              ? line.aluminumMargin
+              : line.materialMargin;
           const cost = round2(num(line.amount));
-          const sale = round2(cost * (1 + num(line.aluminumMargin) / 100));
+          const sale = round2(cost * (1 + num(rate) / 100));
           return {
             ...calc({}, {}),
             cost,
@@ -336,9 +340,7 @@
     const legacy =
         config.priceMode !== "fixed" &&
         !marginRate &&
-        !quote.lines.some(
-          (l) => num(l.extraAmount) || ["concept", "aluminum"].includes(l.kind),
-        ),
+        !quote.lines.some((l) => num(l.extraAmount) || isNonGlass(l)),
       base = legacy
         ? totals(quote.lines, config).base
         : round2(lines.reduce((n, l) => n + l.sale, 0)),
@@ -393,6 +395,7 @@
   }
   const api = {
     customerExtra,
+    isNonGlass,
     calc,
     surchargeRules,
     totals,

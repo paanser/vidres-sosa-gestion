@@ -1235,6 +1235,46 @@ async function checkMobileFields(page) {
         path: path.join(root, "test-results", `inicio-${width}.png`),
       });
   }
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(
+    await page.evaluate(() =>
+      [...document.fonts].some(
+        (font) => font.family === "Inter" && font.status === "loaded",
+      ),
+    ),
+    true,
+  );
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [section, controls] of [
+      ["inicio", ".home-switch button"],
+      ["trabajos", "#search, [data-jobs-clear]"],
+      ["presupuestos", ".quote-toolbar button, #quote-search"],
+      ["clientes", "#client-add"],
+      ["ajustes", ".settings-home button"],
+      ["mediciones", "#measure-add"],
+    ]) {
+      await page.evaluate((section) => vidresNavigate(section), section);
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+        `Desbordamiento en ${section} a ${width} px`,
+      );
+      const heights = await page
+        .locator(controls)
+        .evaluateAll((controls) =>
+          controls
+            .filter((control) => control.getClientRects().length > 0)
+            .map((control) => control.getBoundingClientRect().height),
+        );
+      assert.ok(
+        heights.every((height) => height >= 44),
+        `Controles de ${section} menores de 44 px a ${width} px: ${heights.join(", ")}`,
+      );
+    }
+  }
   await page.emulateMedia({ colorScheme: "dark" });
   assert.equal(
     await page.evaluate(

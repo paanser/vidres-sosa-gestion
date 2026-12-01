@@ -174,7 +174,7 @@ button {
   border: 1px solid var(--vs-border);
   border-radius: var(--vs-radius-12);
   padding: var(--vs-space-20);
-  box-shadow: shadow-card;
+  box-shadow: var(--vs-shadow-card);
 }
 .stat:nth-child(1) {
   background: #e8f8ed;
@@ -268,7 +268,7 @@ dialog {
   border-radius: var(--vs-radius-16);
   width: min(500px, 95vw);
   padding: var(--vs-space-24);
-  box-shadow: shadow-dialog;
+  box-shadow: var(--vs-shadow-dialog);
 }
 dialog::backdrop {
   background: #12261dbb;
@@ -2585,7 +2585,7 @@ nav button[data-page="criticos"].active {
   border: 1px solid #bdd2c4;
   border-radius: var(--vs-radius-12);
   background: var(--vs-surface);
-  box-shadow: shadow-popover;
+  box-shadow: var(--vs-shadow-popover);
 }
 .sketch-case-panel[hidden] {
   display: none !important;
@@ -5736,7 +5736,9 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     display: none;
   }
   .clients-page > main {
+    --client-page-gutter: 13px;
     padding-top: 0;
+    padding-inline: var(--client-page-gutter);
   }
   .clients-page > main > header {
     --header-safe-top: env(safe-area-inset-top, 0px);
@@ -5753,7 +5755,7 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     grid-row: 1;
     align-self: stretch;
     margin-top: calc(-1 * var(--header-safe-top));
-    margin-inline: -18px;
+    margin-inline: calc(-1 * var(--client-page-gutter));
     z-index: -1;
     background: var(--vs-surface);
     border-bottom: 1px solid var(--vs-border);
@@ -5985,4 +5987,14 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   #quick-actions-trigger {
     display: none;
   }
+}
+
+.home-switch button,
+#client-add,
+[data-jobs-clear],
+#search,
+.quote-toolbar :is(button.primary, button),
+#quote-search,
+#measure-add {
+  min-height: 44px;
 }

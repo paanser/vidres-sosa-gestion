@@ -317,6 +317,16 @@ async function checkMobileFields(page) {
     ),
     "1.1",
   );
+  await page.locator('[data-text-scale="-1"]').click();
+  await page.locator('[data-text-scale="-1"]').click();
+  assert.ok(
+    await page
+      .locator("#expediente .exp-tabs button")
+      .first()
+      .evaluate(
+        (button) => parseFloat(getComputedStyle(button).fontSize) >= 12,
+      ),
+  );
   await page.locator('[data-text-scale="0"]').click();
   assert.equal(
     await page.evaluate(() =>

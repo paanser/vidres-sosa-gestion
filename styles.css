@@ -1818,7 +1818,7 @@ textarea:focus {
   border: 0;
   border-radius: var(--vs-radius-8);
   color: #dfebe3;
-  font-size: calc(13px * var(--vs-reading-scale));
+  font-size: max(var(--vs-font-12), calc(13px * var(--vs-reading-scale)));
   font-weight: 650;
   line-height: 1.2;
   text-align: center;
@@ -2004,7 +2004,10 @@ textarea:focus {
     gap: 0;
   }
   #expediente .exp-tabs button {
-    font-size: calc(var(--vs-font-12) * var(--vs-reading-scale));
+    font-size: max(
+      var(--vs-font-12),
+      calc(var(--vs-font-12) * var(--vs-reading-scale))
+    );
     padding-inline: 1px;
   }
   .exp-body {

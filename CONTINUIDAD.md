@@ -436,3 +436,10 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` (en una sola línea).
 - Inicio y Mediciones tienen módulos de presentación independientes. Presupuestos separa el listado y sus filtros de la composición de documentos y desgloses.
 - Las vistas reutilizan `VSUtils.esc` como única implementación de escape HTML del frontend. El cargador, la caché PWA y el empaquetado registran los módulos.
 - Pendiente tras este paso: comprobar la publicación conjunta de los siete pasos.
+
+### Verificación de la entrega conjunta
+
+- En cada paso se ejecutaron `npm test` (113 pruebas), `npx prettier --check .`, `npm run check:secrets`, `git diff --check` y la prueba de Chromium documentada arriba.
+- La revisión final comprueba Inicio, Trabajos, Presupuestos, Clientes, Ajustes y Mediciones a 390, 768, 1024 y 1440 px. Se ajustaron la cabecera de Clientes y los controles principales para evitar desbordamiento y alcanzar 44 px de altura.
+- El texto atenuado con `#55675c` tiene contraste de 5,56:1 sobre `#f4f6f5` y de 6,03:1 sobre blanco. La prueba de navegador confirma la carga de Inter desde el mismo origen.
+- La rama final acumula los siete pasos sobre `main` en `f6a6067`. Las verificaciones de negocio usan exclusivamente datos ficticios y los servicios simulados del proyecto.

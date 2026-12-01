@@ -283,10 +283,10 @@
     host.replaceChildren();
     const details = document.createElement("details");
     details.className = "sketch-book";
-    details.innerHTML = `<summary>✎ Dibujar medidas · Bloc de croquis</summary><div class="sketch-editor">
+    details.innerHTML = `<summary>${VSUtils.icon("lapiz")} <span>Dibujar medidas · Bloc de croquis</span></summary><div class="sketch-editor">
       <p>Dibuja medidas y formas con el dedo, lápiz táctil o ratón. Se guarda al guardar la pieza.</p>
       <div class="sketch-tools sketch-case" role="group" aria-label="Estuche de dibujo">
-        <button type="button" data-case-toggle aria-expanded="false">✎ Estuche</button>
+        <button type="button" data-case-toggle aria-expanded="false">${VSUtils.icon("lapiz")} Estuche</button>
         <span data-case-state>Lápiz negro · fino</span>
         <div class="sketch-case-panel" hidden>
         <button type="button" data-sketch-cota>＋ Cota</button>
@@ -308,7 +308,7 @@
         <span class="sketch-dim-tools-label">Cota seleccionada</span>
         <button type="button" data-dim-edit>Editar valor</button>
         <button type="button" data-dim-delete>Eliminar</button>
-        <button type="button" data-dim-close aria-label="Cerrar">✕</button>
+        <button type="button" data-dim-close aria-label="Cerrar">${VSUtils.icon("cerrar")}</button>
       </div>
       <p>Mejora automática al levantar el dedo o lápiz: endereza líneas, ajusta rectángulos y suaviza los demás trazos. Dibuja el contorno de una vez. Deshacer recupera el trazo original. No interpreta letras ni medidas. Para una cota, pulsa «＋ Cota» y toca dos puntos de la hoja.</p>
       <div class="sketch-sheet"><canvas width="1000" height="700" aria-label="Hoja de croquis: dibuja con el dedo, lápiz o ratón"></canvas></div>
@@ -513,8 +513,8 @@
       preview.querySelector("p").textContent = options.onAccept
         ? "Croquis guardado en la pieza."
         : "Croquis aceptado. Guarda el parte o la pieza para conservarlo.";
-      details.querySelector("summary").textContent =
-        "✎ Abrir pantalla del bloc";
+      details.querySelector("summary span").textContent =
+        "Abrir pantalla del bloc";
     }
     function fitSheet() {
       if (!expanded.open) return;
@@ -538,8 +538,8 @@
     observer.observe(editor.querySelector(".sketch-sheet"));
     notes.value = state.notes;
     if (state.strokes.length || state.notes || state.dims.length)
-      details.querySelector("summary").textContent =
-        "✎ Dibujar medidas · Con anotaciones";
+      details.querySelector("summary span").textContent =
+        "Dibujar medidas · Con anotaciones";
     const snapshot = () => ({
       strokes: structuredClone(state.strokes),
       dims: structuredClone(state.dims),

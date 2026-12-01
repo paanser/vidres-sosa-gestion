@@ -408,3 +408,8 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` (en una sola línea).
 
 - Inter variable se sirve desde el mismo origen con licencia OFL. Tamaño mínimo de 12 px para el texto de interfaz, texto secundario más oscuro e indicador de foco también en enlaces, selectores y elementos plegables.
 - Pendiente tras este paso: iconos, avisos, Inicio, esquema de color y módulos.
+
+## Paso 3 · Iconos unificados · 1 de diciembre de 2026
+
+- Los pictogramas de las acciones y tarjetas proceden de un conjunto SVG común en `index.html`. Los controles conservan su texto o nombre accesible y el saludo se muestra sin emoji.
+- Pendiente tras este paso: avisos, Inicio, esquema de color y módulos.

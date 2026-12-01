@@ -754,8 +754,12 @@
     }
     if (tab === "medidas") {
       body.innerHTML =
-        '<section class="exp-section"><div class="exp-section-head"><h3>Medidas en papel</h3><label class="exp-upload">📷 Foto de medidas<input type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden></label><label class="exp-upload">Elegir de la galería<input type="file" accept="image/*" multiple data-exp-measure-photo hidden></label></div><p class="muted">Las fotos se guardan en el servidor privado y se incluyen en la copia completa.</p><div id="exp-paper-photos" class="measure-paper-grid">Cargando fotos…</div></section>' +
-        '<div class="exp-section"><div class="exp-section-head"><h3>Mediciones del expediente</h3><button class="primary" data-exp-draw-measure>✎ Dibujar medidas</button><button type="button" data-exp-add-measure>+ Añadir medida</button><button type="button" data-exp-quote-measures>Crear presupuesto desde medidas</button></div>' +
+        '<section class="exp-section"><div class="exp-section-head"><h3>Medidas en papel</h3><label class="exp-upload">' +
+        VSUtils.icon("camara") +
+        ' Foto de medidas<input type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden></label><label class="exp-upload">Elegir de la galería<input type="file" accept="image/*" multiple data-exp-measure-photo hidden></label></div><p class="muted">Las fotos se guardan en el servidor privado y se incluyen en la copia completa.</p><div id="exp-paper-photos" class="measure-paper-grid">Cargando fotos…</div></section>' +
+        '<div class="exp-section"><div class="exp-section-head"><h3>Mediciones del expediente</h3><button class="primary" data-exp-draw-measure>' +
+        VSUtils.icon("lapiz") +
+        ' Dibujar medidas</button><button type="button" data-exp-add-measure>+ Añadir medida</button><button type="button" data-exp-quote-measures>Crear presupuesto desde medidas</button></div>' +
         (measures.length
           ? '<div class="exp-measure-grid">' +
             measures

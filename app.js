@@ -326,15 +326,21 @@ window.vidresAppReady = (async () => {
             VSMilestones.badges(j) +
             "<p>" +
             esc(j.descripcion) +
-            '</p><div class="job-meta"><span>📅 ' +
+            '</p><div class="job-meta"><span>' +
+            VSUtils.icon("calendario") +
+            " " +
             esc(j.fecha || "Sin fecha") +
-            "</span><span>👤 " +
+            "</span><span>" +
+            VSUtils.icon("persona") +
+            " " +
             esc(j.responsable || "Sin asignar") +
             "</span><span>" +
             esc(j.tipoCliente || "Particular") +
             "</span>" +
             (quotedJobs.has(j.id)
-              ? '<span><b class="job-quote-check" aria-hidden="true">✓</b> Presupuesto</span>'
+              ? '<span><b class="job-quote-check">' +
+                VSUtils.icon("marca") +
+                "</b> Presupuesto</span>"
               : "") +
             '<span class="job-created">Creación: ' +
             esc(VSUtils.jobCreatedDate(j) || "Sin fecha registrada") +

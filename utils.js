@@ -167,7 +167,19 @@
       minimumFractionDigits: 2,
       maximumFractionDigits: 3,
     });
+  const iconos = new Set(
+    "lapiz marca cerrar destellos microfono persona calendario ubicacion camara mapa aviso reloj cobro documento anadir".split(
+      " ",
+    ),
+  );
+  const icon = (name) =>
+    iconos.has(name)
+      ? '<svg class="vs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icono-' +
+        name +
+        '"></use></svg>'
+      : "";
   const api = {
+    icon,
     energyMoney,
     energyRate,
     jobStatusLabel: (status) =>

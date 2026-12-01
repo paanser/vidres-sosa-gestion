@@ -1201,6 +1201,68 @@ async function checkMobileFields(page) {
   console.log(
     "PASS accesos de Inicio sin búsquedas anteriores y filtros correctos",
   );
+  await page.locator('[data-page="inicio"]').click();
+  const priority = page.locator(".simple-stats > button").nth(0);
+  assert.match(await priority.textContent(), /Trabajos de hoy/);
+  await page.locator("[data-home-alerts]").click();
+  await page
+    .getByRole("heading", { name: "Avisos de material y montaje" })
+    .waitFor();
+  await page.locator('#operations-dialog [data-op="close"]').click();
+  await page.locator("[data-home-unanswered]").click();
+  const awaitingReply = page.getByRole("checkbox", {
+    name: "Solo presupuestos sin respuesta",
+  });
+  assert.equal(await awaitingReply.isChecked(), true);
+  assert.equal(
+    await page.locator("[data-saved-quote]:visible").count(),
+    await page.evaluate(() => vidresQuotesAwaitingReply()),
+  );
+  await awaitingReply.uncheck();
+
+  await fs.mkdir(path.join(root, "test-results"), { recursive: true });
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('[data-page="inicio"]').click();
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    if (width === 390 || width === 1440)
+      await page.screenshot({
+        path: path.join(root, "test-results", `inicio-${width}.png`),
+      });
+  }
+  assert.equal(await page.locator("#quick-actions-trigger").isVisible(), false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [section, action, dialog] of [
+    ["clientes", "parte", "#editor"],
+    ["trabajos", "nota", "#quick-note-dialog"],
+    ["clientes", "medicion", "#measure-editor"],
+  ]) {
+    await page.locator(`[data-page="${section}"]`).click();
+    const create = page.getByRole("button", { name: "Crear", exact: true });
+    assert.ok((await create.boundingBox()).height >= 44);
+    await create.click();
+    if (action === "parte")
+      await page.screenshot({
+        path: path.join(root, "test-results", "crear-390.png"),
+      });
+    await page.locator(`[data-quick-action="${action}"]`).click();
+    await page.locator(dialog + "[open]").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(dialog + "[open]").waitFor({ state: "hidden" });
+  }
+  await page.getByRole("button", { name: "Crear", exact: true }).click();
+  await page.locator('[data-quick-action="presupuesto"]').click();
+  await page.locator(".quote-editor").waitFor();
+  await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
+  console.log(
+    "PASS prioridades de Inicio, accesos directos y cuatro acciones rápidas en móvil",
+  );
 
   await page.locator("[data-page=ajustes]").click();
   await page.locator(".settings-home").waitFor();

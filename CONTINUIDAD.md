@@ -419,3 +419,9 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` (en una sola línea).
 - Avisos temporales con texto seguro y anuncio accesible. Las confirmaciones de la interfaz esperan una respuesta explícita, permiten Escape y mantienen las condiciones anteriores. El nombre de la plantilla se introduce en el mismo componente.
 - La carga de usuarios, fotografías y documentos muestra un estado visible. Se mantienen los diálogos de los flujos protegidos de copia y migración.
 - Pendiente tras este paso: Inicio, esquema de color y módulos.
+
+## Paso 5 · Inicio y acciones rápidas · 1 de diciembre de 2026
+
+- Inicio destaca los trabajos de hoy, los avisos de material y montaje, los cobros pendientes y todos los presupuestos enviados que esperan respuesta. Cada bloque abre su lista o gestor. El seguimiento con fecha conserva sus propios criterios.
+- El botón «Crear» de móvil abre parte, presupuesto, nota o medición desde cualquier sección. Cada acción usa su editor habitual y el presupuesto conserva la confirmación de descarte. Las insignias de trabajo tienen texto, color e icono.
+- Pendiente tras este paso: esquema de color y módulos.

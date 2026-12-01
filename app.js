@@ -143,11 +143,25 @@ window.vidresAppReady = (async () => {
       }[state] || ""
     );
   }
+  function statusIcon(state) {
+    return VSUtils.icon(
+      {
+        critico: "aviso",
+        pendiente: "reloj",
+        finalizado: "marca",
+        cobro: "cobro",
+        medido: "lapiz",
+        "presupuesto-entregado": "documento",
+        "para-instalar": "calendario",
+      }[statusClass(state)] || "documento",
+    );
+  }
   function status(state) {
     return (
       '<span class="pill ' +
       statusClass(state) +
       '">' +
+      statusIcon(state) +
       esc(VSUtils.jobStatusLabel(state)) +
       "</span>"
     );
@@ -174,6 +188,7 @@ window.vidresAppReady = (async () => {
       '<span class="pill job-status-select ' +
       statusClass(job.estado) +
       '">' +
+      statusIcon(job.estado) +
       '<select data-job-status="' +
       esc(job.id) +
       '" aria-label="Cambiar estado de ' +
@@ -442,9 +457,28 @@ window.vidresAppReady = (async () => {
       critical = active.filter((j) => j.estado === "Crítico"),
       pendingNotes = notes.filter((n) => !n.hecha),
       followups = window.vidresQuoteFollowUps?.() || [];
+    const alertCount = jobs
+      .filter((job) => !isArchived(job) && job.estado !== "Finalizado")
+      .reduce(
+        (count, job) => count + VSOperationsModel.alerts(job, today).length,
+        0,
+      );
     const counts = [
+      ["Trabajos de hoy", due.length, 'data-job-focus="today"', "calendario"],
+      ["Avisos", alertCount, "data-home-alerts", "aviso"],
+      [
+        "Cobros pendientes",
+        jobs.filter(awaitingPayment).length,
+        'data-payment-focus="true"',
+        "cobro",
+      ],
+      [
+        "Presupuestos sin respuesta",
+        window.vidresQuotesAwaitingReply(),
+        "data-home-unanswered",
+        "documento",
+      ],
       ["Trabajos activos", active.length, 'data-job-focus=""'],
-      ["Para hoy", due.length, 'data-job-focus="today"'],
       ["Críticos", critical.length, 'data-go="criticos"'],
       [
         "Atrasados",
@@ -458,11 +492,6 @@ window.vidresAppReady = (async () => {
       ],
       ["Notas", pendingNotes.length],
       ["Por reclamar", followups.length],
-      [
-        "Pnt Cobro",
-        jobs.filter(awaitingPayment).length,
-        'data-payment-focus="true"',
-      ],
     ];
     const preview = [...active]
       .sort(
@@ -476,16 +505,17 @@ window.vidresAppReady = (async () => {
         ? '<div class="stats simple-stats">' +
           counts
             .map(
-              ([label, n, action]) =>
+              ([label, n, action, icon]) =>
                 "<" +
                 (action ? 'button type="button" ' + action : "div") +
                 ' class="stat ' +
                 (label === "Críticos"
                   ? "critical-stat"
-                  : label === "Pnt Cobro"
+                  : label === "Cobros pendientes"
                     ? "payment-stat"
                     : "") +
                 '"><small>' +
+                (icon ? VSUtils.icon(icon) + " " : "") +
                 label +
                 "</small><b>" +
                 n +
@@ -1837,6 +1867,10 @@ window.vidresAppReady = (async () => {
   );
   window.vidresGetJobs = () => jobs;
   window.vidresGetMeasurements = () => measurements;
+  function openNewMeasurement() {
+    if (jobs.length) measurementEditor(null);
+    else VSUI.notice("Crea primero un trabajo.");
+  }
   window.vidresOpenMeasurement = measurementEditor;
   $("#add").addEventListener("click", () => open(null));
   $("#client-add").addEventListener("click", () => clientEditor());
@@ -2034,6 +2068,14 @@ window.vidresAppReady = (async () => {
       window.vidresNavigate("trabajos");
       return;
     }
+    if (e.target.closest("[data-home-alerts]")) {
+      VSOperations.open();
+      return;
+    }
+    if (e.target.closest("[data-home-unanswered]")) {
+      window.vidresQuoteShowAwaitingReply();
+      return;
+    }
     const focus = e.target.closest("[data-job-focus]");
     if (focus) {
       jobScope = "activos";
@@ -2085,11 +2127,7 @@ window.vidresAppReady = (async () => {
       return;
     }
     if (e.target.closest("#measure-add")) {
-      if (!jobs.length) {
-        VSUI.notice("Crea primero un trabajo.");
-        return;
-      }
-      measurementEditor(null);
+      openNewMeasurement();
       return;
     }
     const me = e.target.closest("[data-measure-edit]");
@@ -2505,6 +2543,20 @@ window.vidresAppReady = (async () => {
     requestAnimationFrame(() => quickNoteForm.elements.texto.focus());
   }
   $("#quick-note-add").addEventListener("click", () => openQuickNote());
+  const quickActions = $("#quick-actions");
+  $("#quick-actions-trigger").addEventListener("click", () =>
+    quickActions.showModal(),
+  );
+  quickActions.addEventListener("click", async (event) => {
+    const action = event.target.closest("[data-quick-action]")?.dataset
+      .quickAction;
+    if (!action) return;
+    quickActions.close();
+    if (action === "parte") open();
+    if (action === "presupuesto") await window.vidresQuoteNew();
+    if (action === "nota") openQuickNote();
+    if (action === "medicion") openNewMeasurement();
+  });
   $("#quick-note-cancel").addEventListener("click", () =>
     quickNoteDialog.close(),
   );

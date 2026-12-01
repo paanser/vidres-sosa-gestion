@@ -324,6 +324,36 @@
             >Ver consumo y costes en OpenAI ↗</a
           >
         </details>
+        <button
+          id="quick-actions-trigger"
+          type="button"
+          aria-label="Crear"
+          aria-haspopup="dialog"
+          aria-controls="quick-actions"
+        >
+          <svg
+            class="vs-icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <use href="#icono-anadir"></use>
+          </svg>
+        </button>
+        <dialog id="quick-actions" aria-labelledby="quick-actions-title">
+          <h2 id="quick-actions-title">Crear</h2>
+          <div class="quick-actions-list">
+            <button type="button" data-quick-action="parte">Nuevo parte</button>
+            <button type="button" data-quick-action="presupuesto">
+              Nuevo presupuesto
+            </button>
+            <button type="button" data-quick-action="nota">Nueva nota</button>
+            <button type="button" data-quick-action="medicion">
+              Nueva medición
+            </button>
+          </div>
+          <form method="dialog"><button type="submit">Cerrar</button></form>
+        </dialog>
         <footer>Acceso privado · Los datos se guardan en el servidor.</footer>
       </main>
     </div>

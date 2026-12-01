@@ -455,6 +455,10 @@
     }
   }
   let quoteSearch = "";
+  let awaitingReply = false;
+  const isAwaitingReply = (quote) => quote.status === "Enviado";
+  window.vidresQuotesAwaitingReply = () =>
+    quotes().filter(isAwaitingReply).length;
   function savedQuoteRow(q) {
     const total = sum(q),
       status = q.status || "Borrador",
@@ -541,6 +545,7 @@
       const q = list.find((q) => q.id === article.dataset.savedQuote);
       article.hidden =
         !q ||
+        (awaitingReply && !isAwaitingReply(q)) ||
         !VSMilestones.matches(
           q,
           "quote",
@@ -555,7 +560,7 @@
     return `<div class="quote-toolbar"><button type="button" class="quick-quote-button" id="quote-quick">⚡ Presupuesto rápido</button><button type="button" class="primary" id="quote-new">+ Nuevo presupuesto</button><button type="button" id="quote-settings">Ajustes de tarifas</button>${editorOpen ? '<button type="button" id="quote-close">← Volver a presupuestos</button>' : ""}</div>`;
   }
   function savedPanel(list) {
-    return `<section class="panel quote-saved-panel"><h2>Presupuestos guardados</h2><label>Buscar presupuesto<input id="quote-search" type="search" placeholder="Cliente, referencia o fecha" value="${esc(quoteSearch)}"></label><div id="quote-saved-results">${savedQuotesView(list)}</div></section>`;
+    return `<section class="panel quote-saved-panel"><h2>Presupuestos guardados</h2><label>Buscar presupuesto<input id="quote-search" type="search" placeholder="Cliente, referencia o fecha" value="${esc(quoteSearch)}"></label><label class="quote-awaiting-reply"><input id="quote-awaiting-reply" type="checkbox" ${awaitingReply ? "checked" : ""}> Solo presupuestos sin respuesta</label><div id="quote-saved-results">${savedQuotesView(list)}</div></section>`;
   }
   function sync() {
     if (quickMode) {
@@ -595,6 +600,11 @@
     const search = document.querySelector("#quote-search");
     search.oninput = () => {
       quoteSearch = search.value;
+      filterSavedQuotes();
+    };
+    const filter = document.querySelector("#quote-awaiting-reply");
+    filter.onchange = () => {
+      awaitingReply = filter.checked;
       filterSavedQuotes();
     };
     filterSavedQuotes();
@@ -648,8 +658,9 @@
         <section class="quote-form-section"><h3><span class="quote-step">3</span> Condiciones de cálculo</h3>${minimumAreaFields()}${energyFields()}</section>
         <h3 class="quote-summary-heading">Resumen del presupuesto</h3><div id="quick-result" class="quote-result quick-result">${quickResultHtml()}</div>
         ${documentFields()}<div class="quote-toolbar"><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quick-copy">Copiar mensaje</button><button type="button" id="quick-whatsapp">Enviar por WhatsApp</button><button type="button" class="primary" id="quick-save">Guardar como presupuesto</button></div>
-      </section>`;
+      </section>${awaitingReply ? savedPanel(quotes()) : ""}`;
     initMeasures();
+    if (awaitingReply) initSavedFilters();
   }
   function quickResultHtml() {
     const breakdown = details(draft);
@@ -1510,6 +1521,23 @@
     editorOpen = false;
     quickMode = false;
   });
+  async function newQuote() {
+    if (!(await discard())) return false;
+    quickMode = false;
+    editorOpen = true;
+    draft = fresh();
+    return true;
+  }
+  window.vidresQuoteNew = async () => {
+    if (await newQuote()) window.vidresNavigate("presupuestos");
+  };
+  window.vidresQuoteShowAwaitingReply = () => {
+    awaitingReply = true;
+    quoteSearch = "";
+    window.vidresNavigate("presupuestos");
+    const filter = document.querySelector("#quote-awaiting-reply");
+    filter?.focus();
+  };
   window.vidresQuoteRender = sync;
   window.vidresQuoteClick = async (e) => {
     const b = e.target.closest("button");
@@ -1538,12 +1566,7 @@
       } else if (b.id === "quote-measures-retry") {
         await loadMeasurePhotos(b.closest("#quote-measures"));
       } else if (b.id === "quote-new") {
-        if (await discard()) {
-          quickMode = false;
-          editorOpen = true;
-          draft = fresh();
-          sync();
-        }
+        if (await newQuote()) sync();
       } else if (b.id === "quote-quick") {
         if (await discard()) {
           draft = fresh();
@@ -2003,7 +2026,7 @@
     return quotes()
       .filter(
         (quote) =>
-          (quote.status || "Borrador") === "Enviado" &&
+          isAwaitingReply(quote) &&
           quote.seguimiento &&
           quote.seguimiento <= today,
       )

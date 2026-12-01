@@ -46,12 +46,12 @@ function loadAsset(element, start, label) {
     "quotes",
     "sketch",
     "job-measures",
+    "operations-model",
     "app",
     "voice",
     "enhancements",
     "job-sheet-pdf",
     "expediente",
-    "operations-model",
     "operations",
   ];
   // Download public assets together while the session is being checked.

@@ -288,11 +288,18 @@ module.exports = async (page, context, root) => {
       vidresPlantillasList().find((t) => t.nombre === "Plantilla de templado")
         .id,
   );
+  await page.evaluate(() => (window.probarPregunta = true));
   await page.locator("#job-template").selectOption(templateId);
-  assert.equal(
-    await page.locator('#form [name="descripcion"]').inputValue(),
-    "Sustitución de templado",
+  await page
+    .getByRole("dialog", { name: "Confirmar acción" })
+    .getByRole("button", { name: "Confirmar" })
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#form [name="descripcion"]').value ===
+      "Sustitución de templado",
   );
+  await page.evaluate(() => (window.probarPregunta = false));
   assert.ok((await page.locator(".new-measure-piece").count()) > 0);
   await page.locator("#cancel").click();
   await page.locator('#nav [data-page="trabajos"]').click();

@@ -729,6 +729,15 @@ module.exports = async function checkQuotes(page, context, root) {
     costRows.find((row) => row.startsWith("Cristal")),
     /32,58\s*€\/m²135,58\s*€271,17/,
   );
+  const glassSaleRow = costRows.findIndex((row) =>
+    row.startsWith("Cristal con recargo"),
+  );
+  assert.match(costRows[glassSaleRow], /58,64\s*€\/m²244,05\s*€488,11/);
+  assert.match(costRows[glassSaleRow + 1], /^Pulido/);
+  assert.match(
+    costRows.find((row) => row.startsWith("Vidrios a precio de venta")),
+    /316,06\s*€632,11/,
+  );
   assert.match(
     costRows.find((row) => row.startsWith("Pulido")),
     /24,00\s*€48,00/,
@@ -747,6 +756,25 @@ module.exports = async function checkQuotes(page, context, root) {
     costRows,
   );
   assert.equal(await page.evaluate(() => window.breakdownPDF?.pages), 1);
+  const margin = page.locator("#quote-margin");
+  await margin.fill("120");
+  assert.match(
+    await summary
+      .getByRole("row", { name: /Cristal con recargo/ })
+      .textContent(),
+    /71,68\s*€\/m²298,29\s*€596,57/,
+  );
+  await margin.fill("140");
+  assert.match(
+    await summary
+      .getByRole("row", { name: /Cristal con recargo/ })
+      .textContent(),
+    /78,19\s*€\/m²325,40\s*€650,81/,
+  );
+  assert.match(
+    await summary.getByRole("row", { name: /Montaje y marco/ }).textContent(),
+    /200,00\s*€/,
+  );
   await page.evaluate(async (id) => {
     const key = "vs-quote-prototype-v1";
     await VSStorage.write(

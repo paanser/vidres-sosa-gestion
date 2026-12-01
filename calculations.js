@@ -304,6 +304,9 @@
         const dimensions = calc(line, config),
           isConcept = line.kind === "concept",
           fixedPrice = config.priceMode === "fixed",
+          glassSaleRate = fixedPrice
+            ? num(config.fixedPrice)
+            : num(line.price) * factor,
           glassCost = round2(isConcept ? num(line.amount) : dimensions.total),
           extraCost = isConcept ? 0 : round2(num(line.extraAmount)),
           cost = round2(glassCost + extraCost),
@@ -330,6 +333,7 @@
           cost,
           margin: round2(sale - cost),
           sale,
+          glassSaleRate,
           glassSale: round2(sale - extraSale - energySale),
           energySale,
           extraSale,

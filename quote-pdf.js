@@ -143,7 +143,7 @@
         ),
         styles: {
           fontSize: 9,
-          cellPadding: { top: 1.1, bottom: 1.1, left: 2, right: 2 },
+          cellPadding: { top: 0.65, bottom: 0.65, left: 2, right: 2 },
         },
         rowPageBreak: "avoid",
         columnStyles: {

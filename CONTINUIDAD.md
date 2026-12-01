@@ -430,3 +430,9 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` (en una sola línea).
 
 - Se aplica la alternativa de esquema claro completo y se retira la regla oscura parcial de hitos. La interfaz todavía combina colores propios de componentes con formularios, croquis y vistas de PDF. Activar una paleta oscura general sin resolverlos dejaría combinaciones mixtas sin contraste verificado. La preferencia oscura del dispositivo conserva el esquema claro en la aplicación.
 - Pendiente tras este paso: modularización.
+
+## Paso 7 · Módulos de interfaz · 1 de diciembre de 2026
+
+- Inicio y Mediciones tienen módulos de presentación independientes. Presupuestos separa el listado y sus filtros de la composición de documentos y desgloses.
+- Las vistas reutilizan `VSUtils.esc` como única implementación de escape HTML del frontend. El cargador, la caché PWA y el empaquetado registran los módulos.
+- Pendiente tras este paso: comprobar la publicación conjunta de los siete pasos.

@@ -132,7 +132,7 @@ module.exports = async function checkMeters(page, context, root) {
   await page.evaluate(async (q) => {
     window.legacyMeterTotal = VSCalculations.quoteDetails(q).totals;
     await VSStorage.write("vs-quote-prototype-v1", [q]);
-    vidresQuoteOpenSaved(q.id);
+    await vidresQuoteOpenSaved(q.id);
   }, legacy);
   await page.locator("#quote-client").fill("Cliente antiguo guardado");
   await page.locator("#quote-save").click();
@@ -160,7 +160,7 @@ module.exports = async function checkMeters(page, context, root) {
     await page.evaluate(
       async ({ unit, q }) => {
         await VSStorage.write("vs-config-v1", { unit });
-        vidresQuoteOpenSaved(q.id);
+        await vidresQuoteOpenSaved(q.id);
       },
       { unit, q: legacy },
     );

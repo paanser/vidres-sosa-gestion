@@ -428,11 +428,11 @@ module.exports = async function checkQuotes(page, context, root) {
   await page.waitForFunction(
     () => window.vidresQuoteOpenSaved && window.vidresNavigate,
   );
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const quote = VSStorage.read("vs-quote-prototype-v1", []).find(
       (q) => q.pricing.energy === "0.5",
     );
-    vidresQuoteOpenSaved(quote.id);
+    await vidresQuoteOpenSaved(quote.id);
   });
   assert.equal(await page.locator("#quote-energy").count(), 0);
   assert.match(
@@ -480,7 +480,7 @@ module.exports = async function checkQuotes(page, context, root) {
     const q = list.find((q) => q.pricing.energy === "0.5");
     q.pricing.energy = "0";
     await VSStorage.write(key, list);
-    vidresQuoteOpenSaved(q.id);
+    await vidresQuoteOpenSaved(q.id);
     return q.id;
   });
   assert.match(
@@ -641,11 +641,11 @@ module.exports = async function checkQuotes(page, context, root) {
   await page.waitForFunction(
     () => window.vidresQuoteOpenSaved && window.vidresNavigate,
   );
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const quote = VSStorage.read("vs-quote-prototype-v1", []).find(
       (q) => q.lines[0].edgeTariff === "test-edge-second",
     );
-    vidresQuoteOpenSaved(quote.id);
+    await vidresQuoteOpenSaved(quote.id);
   });
   assert.equal(
     await page.locator('[data-field="edgeTariff"]').inputValue(),
@@ -713,7 +713,7 @@ module.exports = async function checkQuotes(page, context, root) {
       ],
     };
     await VSStorage.write(key, [...VSStorage.read(key, []), quote]);
-    vidresQuoteOpenSaved(id);
+    await vidresQuoteOpenSaved(id);
     window.addEventListener(
       "vidres-pdf-ready",
       (event) => {

@@ -75,6 +75,8 @@ async function checkMobileFields(page) {
             ".html": "text/html",
             ".json": "application/json",
             ".png": "image/png",
+            ".svg": "image/svg+xml",
+            ".woff2": "font/woff2",
           }[ext] || "text/plain",
       });
     },
@@ -101,6 +103,21 @@ async function checkMobileFields(page) {
       });
     },
   );
+  await context.addInitScript(() => {
+    new MutationObserver(() => {
+      const question = document.querySelector("#vs-question[open]");
+      if (
+        question &&
+        !window.probarPregunta &&
+        question.querySelector("[data-question-field]").hidden
+      )
+        question.querySelector("[data-question-accept]").click();
+    }).observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["open"],
+    });
+  });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("dialog", (d) => d.accept());
@@ -188,8 +205,19 @@ async function checkMobileFields(page) {
     await quickResult.textContent(),
     /Base imponible de venta: 327,87/,
   );
+  await page.evaluate(() => (window.probarPregunta = true));
   await page.locator("#quick-close").click();
-  await page.evaluate(() => window.vidresNavigate("ajustes-general"));
+  await page.getByRole("dialog", { name: "Confirmar acción" }).waitFor();
+  await page.evaluate(async () => {
+    const question = document.querySelector("#vs-question");
+    const closed = new Promise((resolve) =>
+      question.addEventListener("close", resolve, { once: true }),
+    );
+    question.querySelector("[data-question-accept]").click();
+    window.vidresNavigate("ajustes-general");
+    await closed;
+    window.probarPregunta = false;
+  });
   assert.equal(await page.locator("#cfg-energy").inputValue(), "0.314");
   await page.locator("#cfg-energy").fill("0");
   await page.locator("#cfg-save").click();
@@ -299,6 +327,16 @@ async function checkMobileFields(page) {
       document.documentElement.style.getPropertyValue("--vs-text-scale"),
     ),
     "1.1",
+  );
+  await page.locator('[data-text-scale="-1"]').click();
+  await page.locator('[data-text-scale="-1"]').click();
+  assert.ok(
+    await page
+      .locator("#expediente .exp-tabs button")
+      .first()
+      .evaluate(
+        (button) => parseFloat(getComputedStyle(button).fontSize) >= 12,
+      ),
   );
   await page.locator('[data-text-scale="0"]').click();
   assert.equal(
@@ -784,6 +822,7 @@ async function checkMobileFields(page) {
     1,
   );
   await page.locator("#quick-close").click();
+  await page.locator("#quote-new").waitFor();
   await page.evaluate(() => window.vidresNavigate("inicio"));
   console.log(
     "PASS notas sin borrado al tocar, Más opciones y clientes en todos los formularios",
@@ -846,8 +885,8 @@ async function checkMobileFields(page) {
   await page.locator("#form [name=descripcion]").fill("Prueba completa");
   await page.locator("#new-measure-add").click();
   assert.deepEqual(
-    await page.evaluate(() => {
-      const piece = vidresNewMeasures.read("TEST")[0];
+    await page.evaluate(async () => {
+      const piece = (await vidresNewMeasures.read("TEST"))[0];
       return [piece.ancho, piece.alto];
     }),
     [null, null],
@@ -1184,6 +1223,116 @@ async function checkMobileFields(page) {
   await page.locator("#title").filter({ hasText: "Críticos" }).waitFor();
   console.log(
     "PASS accesos de Inicio sin búsquedas anteriores y filtros correctos",
+  );
+  await page.locator('[data-page="inicio"]').click();
+  const priority = page.locator(".simple-stats > button").nth(0);
+  assert.match(await priority.textContent(), /Trabajos de hoy/);
+  await page.locator("[data-home-alerts]").click();
+  await page
+    .getByRole("heading", { name: "Avisos de material y montaje" })
+    .waitFor();
+  await page.locator('#operations-dialog [data-op="close"]').click();
+  await page.locator("[data-home-unanswered]").click();
+  const awaitingReply = page.getByRole("checkbox", {
+    name: "Solo presupuestos sin respuesta",
+  });
+  assert.equal(await awaitingReply.isChecked(), true);
+  assert.equal(
+    await page.locator("[data-saved-quote]:visible").count(),
+    await page.evaluate(() => vidresQuotesAwaitingReply()),
+  );
+  await awaitingReply.uncheck();
+
+  await fs.mkdir(path.join(root, "test-results"), { recursive: true });
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('[data-page="inicio"]').click();
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    if (width === 390 || width === 1440)
+      await page.screenshot({
+        path: path.join(root, "test-results", `inicio-${width}.png`),
+      });
+  }
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(
+    await page.evaluate(() =>
+      [...document.fonts].some(
+        (font) => font.family === "Inter" && font.status === "loaded",
+      ),
+    ),
+    true,
+  );
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [section, controls] of [
+      ["inicio", ".home-switch button"],
+      ["trabajos", "#search, [data-jobs-clear]"],
+      ["presupuestos", ".quote-toolbar button, #quote-search"],
+      ["clientes", "#client-add"],
+      ["ajustes", ".settings-home button"],
+      ["mediciones", "#measure-add"],
+    ]) {
+      await page.evaluate((section) => vidresNavigate(section), section);
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+        `Desbordamiento en ${section} a ${width} px`,
+      );
+      const heights = await page
+        .locator(controls)
+        .evaluateAll((controls) =>
+          controls
+            .filter((control) => control.getClientRects().length > 0)
+            .map((control) => control.getBoundingClientRect().height),
+        );
+      assert.ok(
+        heights.every((height) => height >= 44),
+        `Controles de ${section} menores de 44 px a ${width} px: ${heights.join(", ")}`,
+      );
+    }
+  }
+  await page.emulateMedia({ colorScheme: "dark" });
+  assert.equal(
+    await page.evaluate(
+      () => getComputedStyle(document.documentElement).colorScheme,
+    ),
+    "light",
+  );
+  await page.emulateMedia({ colorScheme: null });
+  assert.equal(await page.locator("#quick-actions-trigger").isVisible(), false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [section, action, dialog] of [
+    ["clientes", "parte", "#editor"],
+    ["trabajos", "nota", "#quick-note-dialog"],
+    ["clientes", "medicion", "#measure-editor"],
+  ]) {
+    await page.locator(`[data-page="${section}"]`).click();
+    const create = page.getByRole("button", { name: "Crear", exact: true });
+    assert.ok((await create.boundingBox()).height >= 44);
+    await create.click();
+    if (action === "parte")
+      await page.screenshot({
+        path: path.join(root, "test-results", "crear-390.png"),
+      });
+    await page.locator(`[data-quick-action="${action}"]`).click();
+    await page.locator(dialog + "[open]").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(dialog + "[open]").waitFor({ state: "hidden" });
+  }
+  await page.getByRole("button", { name: "Crear", exact: true }).click();
+  await page.locator('[data-quick-action="presupuesto"]').click();
+  await page.locator(".quote-editor").waitFor();
+  await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
+  console.log(
+    "PASS prioridades de Inicio, accesos directos y cuatro acciones rápidas en móvil",
   );
 
   await page.locator("[data-page=ajustes]").click();

@@ -420,7 +420,8 @@
     const host = panel.querySelector("[data-quote-paper]");
     if (host.dataset.loaded) return;
     host.dataset.loaded = "true";
-    host.textContent = "Cargando fotos de medidas…";
+    host.innerHTML =
+      '<p class="vs-loading" role="status">Cargando fotos de medidas…</p>';
     try {
       const photos = await VSFiles.all("photos", {
         trabajo: panel.dataset.job,
@@ -453,110 +454,14 @@
         '<p>No se pudieron cargar las fotos de medidas.</p><button type="button" id="quote-measures-retry">Reintentar</button>';
     }
   }
-  let quoteSearch = "";
-  function savedQuoteRow(q) {
-    const total = sum(q),
-      status = q.status || "Borrador",
-      state = {
-        Borrador: [
-          "draft",
-          "Presupuesto no enviado",
-          '<path d="M8 10h8M8 14h5"/>',
-        ],
-        Enviado: [
-          "sent",
-          "Presupuesto enviado",
-          '<path d="m8 13 8-4-3 8-2-4-3-2Z"/>',
-        ],
-        Aceptado: [
-          "accepted",
-          "Presupuesto aceptado",
-          '<path d="m8 13 3 3 5-6"/>',
-        ],
-        Rechazado: [
-          "rejected",
-          "Presupuesto rechazado",
-          '<path d="m9 10 6 6m0-6-6 6"/>',
-        ],
-      }[status] || ["draft", status, ""],
-      date = (q.date || "").slice(0, 10),
-      dateText = /^\d{4}-\d{2}-\d{2}$/.test(date)
-        ? date.split("-").reverse().join("-")
-        : date || "—",
-      description = (q.lines || [])
-        .map((line) =>
-          isNonGlass(line)
-            ? line.description
-            : `${glassName(line) || "Vidrio"} ${measures(line.w, line.h)} · ${num(line.qty) || 1} ud.`,
-        )
-        .filter(Boolean)
-        .join(" · "),
-      detail = [q.client || "Sin cliente", description]
-        .filter(Boolean)
-        .join(" / ");
-    return `<tr class="quote-saved" data-saved-quote="${esc(q.id)}">
-      <td class="quote-saved-client"><div class="quote-saved-detail" data-load="${esc(q.id)}" title="${esc(detail)}">${esc(detail)}</div><details class="quote-saved-options"><summary aria-label="Opciones del presupuesto ${esc(q.id)}" title="Opciones del presupuesto">···</summary><div class="quote-saved-actions"><div><button type="button" data-edit-quote="${esc(q.id)}">Editar partidas</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></div></details></td>
-      <td class="quote-saved-state"><span class="quote-state-icon quote-state-${state[0]}" role="img" aria-label="${esc(state[1])}" title="${esc(state[1])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/>${state[2]}</svg></span></td>
-      <td><button type="button" class="quote-saved-number" data-load="${esc(q.id)}" aria-label="Abrir presupuesto ${esc(q.id)}">${esc(q.id)}</button></td>
-      <td class="quote-saved-date">${esc(dateText)}</td>
-      <td class="quote-saved-amount">${money(total.base)}</td><td class="quote-saved-amount">${money(total.total)}</td>
-    </tr>`;
-  }
-  function savedQuotesTable(list) {
-    return `<div class="quote-list-scroll" role="region" aria-label="Listado de presupuestos guardados" tabindex="0"><table class="quote-saved-table" aria-label="Presupuestos guardados"><colgroup><col class="quote-col-client"><col class="quote-col-state"><col class="quote-col-number"><col class="quote-col-date"><col class="quote-col-amount"><col class="quote-col-amount"></colgroup><thead><tr><th scope="col">Cliente / Detalle</th><th scope="col">Estado</th><th scope="col">Número<br>presupuesto</th><th scope="col">Fecha</th><th scope="col" class="quote-saved-amount" title="Importe neto sin IVA">T. neto</th><th scope="col" class="quote-saved-amount" title="Total con IVA">Total</th></tr></thead><tbody>${list.map(savedQuoteRow).join("")}</tbody></table></div>`;
-  }
-  function savedQuotesView(list, view) {
-    if (!list.length) return "<p>No hay presupuestos guardados.</p>";
-    if (!view) {
-      try {
-        view = JSON.parse(
-          localStorage.getItem(
-            "vidres-section-view-v1:" + VSAuth.user.id + ":presupuestos",
-          ),
-        )?.view;
-      } catch {}
-    }
-    const sorted = [...list].sort(
-      (a, b) =>
-        (b.date || "").localeCompare(a.date || "") ||
-        b.id.localeCompare(a.id, "es", { numeric: true }),
-    );
-    const content =
-      view === "cards"
-        ? `<div class="quote-saved-cards">${sorted.map((q) => `<article class="quote-saved-card" data-saved-quote="${esc(q.id)}"><span>${esc(q.id)} · ${esc(q.client)} · ${esc(q.status || "Borrador")} · Total: ${money(sum(q).total)}</span><div class="quote-card-actions"><button type="button" data-load="${esc(q.id)}">Abrir</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></article>`).join("")}</div>`
-        : savedQuotesTable(sorted);
-    return `${content}<p id="quote-search-empty" class="muted" role="status" hidden>No hay presupuestos que coincidan con la búsqueda.</p>`;
-  }
-  window.vidresQuoteSetView = (view) => {
-    const host = document.querySelector("#quote-saved-results");
-    if (!host) return;
-    host.innerHTML = savedQuotesView(quotes(), view);
-    filterSavedQuotes();
-  };
-  function filterSavedQuotes() {
-    const list = quotes();
-    let visible = 0;
-    document.querySelectorAll("[data-saved-quote]").forEach((article) => {
-      const q = list.find((q) => q.id === article.dataset.savedQuote);
-      article.hidden =
-        !q ||
-        !VSMilestones.matches(
-          q,
-          "quote",
-          quoteSearch.replace(/^(\d{2})-(\d{2})-(\d{4})$/, "$3-$2-$1"),
-        );
-      if (!article.hidden) visible++;
-    });
-    const empty = document.querySelector("#quote-search-empty");
-    if (empty) empty.hidden = visible > 0;
-  }
+  const isAwaitingReply = (quote) => quote.status === "Enviado";
+  window.vidresQuotesAwaitingReply = () =>
+    quotes().filter(isAwaitingReply).length;
   function toolbar() {
     return `<div class="quote-toolbar"><button type="button" class="quick-quote-button" id="quote-quick">⚡ Presupuesto rápido</button><button type="button" class="primary" id="quote-new">+ Nuevo presupuesto</button><button type="button" id="quote-settings">Ajustes de tarifas</button>${editorOpen ? '<button type="button" id="quote-close">← Volver a presupuestos</button>' : ""}</div>`;
   }
-  function savedPanel(list) {
-    return `<section class="panel quote-saved-panel"><h2>Presupuestos guardados</h2><label>Buscar presupuesto<input id="quote-search" type="search" placeholder="Cliente, referencia o fecha" value="${esc(quoteSearch)}"></label><div id="quote-saved-results">${savedQuotesView(list)}</div></section>`;
-  }
   function sync() {
+    if (window.vidresQuotePage !== "presupuestos") return;
     if (quickMode) {
       quickSync();
       return;
@@ -589,14 +494,6 @@
     }
     initSavedFilters();
     initMeasures();
-  }
-  function initSavedFilters() {
-    const search = document.querySelector("#quote-search");
-    search.oninput = () => {
-      quoteSearch = search.value;
-      filterSavedQuotes();
-    };
-    filterSavedQuotes();
   }
   function initMeasures() {
     const content = document.querySelector("#content");
@@ -647,8 +544,9 @@
         <section class="quote-form-section"><h3><span class="quote-step">3</span> Condiciones de cálculo</h3>${minimumAreaFields()}${energyFields()}</section>
         <h3 class="quote-summary-heading">Resumen del presupuesto</h3><div id="quick-result" class="quote-result quick-result">${quickResultHtml()}</div>
         ${documentFields()}<div class="quote-toolbar"><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quick-copy">Copiar mensaje</button><button type="button" id="quick-whatsapp">Enviar por WhatsApp</button><button type="button" class="primary" id="quick-save">Guardar como presupuesto</button></div>
-      </section>`;
+      </section>${quoteList.showingAwaitingReply() ? savedPanel(quotes()) : ""}`;
     initMeasures();
+    if (quoteList.showingAwaitingReply()) initSavedFilters();
   }
   function quickResultHtml() {
     const breakdown = details(draft);
@@ -700,37 +598,6 @@
     readQuickForm();
     const host = document.querySelector("#quick-result");
     if (host) host.innerHTML = quickResultHtml();
-  }
-  function messageQuote(q) {
-    const c = config(),
-      company = c.company || {},
-      breakdown = details(q),
-      totals = breakdown.totals,
-      detail = q.lines
-        .map((line, i) => {
-          const result = breakdown.lines[i];
-          if (isNonGlass(line))
-            return `• ${line.description}: ${money(result.sale)}`;
-          const extra = VSCalculations.customerExtra(line, result);
-          return `• ${glassName(line) || "Vidrio"} ${measures(result.w, result.h)} (${result.qty} ud.): ${money(result.glassSale)}${extra ? `\n• ${extra.description}${extra.amount == null ? "" : `: ${money(extra.amount)}`}` : ""}${result.energySale ? `\n• Recargo energético: ${money(result.energySale)}` : ""}`;
-        })
-        .join("\n"),
-      template =
-        c.whatsappTemplate ||
-        "Hola{cliente}, te paso el precio:\n\n{detalle}\n\nBase: {base}\nIVA: {iva}\nTotal: {total}\n\n{empresa}. Presupuesto válido {validez} días.",
-      values = {
-        cliente: q.client && q.client !== "Sin cliente" ? " " + q.client : "",
-        detalle: detail,
-        base: money(totals.base),
-        iva: money(totals.iva),
-        total: money(totals.total),
-        empresa: company.name || "Vidres Sosa",
-        validez: company.validity || 30,
-      };
-    return template.replace(
-      /\{(cliente|detalle|base|iva|total|empresa|validez)\}/g,
-      (_, key) => values[key],
-    );
   }
   function normalizePhone(value) {
     let phone = String(value || "").replace(/[^+0-9]/g, "");
@@ -830,14 +697,6 @@
       )
       .join("")}</div></div></fieldset>`;
   }
-  const drawingHtml = (l) =>
-    typeof l.drawing === "string" &&
-    l.drawing.length <= 60000 &&
-    /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(l.drawing)
-      ? `<img class="quote-aluminum-drawing" src="${esc(l.drawing)}" alt="Dibujo de aluminio">`
-      : "";
-  const aluminumDescription = (l) =>
-    `${drawingHtml(l)}<div class="quote-aluminum-description">${esc(l.description)}</div>`;
   function supplementFields(l) {
     return `<details class="quote-supplements"><summary>Formas y mecanizado</summary><label>Familia para los recargos<select data-field="supplementFamily">${[
       ["", "Automática según vidrio"],
@@ -894,93 +753,6 @@
     const sale = `<p class="quote-line-sale"><strong>Precio de esta partida sin IVA: ${money(c.glassSale)}</strong>${c.energySale ? `<br>Recargo energético separado sin IVA: ${money(c.energySale)}` : ""}${c.separate && c.extraSale ? `<br>Concepto separado sin IVA: ${money(c.extraSale)}` : ""}${c.energySale || c.extraSale ? `<br>Total de la partida sin IVA: ${money(c.sale)}` : ""}</p>`;
     return `${sale}${surchargeResult(c)}<div class="quote-line-metrics"><span>Peso vidrio: ${c.thickness ? c.weight.toFixed(2) + " kg" : "pendiente de espesor"}</span><span>Real: ${measures(c.w, c.h)} · ${c.real.toFixed(4)} m²</span><span>Aplicada: ${measures(c.aw, c.ah)} · ${c.area.toFixed(4)} m²</span><span>Canto: ${c.ml.toFixed(2)} ml × ${c.edgeParts} pieza(s) de vidrio · Unidades: ${c.qty} · Canto total: ${(c.ml * c.edgeParts * c.qty).toFixed(2)} ml</span><span>Coste de vidrio y cantos: ${money(c.total - c.energy - c.surcharge - c.supplementTotal)}</span><span>Importe del pulido: ${money(c.ml * c.edgeParts * c.qty * num(line?.edgePrice))} sin IVA</span>${pricing(draft).energyDisabled === true ? "" : c.thickness ? `<span>Recargo energético: ${money(c.energy)} sin IVA${pricing(draft).energyMode === "kg" ? ` (${c.weight.toFixed(2)} kg × ${VSUtils.energyMoney(num(pricing(draft).energy))}/kg)` : ""}</span>` : "<span>Recargo energético pendiente: indica el espesor del vidrio.</span>"}</div>`;
   }
-  const formatArea = (area) =>
-    area.toLocaleString("es-ES", {
-      minimumFractionDigits: 4,
-      maximumFractionDigits: 4,
-    }) + " m²";
-  function glassCostTable(line, a, priceMode) {
-    const round = VSCalculations.round2;
-    const costs = [
-      [`Cristal · ${money(num(line.price))}/m²`, a.glassUnitCost * a.qty],
-      [
-        `Pulido · ${money(num(line.edgePrice))}/ml`,
-        a.polishingUnitCost * a.qty,
-      ],
-      ["Recargo energético", a.energy],
-      ...[
-        ["Suplemento por medidas", a.size],
-        ["Suplemento por metraje", a.surface],
-        ["Suplemento por forma", a.shape],
-        ...a.surcharges
-          .filter((r) => r.applied)
-          .map((r) => [r.label, r.amount]),
-      ].filter(([, amount]) => amount),
-    ];
-    const adjustment = round(
-      a.glassCost - costs.reduce((sum, [, amount]) => sum + round(amount), 0),
-    );
-    const row = (label, unit, total, className = "") =>
-      `<tr class="${className}"><th scope="row">${esc(label)}</th><td>${unit}</td><td>${total}</td></tr>`;
-    const amountRow = (label, amount, className) =>
-      row(label, money(round(amount / a.qty)), money(round(amount)), className);
-    const formatMeasure = (value, unit) =>
-      value.toLocaleString("es-ES", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }) +
-      " " +
-      unit;
-    const title = `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
-    const glassSaleAmount = a.area * a.glassSaleRate * a.qty;
-    const glassSaleSubtotal = round(a.sale - a.extraCost);
-    const glassSaleLabel =
-      priceMode === "fixed"
-        ? "Cristal a tarifa de venta"
-        : a.glassSaleRate === num(line.price)
-          ? "Cristal a precio de venta"
-          : "Cristal con recargo";
-    const [crystal, ...otherCosts] = costs;
-    const costRows =
-      amountRow(...crystal) +
-      amountRow(
-        `${glassSaleLabel} · ${money(a.glassSaleRate)}/m²`,
-        glassSaleAmount,
-      ) +
-      otherCosts.map(([label, amount]) => amountRow(label, amount)).join("");
-    const showRoundingNote =
-      Math.abs(round(a.glassSaleRate) - a.glassSaleRate) > 1e-8 ||
-      [
-        ...costs.map(([, amount]) => amount),
-        a.glassCost,
-        a.margin,
-        glassSaleAmount,
-        glassSaleSubtotal,
-      ].some(
-        (amount) => round(round(amount / a.qty) * a.qty) !== round(amount),
-      );
-    const html = `<table class="quote-glass-cost"><caption>${title}</caption><thead><tr><th scope="col">Desglose</th><th scope="col">Por unidad</th><th scope="col">Partida · ${a.qty} ud.</th></tr></thead><tbody>${row("Superficie facturable", formatArea(a.area), formatArea(a.area * a.qty))}${a.real !== a.area ? row("Superficie real", formatArea(a.real), formatArea(a.real * a.qty)) : ""}${a.ml ? row("Longitud de pulido", formatMeasure(a.ml * a.edgeParts, "ml"), formatMeasure(a.ml * a.edgeParts * a.qty, "ml")) : ""}${a.weight ? row("Peso del vidrio", formatMeasure(a.weight / a.qty, "kg"), formatMeasure(a.weight, "kg")) : ""}${costRows}${adjustment ? row("Ajuste de redondeo", "—", money(adjustment)) : ""}${row("Subtotal de vidrios", money(round(a.glassCost / a.qty)), money(a.glassCost), "quote-cost-subtotal")}${amountRow("Margen añadido", a.margin)}${amountRow("Vidrios a precio de venta sin IVA", glassSaleSubtotal, "quote-cost-subtotal")}${a.extraCost ? row(line.extraDescription || "Concepto adicional", "—", money(a.extraCost)) + row("Coste de la partida", "—", money(a.cost), "quote-cost-subtotal") : ""}</tbody></table>`;
-    return { html, showRoundingNote };
-  }
-  function glassCostTables(breakdown, quote = draft) {
-    const priceMode = pricing(quote).priceMode;
-    const tables = quote.lines.flatMap((line, i) =>
-      isNonGlass(line)
-        ? []
-        : [glassCostTable(line, breakdown.lines[i], priceMode)],
-    );
-    const note = tables.some((table) => table.showRoundingNote)
-      ? '<div class="quote-cost-rounding">Las tarifas y los importes por unidad se muestran redondeados. Los totales se calculan antes de ese redondeo.</div>'
-      : "";
-    return tables.map((table) => table.html).join("") + note;
-  }
-  function costSummary(breakdown) {
-    const adjustment = VSCalculations.round2(
-      breakdown.cost -
-        breakdown.lines.reduce((sum, line) => sum + line.cost, 0),
-    );
-    return `${adjustment ? `Ajuste de redondeo del presupuesto: ${money(adjustment)}<br>` : ""}Coste interno: <strong>${money(breakdown.cost)}</strong><br>Margen añadido: <strong>${money(breakdown.margin)}</strong><br>Base imponible de venta: <strong>${money(breakdown.totals.base)}</strong>`;
-  }
   function totalResult(breakdown) {
     const total = breakdown.totals;
     const otherCosts = draft.lines
@@ -990,7 +762,7 @@
           : "",
       )
       .join("");
-    return `${glassCostTables(breakdown)}${otherCosts}<div class="quote-price-summary">${costSummary(breakdown)}<br>IVA (${esc(pricing(draft).vat ?? 21)} %): <strong>${money(total.iva)}</strong><br>Total con IVA: <strong class="quote-grand-total">${money(total.total)}</strong></div>`;
+    return `${glassCostTables(breakdown, draft)}${otherCosts}<div class="quote-price-summary">${costSummary(breakdown)}<br>IVA (${esc(pricing(draft).vat ?? 21)} %): <strong>${money(total.iva)}</strong><br>Total con IVA: <strong class="quote-grand-total">${money(total.total)}</strong></div>`;
   }
   function fromForm() {
     if (!draft || !document.querySelector("#quote-client")) return;
@@ -1127,7 +899,7 @@
 
   function valid(print = false) {
     if (uploadingDrawing) {
-      alert("Espera a que termine de cargar el dibujo.");
+      VSUI.notice("Espera a que termine de cargar el dibujo.");
       return false;
     }
     const root = document.querySelector(
@@ -1285,7 +1057,7 @@
       return false;
     }
     if (!Number.isFinite(sum(draft).total)) {
-      alert("Revisa los importes del presupuesto.");
+      VSUI.notice("Revisa los importes del presupuesto.");
       return false;
     }
     if (!quickMode && dropEmptyGlass()) {
@@ -1294,7 +1066,7 @@
     }
     return VSMeasureInput.validate(root);
   }
-  function discard() {
+  async function discard() {
     fromForm();
     if (!draft) return true;
     const old = quotes().find((q) => q.id === draft.id);
@@ -1315,14 +1087,16 @@
       return true;
     return (
       JSON.stringify(old || fresh()) === JSON.stringify(draft) ||
-      confirm("¿Descartar los cambios del presupuesto sin guardar?")
+      (await VSUI.confirm(
+        "¿Descartar los cambios del presupuesto sin guardar?",
+      ))
     );
   }
   async function saveDraft() {
     fromForm();
     if (quickMode) readQuickForm();
     if (quickMode && !draft.client.trim()) draft.client = "Sin cliente";
-    if (!valid()) return;
+    if (!(await valid())) return;
     const task = async () => {
       const list = quotes(),
         old = list.find((q) => q.id === draft.id);
@@ -1373,7 +1147,7 @@
         copy.status === "Aceptado" &&
         old?.status !== "Aceptado" &&
         copy.job &&
-        confirm("¿Cambiar el trabajo vinculado a En producción?")
+        (await VSUI.confirm("¿Cambiar el trabajo vinculado a En producción?"))
       )
         await window.vidresChangeJobStatus?.(copy.job, "En producción");
       quickMode = false;
@@ -1384,13 +1158,13 @@
       if (navigator.locks) await navigator.locks.request("vidres-quotes", task);
       else await task();
     } catch (e) {
-      alert("No se pudo guardar el presupuesto: " + e.message);
+      VSUI.notice("No se pudo guardar el presupuesto: " + e.message);
     }
   }
-  function printQuote(internal = false) {
+  async function printQuote(internal = false) {
     if (quickMode) readQuickForm();
     else fromForm();
-    if (!valid(true)) return;
+    if (!(await valid(true))) return;
     let host = document.querySelector("#quote-print");
     if (!host) {
       host = document.createElement("section");
@@ -1401,111 +1175,57 @@
       renderQuoteDocument(host, draft, internal);
       VSQuotePDF.show(host, quotePdfName(draft, internal));
     } catch (error) {
-      alert("No se pudo preparar el PDF. " + error.message);
+      VSUI.notice("No se pudo preparar el PDF. " + error.message);
     }
-  }
-  function quotePdfName(quote, internal = false) {
-    const reference = String(quote.id || "borrador").replace(
-      /[^a-zA-Z0-9_-]/g,
-      "_",
-    );
-    return `Presupuesto-${reference}-${internal ? "interno" : "cliente"}.pdf`;
-  }
-  function renderQuoteDocument(host, quote, internal = false) {
-    const c = config(),
-      company = c.company || {},
-      job = window.vidresGetJobs?.().find((j) => j.id === quote.job),
-      client = clientData(quote);
-    const breakdown = details(quote),
-      t = breakdown.totals;
-    const rows = internal
-      ? quote.lines
-          .map((line, i) => {
-            const a = breakdown.lines[i];
-            const label =
-              line.kind === "aluminum"
-                ? aluminumDescription(line)
-                : isNonGlass(line)
-                  ? esc(line.description)
-                  : `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
-            return `<tr><td>${label}</td><td>${money(a.cost)}</td><td>${money(a.margin)}</td><td>${money(a.sale)}</td></tr>`;
-          })
-          .join("")
-      : "";
-    const options = pdfOptions(quote),
-      hasGlass = quote.lines.some((line) => !isNonGlass(line)),
-      number = (n, digits = 2) =>
-        Number(n).toLocaleString("es-ES", {
-          maximumFractionDigits: digits,
-          minimumFractionDigits: digits,
-        }),
-      dateLabel = (date) =>
-        /^\d{4}-\d{2}-\d{2}$/.test(date || "")
-          ? date.split("-").reverse().join("/")
-          : date || "",
-      columns = [
-        ["dimensions", "Medidas mm · alto × ancho"],
-        ["quantity", "Und."],
-        ["area", "m² facturables"],
-        ["unitPrice", "Precio €/m²"],
-      ].filter(([key]) => hasGlass && options[key]),
-      emptyCells = columns.map(() => "<td></td>").join(""),
-      customerRows = quote.lines
-        .map((line, i) => {
-          const a = breakdown.lines[i];
-          if (isNonGlass(line))
-            return `<tr><td>${line.kind === "aluminum" ? aluminumDescription(line) : esc(line.description)}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
-          const values = {
-            dimensions: `${number(a.h * 10, 1)} × ${number(a.w * 10, 1)}`,
-            quantity: a.qty,
-            area: number(a.area * a.qty, 4),
-            unitPrice: money(a.glassSale / (a.area * a.qty)),
-          };
-          const extra = VSCalculations.customerExtra(line, a);
-          return `<tr><td>${esc(glassName(line) || "Vidrio")}</td>${columns.map(([key]) => `<td>${esc(values[key])}</td>`).join("")}<td>${money(a.glassSale)}</td></tr>${extra ? `<tr class="quote-doc-extra"><td>${esc(extra.description)}</td>${emptyCells}<td>${extra.amount == null ? "" : money(extra.amount)}</td></tr>` : ""}${a.energySale ? `<tr class="quote-doc-energy"><td>Recargo energético</td>${emptyCells}<td>${money(a.energySale)}</td></tr>` : ""}`;
-        })
-        .join(""),
-      companyName = company.name || "Vidres Sosa",
-      logo = VSUtils.isCompanyLogo(company.logo)
-        ? `<img class="quote-doc-logo" src="${esc(company.logo)}" alt="${esc(companyName)}">`
-        : `<img class="quote-doc-logo" data-vector-logo="true" src="icons/vidres-sosa-horizontal.svg" alt="Vidres Sosa · Cristalleria i alumini">`,
-      lines = (text) => esc(text || "").replace(/\n/g, "<br>"),
-      showValidity = internal || options.validity;
-    host.innerHTML = `<header class="quote-doc-header"><div>${logo}<div class="quote-doc-company"><strong>${esc(companyName)}</strong>${company.taxId ? `<br>CIF/NIF: ${esc(company.taxId)}` : ""}${[
-      company.address,
-      company.phone,
-      company.email,
-    ]
-      .filter(Boolean)
-      .map((v) => `<br>${lines(v)}`)
-      .join(
-        "",
-      )}</div></div><div><h1>PRESUPUESTO</h1><p class="quote-doc-reference">Nº ${esc(quote.id || "Borrador sin referencia")}</p>${internal ? '<p class="quote-doc-internal">Presupuesto interno · No entregar al cliente</p>' : ""}<section class="quote-doc-client"><h2>CLIENTE</h2><strong>${esc(quote.client || "Sin cliente")}</strong>${client.taxId ? `<br>CIF/NIF: ${esc(client.taxId)}` : ""}${[
-      client.address || job?.direccion,
-      client.phone,
-      client.email,
-    ]
-      .filter(Boolean)
-      .map((v) => `<br>${lines(v)}`)
-      .join(
-        "",
-      )}</section></div></header><div class="quote-doc-dates"><p><strong>Fecha oferta:</strong> ${esc(dateLabel(quote.date))}</p>${showValidity ? `<p><strong>Fecha validez:</strong> ${esc(dateLabel(addDays(quote.date, Number(company.validity) || 30)))}</p>` : ""}${quote.job ? `<p><strong>Parte relacionado:</strong> ${esc(quote.job)}</p>` : ""}</div>${internal ? glassCostTables(breakdown, quote) : ""}<table class="quote-doc-items"><thead><tr><th>Concepto</th>${internal ? "<th>Coste</th><th>Margen añadido</th>" : columns.map(([, label]) => `<th>${label}</th>`).join("")}<th>Importe sin IVA</th></tr></thead><tbody>${internal ? rows : customerRows}</tbody></table>${(internal || options.observations) && quote.observations ? `<section class="quote-doc-notes"><h2>OBSERVACIONES</h2><p>${lines(quote.observations)}</p></section>` : ""}${(internal || options.conditions) && company.conditions ? `<section class="quote-doc-notes"><h2>CONDICIONES</h2><p>${lines(company.conditions)}</p></section>` : ""}${internal && pricing(quote).priceMode === "fixed" ? `<p>Tarifa de venta del vidrio: ${money(num(pricing(quote).fixedPrice))}/m²</p>` : ""}${internal ? `<p>${costSummary(breakdown)}<br>${hasGlass && pricing(quote).priceMode !== "fixed" ? `Margen del vidrio sobre ${pricing(quote).marginScope === "glass" ? "coste del cristal, del canto pulido y de los recargos" : pricing(quote).marginMode === "sale" ? "venta sin IVA" : "coste"} (${esc(pricing(quote).margin || 0)} %)` : ""}</p>` : ""}<footer class="quote-doc-footer"><div class="quote-doc-summary">${hasGlass && (internal || options.quantity) ? `<span>Total unidades: ${breakdown.lines.reduce((n, a, i) => n + (isNonGlass(quote.lines[i]) ? 0 : a.qty), 0)}</span>` : ""}${
-      hasGlass && (internal || options.area)
-        ? `<span>Total m²: ${number(
-            breakdown.lines.reduce(
-              (n, a, i) =>
-                n + (isNonGlass(quote.lines[i]) ? 0 : a.area * a.qty),
-              0,
-            ),
-            4,
-          )}</span>`
-        : ""
-    }</div><table class="quote-doc-totals"><thead><tr><th>Base imponible</th><th>IVA ${esc(pricing(quote).vat ?? 21)} %</th><th>TOTAL PRESUPUESTO</th></tr></thead><tbody><tr><td>${money(t.base)}</td><td>${money(t.iva)}</td><td><strong>${money(t.total)}</strong></td></tr></tbody></table>${showValidity ? `<p>Validez: ${esc(company.validity || 30)} días desde la fecha del presupuesto.</p>` : ""}</footer>`;
   }
   window.addEventListener("vidres-data-restored", () => {
     draft = null;
     editorOpen = false;
     quickMode = false;
+  });
+  async function newQuote() {
+    if (!(await discard())) return false;
+    quickMode = false;
+    editorOpen = true;
+    draft = fresh();
+    return true;
+  }
+  window.vidresQuoteNew = async () => {
+    if (await newQuote()) window.vidresNavigate("presupuestos");
+  };
+  window.vidresQuoteShowAwaitingReply = () => {
+    quoteList.showAwaitingReply();
+    window.vidresNavigate("presupuestos");
+    const filter = document.querySelector("#quote-awaiting-reply");
+    filter?.focus();
+  };
+  const quoteList = VSQuoteList.create({
+    quotes,
+    sum,
+    isAwaitingReply,
+    isNonGlass,
+    glassName,
+    measures,
+  });
+  const { savedPanel, initSavedFilters } = quoteList;
+  window.vidresQuoteSetView = quoteList.setView;
+  const {
+    drawingHtml,
+    glassCostTables,
+    costSummary,
+    quotePdfName,
+    renderQuoteDocument,
+    messageQuote,
+  } = VSQuoteDocuments.create({
+    config,
+    clientData,
+    details,
+    isNonGlass,
+    glassName,
+    measures,
+    pricing,
+    pdfOptions,
+    addDays,
   });
   window.vidresQuoteRender = sync;
   window.vidresQuoteClick = async (e) => {
@@ -1535,21 +1255,16 @@
       } else if (b.id === "quote-measures-retry") {
         await loadMeasurePhotos(b.closest("#quote-measures"));
       } else if (b.id === "quote-new") {
-        if (discard()) {
-          quickMode = false;
-          editorOpen = true;
-          draft = fresh();
-          sync();
-        }
+        if (await newQuote()) sync();
       } else if (b.id === "quote-quick") {
-        if (discard()) {
+        if (await discard()) {
           draft = fresh();
           draft.clientSource = "quote";
           quickMode = true;
           sync();
         }
       } else if (b.id === "quick-close" || b.id === "quote-close") {
-        if (discard()) {
+        if (await discard()) {
           quickMode = false;
           editorOpen = false;
           draft = null;
@@ -1557,12 +1272,12 @@
         }
       } else if (b.id === "quick-copy") {
         updateQuickResult();
-        if (!valid(true)) return;
+        if (!(await valid(true))) return;
         await copyText(quickMessage());
-        alert("Mensaje copiado.");
+        VSUI.notice("Mensaje copiado.");
       } else if (b.id === "quick-whatsapp") {
         updateQuickResult();
-        if (!valid(true)) return;
+        if (!(await valid(true))) return;
         openQuoteMessage(draft);
       } else if (b.id === "quick-save") {
         await saveDraft();
@@ -1578,7 +1293,7 @@
       } else if (b.id === "quote-save") await saveDraft();
       else if (b.id === "quote-whatsapp") {
         fromForm();
-        if (valid(true)) openQuoteMessage(draft);
+        if (await valid(true)) openQuoteMessage(draft);
       } else if (b.dataset.whatsapp) {
         const quote = quotes().find((item) => item.id === b.dataset.whatsapp);
         if (quote) openQuoteMessage(quote);
@@ -1619,10 +1334,10 @@
         fromForm();
         draft.lines.splice(Number(b.dataset.remove), 1);
         sync();
-      } else if (b.id === "quote-pdf") printQuote();
-      else if (b.id === "quote-pdf-internal") printQuote(true);
+      } else if (b.id === "quote-pdf") await printQuote();
+      else if (b.id === "quote-pdf-internal") await printQuote(true);
       else if (b.dataset.load || b.dataset.editQuote) {
-        if (discard()) {
+        if (await discard()) {
           editorOpen = true;
           draft = structuredClone(
             quotes().find(
@@ -1634,7 +1349,7 @@
             document.querySelector("#quote-lines-title").focus();
         }
       } else if (b.dataset.deleteQuote) {
-        if (confirm("¿Eliminar definitivamente este presupuesto?")) {
+        if (await VSUI.confirm("¿Eliminar definitivamente este presupuesto?")) {
           await VSStorage.write(
             Q,
             quotes().filter((q) => q.id !== b.dataset.deleteQuote),
@@ -1646,7 +1361,7 @@
           sync();
         }
       } else if (b.dataset.duplicate) {
-        if (discard()) {
+        if (await discard()) {
           editorOpen = true;
           draft = structuredClone(
             quotes().find((q) => q.id === b.dataset.duplicate),
@@ -1664,14 +1379,14 @@
         }
       }
     } catch (error) {
-      alert(error.message);
+      VSUI.notice(error.message);
     }
   };
-  window.vidresQuoteDoubleClick = (e) => {
+  window.vidresQuoteDoubleClick = async (e) => {
     const detail = e.target.closest(".quote-saved-detail[data-load]");
     if (!detail) return;
     const quote = quotes().find((item) => item.id === detail.dataset.load);
-    if (quote && discard()) {
+    if (quote && (await discard())) {
       editorOpen = true;
       draft = structuredClone(quote);
       sync();
@@ -1729,7 +1444,7 @@
         line.drawing = drawing;
         if (draft?.lines.includes(line)) sync();
       } catch (error) {
-        alert(error.message);
+        VSUI.notice(error.message);
       } finally {
         uploadingDrawing = false;
         input.disabled = false;
@@ -1879,8 +1594,8 @@
           }),
         };
       });
-  window.vidresQuoteStartForJob = (id, client, measures) => {
-    if (!discard()) return;
+  window.vidresQuoteStartForJob = async (id, client, measures) => {
+    if (!(await discard())) return;
     quickMode = false;
     editorOpen = true;
     draft = fresh();
@@ -1897,15 +1612,13 @@
         thickness: m.espesor || "",
         glass: m.tipo,
       }));
-    window.vidresQuotePage = "presupuestos";
     window.vidresNavigate("presupuestos");
   };
-  window.vidresQuoteOpenSaved = (id) => {
-    if (discard()) {
+  window.vidresQuoteOpenSaved = async (id) => {
+    if (await discard()) {
       quickMode = false;
       editorOpen = true;
       draft = structuredClone(quotes().find((q) => q.id === id));
-      window.vidresQuotePage = "presupuestos";
       window.vidresNavigate("presupuestos");
     }
   };
@@ -1969,7 +1682,7 @@
       if (
         messageKind === "quote" &&
         targetId &&
-        confirm("¿Marcar este presupuesto como Enviado?")
+        (await VSUI.confirm("¿Marcar este presupuesto como Enviado?"))
       ) {
         const today = localToday(),
           followup = addDays(today, Number(config().followupDays) || 4);
@@ -2000,7 +1713,7 @@
     return quotes()
       .filter(
         (quote) =>
-          (quote.status || "Borrador") === "Enviado" &&
+          isAwaitingReply(quote) &&
           quote.seguimiento &&
           quote.seguimiento <= today,
       )
@@ -2048,7 +1761,7 @@
     if (
       status === "Aceptado" &&
       quote.job &&
-      confirm("¿Cambiar el trabajo vinculado a En producción?")
+      (await VSUI.confirm("¿Cambiar el trabajo vinculado a En producción?"))
     )
       await window.vidresChangeJobStatus?.(quote.job, "En producción");
   };

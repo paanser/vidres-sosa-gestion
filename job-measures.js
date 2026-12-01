@@ -41,23 +41,23 @@
       row.querySelector(".new-measure-sketch"),
       undefined,
       {
-        onUseDims: ({ ancho, alto }) => {
-          const setMeasure = (key, value) => {
+        onUseDims: async ({ ancho, alto }) => {
+          const setMeasure = async (key, value) => {
             if (value == null) return;
             const input = row.querySelector(`[data-new-measure="${key}"]`);
             if (!input) return;
             if (
               input.value.trim() !== "" &&
-              !confirm(
+              !(await VSUI.confirm(
                 `El campo ${key} ya tiene ${input.value}. ¿Sustituirlo por ${value}?`,
-              )
+              ))
             )
               return;
             VSMeasureInput.set(input, value);
             updateArea(row);
           };
-          setMeasure("ancho", ancho);
-          setMeasure("alto", alto);
+          await setMeasure("ancho", ancho);
+          await setMeasure("alto", alto);
         },
       },
     );
@@ -115,8 +115,8 @@
         list.appendChild(row);
       }
     },
-    read(jobId) {
-      if (!VSMeasureInput.validate(list))
+    async read(jobId) {
+      if (!(await VSMeasureInput.validate(list)))
         throw Error("Revisa las medidas de las piezas.");
       return [...list.querySelectorAll("fieldset")].map((row) => ({
         id: "M-" + crypto.randomUUID(),

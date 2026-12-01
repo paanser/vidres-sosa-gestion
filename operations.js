@@ -504,7 +504,7 @@
       r.readAsDataURL(blob);
     });
   async function template() {
-    const name = prompt("Nombre de la plantilla de trabajo");
+    const name = await VSUI.prompt("Nombre de la plantilla de trabajo");
     if (!name?.trim()) return;
     const j = job(selected),
       list = VSStorage.read(VSStorage.keys.plantillas, []);
@@ -592,12 +592,12 @@
       else if (action === "draft-new") draftForm();
       else if (action === "draft-open") await draftForm(value);
       else if (action === "draft-delete") {
-        if (confirm("¿Eliminar este borrador del dispositivo?")) {
+        if (await VSUI.confirm("¿Eliminar este borrador del dispositivo?")) {
           await draftDelete(value);
           await draftsView();
         }
       } else if (action.startsWith("delete-")) {
-        if (!confirm("¿Eliminar este movimiento?")) return;
+        if (!(await VSUI.confirm("¿Eliminar este movimiento?"))) return;
         const key = action === "delete-payment" ? "pagos" : "costes";
         await mutate(selected, (o) => {
           o[key] = (o[key] || []).filter((x) => x.id !== value);
@@ -1001,7 +1001,7 @@
         if (b.dataset.op === "drafts") await draftsView();
       }
     } catch (error) {
-      alert(error.message);
+      VSUI.notice(error.message);
     }
   });
   dialog.addEventListener("close", () => {

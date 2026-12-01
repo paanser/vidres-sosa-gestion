@@ -26,102 +26,14 @@ window.vidresAppReady = (async () => {
   let usersBackPage = "ajustes";
   const isSettingsPage = (value) =>
     value === "ajustes" || value.startsWith("ajustes-") || value === "usuarios";
-  const homeBlocks = {
-    summary: "Resumen de actividad",
-    jobs: "Próximos trabajos",
-    notes: "Notas pendientes",
-    followups: "Presupuestos por reclamar",
-  };
+  const { homeBlocks, homeSettingsHtml, calendarHtml, dashboardHtml } =
+    VSHomeView;
   const homeDefaults = { view: "dashboard", blocks: Object.keys(homeBlocks) };
   let homePreferences =
     (await VSAuth.json("/api/preferences/home")).home || homeDefaults;
   let homeView = homePreferences.view;
   let homeNotice = "";
-  function homeSettingsHtml() {
-    return (
-      '<div class="home-customize-footer"><button type="button" class="home-customize-trigger" data-home-customize aria-label="Personalizar inicio" title="Personalizar inicio" aria-haspopup="dialog" aria-controls="home-customize">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button></div>' +
-      '<p role="status">' +
-      esc(homeNotice) +
-      "</p>" +
-      '<dialog id="home-customize" class="home-personalization" aria-labelledby="home-customize-title"><div class="simple-section-head"><h2 id="home-customize-title">Personalizar inicio</h2><button type="button" data-home-close aria-label="Cerrar personalización">×</button></div><form id="home-preferences-form">' +
-      "<p>Elige qué quieres ver. Se guardará solo en tu cuenta, también para otros dispositivos.</p>" +
-      '<label>Vista principal<select name="view"><option value="dashboard"' +
-      (homeView === "dashboard" ? " selected" : "") +
-      '>Panel de gestión</option><option value="calendar"' +
-      (homeView === "calendar" ? " selected" : "") +
-      ">Calendario</option></select></label>" +
-      "<fieldset><legend>Bloques del panel de gestión</legend>" +
-      Object.entries(homeBlocks)
-        .map(
-          ([key, label]) =>
-            '<label class="home-block-option"><input type="checkbox" name="blocks" value="' +
-            key +
-            '"' +
-            (homePreferences.blocks.includes(key) ? " checked" : "") +
-            "><span>" +
-            label +
-            "</span></label>",
-        )
-        .join("") +
-      '</fieldset><div class="home-preferences-actions"><button type="submit">Guardar preferencias</button><button type="button" data-home-reset>Restablecer</button></div>' +
-      '<p role="status" id="home-save-status"></p></form></dialog>'
-    );
-  }
   let shownMonth = new Date();
-  function calendarHtml() {
-    const y = shownMonth.getFullYear(),
-      m = shownMonth.getMonth(),
-      offset = (new Date(y, m, 1).getDay() + 6) % 7,
-      days = new Date(y, m + 1, 0).getDate();
-    let cells = ["L", "M", "X", "J", "V", "S", "D"]
-      .map((d) => '<div class="cal-weekday">' + d + "</div>")
-      .join("");
-    for (let i = 0; i < offset; i++)
-      cells += '<div class="cal-day cal-empty"></div>';
-    for (let d = 1; d <= days; d++) {
-      const date =
-        y +
-        "-" +
-        String(m + 1).padStart(2, "0") +
-        "-" +
-        String(d).padStart(2, "0");
-      const items = jobs.filter((j) => j.fecha === date);
-      cells +=
-        '<div class="cal-day"><span class="cal-number">' +
-        d +
-        "</span>" +
-        items
-          .map(
-            (j) =>
-              '<button type="button" class="cal-job" data-id="' +
-              esc(j.id) +
-              '" title="' +
-              esc(j.descripcion) +
-              '">' +
-              esc(
-                (j.hora ? j.hora + " · " : "") +
-                  j.cliente +
-                  (j.duracion ? " (" + j.duracion + " min)" : ""),
-              ) +
-              " · " +
-              esc(j.descripcion) +
-              "</button>",
-          )
-          .join("") +
-        "</div>";
-    }
-    return (
-      '<section class="panel cal-panel"><div class="cal-toolbar"><h2>' +
-      shownMonth.toLocaleDateString("es-ES", {
-        month: "long",
-        year: "numeric",
-      }) +
-      '</h2><div><button type="button" data-month="-1" aria-label="Mes anterior">‹</button><button type="button" data-month="0">Hoy</button><button type="button" data-month="1" aria-label="Mes siguiente">›</button></div></div><div class="cal-grid">' +
-      cells +
-      "</div></section>"
-    );
-  }
   const $ = (s) => document.querySelector(s);
   async function save() {
     await VSStorage.local.setItem(KEY, JSON.stringify(jobs));
@@ -143,11 +55,25 @@ window.vidresAppReady = (async () => {
       }[state] || ""
     );
   }
+  function statusIcon(state) {
+    return VSUtils.icon(
+      {
+        critico: "aviso",
+        pendiente: "reloj",
+        finalizado: "marca",
+        cobro: "cobro",
+        medido: "lapiz",
+        "presupuesto-entregado": "documento",
+        "para-instalar": "calendario",
+      }[statusClass(state)] || "documento",
+    );
+  }
   function status(state) {
     return (
       '<span class="pill ' +
       statusClass(state) +
       '">' +
+      statusIcon(state) +
       esc(VSUtils.jobStatusLabel(state)) +
       "</span>"
     );
@@ -174,6 +100,7 @@ window.vidresAppReady = (async () => {
       '<span class="pill job-status-select ' +
       statusClass(job.estado) +
       '">' +
+      statusIcon(job.estado) +
       '<select data-job-status="' +
       esc(job.id) +
       '" aria-label="Cambiar estado de ' +
@@ -326,15 +253,21 @@ window.vidresAppReady = (async () => {
             VSMilestones.badges(j) +
             "<p>" +
             esc(j.descripcion) +
-            '</p><div class="job-meta"><span>📅 ' +
+            '</p><div class="job-meta"><span>' +
+            VSUtils.icon("calendario") +
+            " " +
             esc(j.fecha || "Sin fecha") +
-            "</span><span>👤 " +
+            "</span><span>" +
+            VSUtils.icon("persona") +
+            " " +
             esc(j.responsable || "Sin asignar") +
             "</span><span>" +
             esc(j.tipoCliente || "Particular") +
             "</span>" +
             (quotedJobs.has(j.id)
-              ? '<span><b class="job-quote-check" aria-hidden="true">✓</b> Presupuesto</span>'
+              ? '<span><b class="job-quote-check">' +
+                VSUtils.icon("marca") +
+                "</b> Presupuesto</span>"
               : "") +
             '<span class="job-created">Creación: ' +
             esc(VSUtils.jobCreatedDate(j) || "Sin fecha registrada") +
@@ -429,102 +362,6 @@ window.vidresAppReady = (async () => {
       "</p>"
     );
   }
-  function dashboardHtml() {
-    const today = localToday(),
-      active = jobs.filter((j) => !isClosed(j) && !isArchived(j)),
-      due = active.filter((j) => j.fecha === today),
-      critical = active.filter((j) => j.estado === "Crítico"),
-      pendingNotes = notes.filter((n) => !n.hecha),
-      followups = window.vidresQuoteFollowUps?.() || [];
-    const counts = [
-      ["Trabajos activos", active.length, 'data-job-focus=""'],
-      ["Para hoy", due.length, 'data-job-focus="today"'],
-      ["Críticos", critical.length, 'data-go="criticos"'],
-      [
-        "Atrasados",
-        active.filter((j) => j.fecha && j.fecha < today).length,
-        'data-job-focus="late"',
-      ],
-      [
-        "Sin fecha",
-        active.filter((j) => !j.fecha).length,
-        'data-job-focus="undated"',
-      ],
-      ["Notas", pendingNotes.length],
-      ["Por reclamar", followups.length],
-      [
-        "Pnt Cobro",
-        jobs.filter(awaitingPayment).length,
-        'data-payment-focus="true"',
-      ],
-    ];
-    const preview = [...active]
-      .sort(
-        (a, b) =>
-          (b.estado === "Crítico") - (a.estado === "Crítico") ||
-          (a.fecha || "9999").localeCompare(b.fecha || "9999"),
-      )
-      .slice(0, 5);
-    return (
-      (homePreferences.blocks.includes("summary")
-        ? '<div class="stats simple-stats">' +
-          counts
-            .map(
-              ([label, n, action]) =>
-                "<" +
-                (action ? 'button type="button" ' + action : "div") +
-                ' class="stat ' +
-                (label === "Críticos"
-                  ? "critical-stat"
-                  : label === "Pnt Cobro"
-                    ? "payment-stat"
-                    : "") +
-                '"><small>' +
-                label +
-                "</small><b>" +
-                n +
-                "</b></" +
-                (action ? "button" : "div") +
-                ">",
-            )
-            .join("") +
-          "</div>"
-        : "") +
-      (homePreferences.blocks.includes("jobs")
-        ? '<section class="panel"><div class="simple-section-head"><h2>Próximos trabajos</h2><button type="button" data-go="trabajos">Ver trabajos activos</button></div>' +
-          (preview.length
-            ? '<div class="home-job-list">' +
-              preview
-                .map(
-                  (j) =>
-                    '<button type="button" class="home-job" data-id="' +
-                    esc(j.id) +
-                    '"><span><strong>' +
-                    esc(j.cliente) +
-                    "</strong><span>" +
-                    esc(j.descripcion) +
-                    "</span></span><span>" +
-                    status(j.estado) +
-                    "<small>" +
-                    esc(j.fecha || "Sin fecha") +
-                    "</small></span></button>",
-                )
-                .join("") +
-              "</div>"
-            : '<p class="muted">No hay trabajos activos. Puedes crear un parte con el botón + de arriba.</p>') +
-          "</section>"
-        : "") +
-      (homePreferences.blocks.includes("notes")
-        ? pendingNotesHtml(pendingNotes, today)
-        : "") +
-      (homePreferences.blocks.includes("followups")
-        ? followupsHtml(followups)
-        : "") +
-      (!homePreferences.blocks.length
-        ? '<section class="panel"><p class="muted">Has ocultado todos los bloques. Puedes añadirlos desde «Personalizar inicio».</p></section>'
-        : "")
-    );
-  }
 
   // Fichas locales de clientes y mediciones por pieza; se conserva la estructura de trabajos existente.
   const CLIENT_KEY = "vidres-clientes-v1",
@@ -544,82 +381,6 @@ window.vidresAppReady = (async () => {
   async function saveNotes(next = notes) {
     await VSStorage.write(NOTE_KEY, next);
     notes = next;
-  }
-  function pendingNotesHtml(items, today) {
-    const ordered = [...items].sort(
-      (a, b) =>
-        Boolean(b.aviso && b.aviso < today) -
-          Boolean(a.aviso && a.aviso < today) ||
-        (a.aviso || "9999").localeCompare(b.aviso || "9999") ||
-        a.creada.localeCompare(b.creada),
-    );
-    return (
-      '<section class="panel quick-notes"><div class="simple-section-head"><h2>Notas</h2><button type="button" data-note-new>+ Nota rápida</button></div>' +
-      (ordered.length
-        ? '<div class="quick-note-list">' +
-          ordered
-            .map(
-              (n) =>
-                '<article class="quick-note ' +
-                (n.aviso && n.aviso < today ? "overdue" : "") +
-                '"><div class="quick-note-check"><span><strong>' +
-                esc(n.texto) +
-                "</strong>" +
-                (n.cliente
-                  ? "<small>Cliente: " + esc(n.cliente) + "</small>"
-                  : "") +
-                (n.aviso || n.hora
-                  ? "<small>Aviso: " +
-                    esc([n.aviso, n.hora].filter(Boolean).join(" · ")) +
-                    "</small>"
-                  : "") +
-                '</span></div><details class="quick-note-options"><summary>Más opciones</summary><div class="quick-note-actions"><button type="button" data-note-done="' +
-                esc(n.id) +
-                '">Marcar como hecha</button><button type="button" data-note-convert="' +
-                esc(n.id) +
-                '">Convertir en parte</button><button type="button" data-note-edit="' +
-                esc(n.id) +
-                '">Editar</button><button type="button" data-note-delete="' +
-                esc(n.id) +
-                '">Eliminar</button></div></details></article>',
-            )
-            .join("") +
-          "</div>"
-        : '<p class="muted">No hay notas pendientes.</p>') +
-      "</section>"
-    );
-  }
-  function followupsHtml(items) {
-    return (
-      '<section class="panel quote-followups"><h2>Presupuestos por reclamar</h2>' +
-      (items.length
-        ? '<div class="followup-list">' +
-          items
-            .map(
-              (quote) =>
-                '<article class="followup-item"><div><strong>' +
-                esc(quote.client || "Sin cliente") +
-                " · " +
-                esc(quote.id) +
-                "</strong><span>" +
-                money(quote.total) +
-                " · enviado hace " +
-                quote.days +
-                ' día(s)</span></div><div><button type="button" data-followup-whatsapp="' +
-                esc(quote.id) +
-                '">Escribir por WhatsApp</button><button type="button" data-followup-status="Aceptado" data-quote-id="' +
-                esc(quote.id) +
-                '">Marcar aceptado</button><button type="button" data-followup-status="Rechazado" data-quote-id="' +
-                esc(quote.id) +
-                '">Marcar rechazado</button><button type="button" data-followup-postpone="' +
-                esc(quote.id) +
-                '">Posponer 3 días</button></div></article>',
-            )
-            .join("") +
-          "</div>"
-        : '<p class="muted">No hay presupuestos pendientes de respuesta.</p>') +
-      "</section>"
-    );
   }
   const normName = (name) =>
     String(name || "")
@@ -776,62 +537,6 @@ window.vidresAppReady = (async () => {
     VSSelectSearch.init(dialog);
     dialog.showModal();
   }
-  function measurementArea(m) {
-    const w = Number(m.ancho),
-      h = Number(m.alto),
-      qty = Number(m.cantidad);
-    return Number.isFinite(w) &&
-      Number.isFinite(h) &&
-      Number.isFinite(qty) &&
-      w > 0 &&
-      h > 0 &&
-      qty > 0
-      ? (w * h * qty) / 10000
-      : 0;
-  }
-  function measurementsHtml() {
-    const total = measurements.reduce((n, m) => n + measurementArea(m), 0);
-    return (
-      '<section class="panel"><div class="measure-heading"><div><h2>Mediciones por pieza</h2><p class="muted">Medidas reales en centímetros. No se aplica aquí el redondeo de facturación.</p></div><button type="button" class="primary" id="measure-add">+ Añadir pieza</button></div><p><strong>' +
-      measurements.length +
-      " piezas · " +
-      total.toFixed(4) +
-      " m² reales</strong></p>" +
-      (!measurements.length
-        ? '<div class="empty-state">No hay mediciones. Añade la primera pieza.</div>'
-        : '<div class="measure-list">' +
-          measurements
-            .map((m) => {
-              const job = jobs.find((j) => j.id === m.trabajo);
-              return (
-                '<article class="measure-card"><div><strong>' +
-                esc(job?.cliente || m.trabajo) +
-                "</strong><p>" +
-                esc(m.tipo) +
-                " · " +
-                esc(m.espesor || "Espesor sin indicar") +
-                " mm · " +
-                esc(m.cantidad) +
-                " ud.</p><p>" +
-                VSUtils.formatMeters(m.ancho) +
-                " × " +
-                VSUtils.formatMeters(m.alto) +
-                " m · <strong>" +
-                measurementArea(m).toFixed(4) +
-                ' m²</strong></p><p class="muted">' +
-                esc(m.observaciones || "") +
-                '</p></div><div><button type="button" data-measure-edit="' +
-                esc(m.id) +
-                '">Editar</button><button type="button" data-measure-delete="' +
-                esc(m.id) +
-                '">Eliminar</button></div></article>'
-              );
-            })
-            .join("") +
-          "</div>") +
-      "</section>"
-    );
-  }
   function measurementEditor(id, jobId, draw = false) {
     const m = measurements.find((x) => x.id === id),
       dialog = document.querySelector("#measure-editor"),
@@ -875,23 +580,23 @@ window.vidresAppReady = (async () => {
               },
             }
           : {}),
-        onUseDims: ({ ancho, alto }) => {
+        onUseDims: async ({ ancho, alto }) => {
           const measureForm = document.querySelector("#measure-form");
-          const setMeasure = (name, value) => {
+          const setMeasure = async (name, value) => {
             if (value == null) return;
             const input = measureForm.elements[name];
             if (!input) return;
             if (
               input.value.trim() !== "" &&
-              !confirm(
+              !(await VSUI.confirm(
                 `El campo ${name} ya tiene ${input.value}. ¿Sustituirlo por ${value}?`,
-              )
+              ))
             )
               return;
             VSMeasureInput.set(input, value);
           };
-          setMeasure("ancho", ancho);
-          setMeasure("alto", alto);
+          await setMeasure("ancho", ancho);
+          await setMeasure("alto", alto);
         },
       },
     );
@@ -1037,6 +742,7 @@ window.vidresAppReady = (async () => {
     if (!$("#content .section-customize")) customizeSection();
   }).observe($("#content"), { childList: true });
   function render() {
+    window.vidresQuotePage = page;
     const advancedFiltersOpen = $(".advanced-work-filters")?.open ?? false;
     if (usagePanel) {
       document.querySelector("main").appendChild(usagePanel);
@@ -1107,8 +813,19 @@ window.vidresAppReady = (async () => {
         '" aria-pressed="' +
         (homeView === "calendar") +
         '">Calendario</button></div>' +
-        (homeView === "calendar" ? calendarHtml() : dashboardHtml()) +
-        homeSettingsHtml();
+        (homeView === "calendar"
+          ? calendarHtml(shownMonth, jobs)
+          : dashboardHtml({
+              jobs,
+              notes,
+              homePreferences,
+              today: localToday(),
+              isClosed,
+              isArchived,
+              awaitingPayment,
+              status,
+            })) +
+        homeSettingsHtml(homeView, homePreferences, homeNotice);
     } else if (page === "trabajos") {
       const q =
         !/\d{4}-\d{2}|\d{2}\/\d{2}/.test(search) && /^[+\d\s()-]+$/.test(search)
@@ -1191,9 +908,9 @@ window.vidresAppReady = (async () => {
     } else if (page === "clientes") {
       html = clientsHtml();
     } else if (page === "calendario") {
-      html = calendarHtml();
+      html = calendarHtml(shownMonth, jobs);
     } else if (page === "mediciones") {
-      html = measurementsHtml();
+      html = VSMeasurementsView.measurementsHtml(measurements, jobs);
     } else if (page === "usuarios") {
       const backLabel =
         usersBackPage === "herramientas" ? "Herramientas" : "Ajustes";
@@ -1253,7 +970,6 @@ window.vidresAppReady = (async () => {
       window.vidresToolsRender?.(page);
       return;
     } else if (page === "presupuestos") {
-      window.vidresQuotePage = page;
       window.vidresQuoteJobs = () =>
         jobs.map((j) => ({ id: j.id, cliente: j.cliente }));
       window.vidresQuoteRender?.();
@@ -1439,12 +1155,12 @@ window.vidresAppReady = (async () => {
     try {
       await VSBackup.exportData(false);
     } catch (e) {
-      alert(e.message);
+      VSUI.notice(e.message);
     }
   }
   function importBackup(file) {
     VSBackup.importFile(file).catch((e) =>
-      alert("No se pudo importar: " + e.message),
+      VSUI.notice("No se pudo importar: " + e.message),
     );
   }
   const dlg = $("#editor"),
@@ -1527,7 +1243,7 @@ window.vidresAppReady = (async () => {
       })
       .catch(() => {
         if (requestId === workerOptionsRequest && dlg.open)
-          alert(
+          VSUI.notice(
             "No se pudo cargar la lista de usuarios. Cierra y vuelve a abrir el parte para reintentarlo.",
           );
       });
@@ -1539,15 +1255,15 @@ window.vidresAppReady = (async () => {
       templateSelect.id = "job-template";
       label.append(templateSelect);
       $("#formtitle").after(label);
-      templateSelect.addEventListener("change", () => {
+      templateSelect.addEventListener("change", async () => {
         const t = (window.vidresPlantillasList?.() || []).find(
           (x) => x.id === templateSelect.value,
         );
         if (!t) return;
         if (
-          !confirm(
+          !(await VSUI.confirm(
             "¿Aplicar la descripción, notas y piezas de la plantilla? Sustituirá esos campos y las piezas que hayas añadido.",
-          )
+          ))
         ) {
           templateSelect.value = "";
           return;
@@ -1665,13 +1381,14 @@ window.vidresAppReady = (async () => {
     jobs = next;
   };
   window.vidresDeleteJob = async (id) => {
-    if (!confirm("¿Quieres eliminar el expediente " + id + "?")) return false;
+    if (!(await VSUI.confirm("¿Quieres eliminar el expediente " + id + "?")))
+      return false;
     if (
-      !confirm(
+      !(await VSUI.confirm(
         "¿Confirmas la eliminación definitiva del expediente " +
           id +
           " y de sus medidas, fotos y documentos? Esta acción no se puede deshacer.",
-      )
+      ))
     )
       return false;
     try {
@@ -1699,7 +1416,7 @@ window.vidresAppReady = (async () => {
       render();
       return true;
     } catch (e) {
-      alert("No se pudo eliminar el trabajo: " + e.message);
+      VSUI.notice("No se pudo eliminar el trabajo: " + e.message);
       return false;
     }
   };
@@ -1830,6 +1547,10 @@ window.vidresAppReady = (async () => {
   );
   window.vidresGetJobs = () => jobs;
   window.vidresGetMeasurements = () => measurements;
+  function openNewMeasurement() {
+    if (jobs.length) measurementEditor(null);
+    else VSUI.notice("Crea primero un trabajo.");
+  }
   window.vidresOpenMeasurement = measurementEditor;
   $("#add").addEventListener("click", () => open(null));
   $("#client-add").addEventListener("click", () => clientEditor());
@@ -1838,13 +1559,13 @@ window.vidresAppReady = (async () => {
     if (!e.target.classList.contains("job-measure-photo")) return;
     const files = [...e.target.files];
     if (files.length > 12) {
-      alert("Añade un máximo de 12 fotos por operación.");
+      VSUI.notice("Añade un máximo de 12 fotos por operación.");
       e.target.value = "";
       return;
     }
     for (const file of files) {
       if (!file.type.startsWith("image/") || file.size > 20_000_000) {
-        alert("Archivo no admitido: " + file.name);
+        VSUI.notice("Archivo no admitido: " + file.name);
         continue;
       }
       try {
@@ -1860,7 +1581,7 @@ window.vidresAppReady = (async () => {
         if (editing) await VSFiles.put("photos", record);
         else pendingMeasurePhotos.push(record);
       } catch (error) {
-        alert("No se pudo preparar " + file.name + ": " + error.message);
+        VSUI.notice("No se pudo preparar " + file.name + ": " + error.message);
       }
     }
     e.target.value = "";
@@ -1922,15 +1643,15 @@ window.vidresAppReady = (async () => {
       if (!job) return;
       const archive = archiveButton.hasAttribute("data-job-archive");
       if (archive && job.estado !== "Finalizado") {
-        alert("Solo se pueden archivar trabajos finalizados.");
+        VSUI.notice("Solo se pueden archivar trabajos finalizados.");
         return;
       }
       if (
-        !confirm(
+        !(await VSUI.confirm(
           archive
             ? "¿Archivar este trabajo? Seguirá disponible en Archivo."
             : "¿Sacar este expediente del archivo?",
-        )
+        ))
       )
         return;
       const next = jobs.map((j) =>
@@ -1943,7 +1664,9 @@ window.vidresAppReady = (async () => {
         jobs = next;
         render();
       } catch {
-        alert("No se pudo guardar el cambio. No se ha archivado el trabajo.");
+        VSUI.notice(
+          "No se pudo guardar el cambio. No se ha archivado el trabajo.",
+        );
       }
       return;
     }
@@ -1990,7 +1713,7 @@ window.vidresAppReady = (async () => {
     }
     const noteDelete = e.target.closest("[data-note-delete]");
     if (noteDelete) {
-      if (confirm("¿Eliminar esta nota rápida?")) {
+      if (await VSUI.confirm("¿Eliminar esta nota rápida?")) {
         await saveNotes(
           notes.filter((n) => n.id !== noteDelete.dataset.noteDelete),
         );
@@ -2013,7 +1736,7 @@ window.vidresAppReady = (async () => {
       try {
         await VSBackup.exportData(true);
       } catch (error) {
-        alert(error.message);
+        VSUI.notice(error.message);
       }
       return;
     }
@@ -2023,6 +1746,14 @@ window.vidresAppReady = (async () => {
       search = "";
       filters = emptyJobFilters();
       window.vidresNavigate("trabajos");
+      return;
+    }
+    if (e.target.closest("[data-home-alerts]")) {
+      VSOperations.open();
+      return;
+    }
+    if (e.target.closest("[data-home-unanswered]")) {
+      window.vidresQuoteShowAwaitingReply();
       return;
     }
     const focus = e.target.closest("[data-job-focus]");
@@ -2076,11 +1807,7 @@ window.vidresAppReady = (async () => {
       return;
     }
     if (e.target.closest("#measure-add")) {
-      if (!jobs.length) {
-        alert("Crea primero un trabajo.");
-        return;
-      }
-      measurementEditor(null);
+      openNewMeasurement();
       return;
     }
     const me = e.target.closest("[data-measure-edit]");
@@ -2090,7 +1817,7 @@ window.vidresAppReady = (async () => {
     }
     const md = e.target.closest("[data-measure-delete]");
     if (md) {
-      if (confirm("¿Eliminar esta medición?")) {
+      if (await VSUI.confirm("¿Eliminar esta medición?")) {
         const nextMeasurements = measurements.filter(
           (x) => x.id !== md.dataset.measureDelete,
         );
@@ -2253,7 +1980,9 @@ window.vidresAppReady = (async () => {
           );
         });
       } catch {
-        alert("No se pudo guardar la ficha. Revisa el espacio disponible.");
+        VSUI.notice(
+          "No se pudo guardar la ficha. Revisa el espacio disponible.",
+        );
         return;
       }
       clients = nextClients;
@@ -2271,7 +2000,10 @@ window.vidresAppReady = (async () => {
     "submit",
     VSForms.guard(async (e) => {
       e.preventDefault();
-      if (!VSMeasureInput.validate(e.target) || !e.target.reportValidity())
+      if (
+        !(await VSMeasureInput.validate(e.target)) ||
+        !e.target.reportValidity()
+      )
         return;
       const data = new FormData(e.target),
         m = Object.fromEntries(
@@ -2298,7 +2030,7 @@ window.vidresAppReady = (async () => {
         !Number.isInteger(Number(m.cantidad)) ||
         Number(m.cantidad) <= 0
       ) {
-        alert("Revisa trabajo, ancho, alto y cantidad.");
+        VSUI.notice("Revisa trabajo, ancho, alto y cantidad.");
         return;
       }
       m.croquis = window.vidresSketch.read(
@@ -2312,7 +2044,7 @@ window.vidresAppReady = (async () => {
       try {
         await VSStorage.measurements.replace(next);
       } catch {
-        alert(
+        VSUI.notice(
           "No se pudo guardar la medición y su croquis. Conserva el formulario e inténtalo de nuevo.",
         );
         return;
@@ -2351,7 +2083,7 @@ window.vidresAppReady = (async () => {
           Number(values.duracion) < 1 ||
           Number(values.duracion) > 1440)
       ) {
-        alert("Revisa la duración: de 1 a 1440 minutos");
+        VSUI.notice("Revisa la duración: de 1 a 1440 minutos");
         return;
       }
       if (
@@ -2403,7 +2135,7 @@ window.vidresAppReady = (async () => {
         );
         const id = "VS-" + String(max + 1).padStart(4, "0");
         createdJobId = id;
-        const added = window.vidresNewMeasures.read(id);
+        const added = await window.vidresNewMeasures.read(id);
         nextJobs.push({
           id,
           ...values,
@@ -2441,7 +2173,7 @@ window.vidresAppReady = (async () => {
         state[NOTE_KEY] = nextNotes;
         await VSStorage.patchValues(state);
       } catch (error) {
-        alert(
+        VSUI.notice(
           "No se pudo confirmar el guardado. Conserva el formulario. " +
             error.message,
         );
@@ -2459,7 +2191,7 @@ window.vidresAppReady = (async () => {
         }
       } catch (error) {
         renderPendingMeasurePhotos();
-        alert(
+        VSUI.notice(
           "El parte y las medidas están guardados. Quedan fotos pendientes; vuelve a pulsar Guardar para reintentar. " +
             error.message,
         );
@@ -2491,6 +2223,20 @@ window.vidresAppReady = (async () => {
     requestAnimationFrame(() => quickNoteForm.elements.texto.focus());
   }
   $("#quick-note-add").addEventListener("click", () => openQuickNote());
+  const quickActions = $("#quick-actions");
+  $("#quick-actions-trigger").addEventListener("click", () =>
+    quickActions.showModal(),
+  );
+  quickActions.addEventListener("click", async (event) => {
+    const action = event.target.closest("[data-quick-action]")?.dataset
+      .quickAction;
+    if (!action) return;
+    quickActions.close();
+    if (action === "parte") open();
+    if (action === "presupuesto") await window.vidresQuoteNew();
+    if (action === "nota") openQuickNote();
+    if (action === "medicion") openNewMeasurement();
+  });
   $("#quick-note-cancel").addEventListener("click", () =>
     quickNoteDialog.close(),
   );

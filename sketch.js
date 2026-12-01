@@ -283,10 +283,10 @@
     host.replaceChildren();
     const details = document.createElement("details");
     details.className = "sketch-book";
-    details.innerHTML = `<summary>✎ Dibujar medidas · Bloc de croquis</summary><div class="sketch-editor">
+    details.innerHTML = `<summary>${VSUtils.icon("lapiz")} <span>Dibujar medidas · Bloc de croquis</span></summary><div class="sketch-editor">
       <p>Dibuja medidas y formas con el dedo, lápiz táctil o ratón. Se guarda al guardar la pieza.</p>
       <div class="sketch-tools sketch-case" role="group" aria-label="Estuche de dibujo">
-        <button type="button" data-case-toggle aria-expanded="false">✎ Estuche</button>
+        <button type="button" data-case-toggle aria-expanded="false">${VSUtils.icon("lapiz")} Estuche</button>
         <span data-case-state>Lápiz negro · fino</span>
         <div class="sketch-case-panel" hidden>
         <button type="button" data-sketch-cota>＋ Cota</button>
@@ -308,7 +308,7 @@
         <span class="sketch-dim-tools-label">Cota seleccionada</span>
         <button type="button" data-dim-edit>Editar valor</button>
         <button type="button" data-dim-delete>Eliminar</button>
-        <button type="button" data-dim-close aria-label="Cerrar">✕</button>
+        <button type="button" data-dim-close aria-label="Cerrar">${VSUtils.icon("cerrar")}</button>
       </div>
       <p>Mejora automática al levantar el dedo o lápiz: endereza líneas, ajusta rectángulos y suaviza los demás trazos. Dibuja el contorno de una vez. Deshacer recupera el trazo original. No interpreta letras ni medidas. Para una cota, pulsa «＋ Cota» y toca dos puntos de la hoja.</p>
       <div class="sketch-sheet"><canvas width="1000" height="700" aria-label="Hoja de croquis: dibuja con el dedo, lápiz o ratón"></canvas></div>
@@ -383,7 +383,7 @@
         } catch {
           message.textContent =
             "No se pudo guardar el croquis. Conserva esta pantalla e inténtalo de nuevo.";
-          alert(message.textContent);
+          VSUI.notice(message.textContent);
         } finally {
           saving = false;
           editor.inert = false;
@@ -392,7 +392,7 @@
             .forEach((b) => (b.disabled = false));
         }
       });
-    function cancel() {
+    async function cancel() {
       if (saving) return;
       if (
         JSON.stringify({
@@ -405,7 +405,9 @@
             notes: accepted.notes,
             dims: accepted.dims,
           }) &&
-        !confirm("Hay cambios sin aceptar. ¿Descartarlos y volver al parte?")
+        !(await VSUI.confirm(
+          "Hay cambios sin aceptar. ¿Descartarlos y volver al parte?",
+        ))
       )
         return;
       state = clean(accepted);
@@ -513,8 +515,8 @@
       preview.querySelector("p").textContent = options.onAccept
         ? "Croquis guardado en la pieza."
         : "Croquis aceptado. Guarda el parte o la pieza para conservarlo.";
-      details.querySelector("summary").textContent =
-        "✎ Abrir pantalla del bloc";
+      details.querySelector("summary span").textContent =
+        "Abrir pantalla del bloc";
     }
     function fitSheet() {
       if (!expanded.open) return;
@@ -538,8 +540,8 @@
     observer.observe(editor.querySelector(".sketch-sheet"));
     notes.value = state.notes;
     if (state.strokes.length || state.notes || state.dims.length)
-      details.querySelector("summary").textContent =
-        "✎ Dibujar medidas · Con anotaciones";
+      details.querySelector("summary span").textContent =
+        "Dibujar medidas · Con anotaciones";
     const snapshot = () => ({
       strokes: structuredClone(state.strokes),
       dims: structuredClone(state.dims),
@@ -635,11 +637,11 @@
       }
       return best;
     }
-    function useDimsAsMeasures() {
+    async function useDimsAsMeasures() {
       const horizontal = state.dims.filter((d) => ejeOf(d) === "h"),
         vertical = state.dims.filter((d) => ejeOf(d) === "v");
       if (!horizontal.length && !vertical.length) {
-        alert(
+        VSUI.notice(
           "No hay cotas horizontales ni verticales. Añade una cota horizontal para el ancho y una vertical para el alto.",
         );
         return;
@@ -652,14 +654,14 @@
       if (hVal != null) parts.push("ancho = " + VSUtils.formatMeasure(hVal));
       if (vVal != null) parts.push("alto = " + VSUtils.formatMeasure(vVal));
       if (
-        !confirm(
+        !(await VSUI.confirm(
           "¿Copiar las cotas a las medidas de la pieza? " +
             parts.join(", ") +
             ".",
-        )
+        ))
       )
         return;
-      options.onUseDims?.({ ancho: hVal, alto: vVal });
+      await options.onUseDims?.({ ancho: hVal, alto: vVal });
       message.textContent =
         "Cotas aplicadas a las medidas. Revisa los campos antes de guardar.";
     }
@@ -693,7 +695,7 @@
         keypad.querySelector("[data-kp-accept]").focus(),
       );
     }
-    keypad.addEventListener("click", (e) => {
+    keypad.addEventListener("click", async (e) => {
       const b = e.target.closest("button");
       if (!b) return;
       const k = b.dataset.kp;
@@ -709,11 +711,11 @@
       } else if (b.hasAttribute("data-kp-accept")) {
         const res = keypadResult();
         if (!res.ok) {
-          alert(res.error);
+          VSUI.notice(res.error);
           return;
         }
         const cm = VSUtils.dimensionToCm(keypad._value, unitName());
-        if (cm > 600 && !confirm(`¿Seguro? ${cm / 100} m`)) return;
+        if (cm > 600 && !(await VSUI.confirm(`¿Seguro? ${cm / 100} m`))) return;
         const onAccept = keypad._onAccept,
           valor = keypad._value;
         keypad._value = "";
@@ -880,7 +882,7 @@
     canvas.addEventListener("pointerup", finish);
     canvas.addEventListener("pointercancel", finish);
     canvas.addEventListener("lostpointercapture", finish);
-    editor.addEventListener("click", (e) => {
+    editor.addEventListener("click", async (e) => {
       const b = e.target.closest("button");
       if (!b) return;
       if (b.hasAttribute("data-case-toggle")) {
@@ -906,7 +908,7 @@
         return;
       }
       if (b.hasAttribute("data-sketch-use-dims")) {
-        useDimsAsMeasures();
+        await useDimsAsMeasures();
         return;
       }
       if (b.hasAttribute("data-dim-edit")) {
@@ -928,7 +930,7 @@
       }
       if (b.hasAttribute("data-dim-delete")) {
         const d = state.dims.find((x) => x.id === selectedDim);
-        if (d && confirm("¿Eliminar esta cota?")) {
+        if (d && (await VSUI.confirm("¿Eliminar esta cota?"))) {
           remember();
           state.dims = state.dims.filter((x) => x.id !== selectedDim);
           selectedDim = null;
@@ -1004,9 +1006,9 @@
       }
       if (
         b.hasAttribute("data-sketch-clear") &&
-        confirm(
+        (await VSUI.confirm(
           "¿Borrar todos los trazos de este croquis? Las notas se conservarán.",
-        )
+        ))
       ) {
         remember();
         state.strokes = [];

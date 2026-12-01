@@ -401,11 +401,11 @@
     }
     if (t.dataset.tariffDelete || t.id === "tariffs-clear") {
       if (
-        !confirm(
+        !(await VSUI.confirm(
           t.id === "tariffs-clear"
             ? "¿Eliminar todas las tarifas importadas? Los presupuestos conservan sus precios guardados."
             : "¿Eliminar esta tarifa?",
-        )
+        ))
       )
         return true;
       await VSStorage.local.setItem(
@@ -439,7 +439,7 @@
         followupDays < 1 ||
         followupDays > 365
       ) {
-        alert("Revisa el IVA, recargo y días de seguimiento");
+        VSUI.notice("Revisa el IVA, recargo y días de seguimiento");
         return true;
       }
       const company = Object.fromEntries(
@@ -452,7 +452,7 @@
         !Number.isInteger(Number(company.validity)) ||
         Number(company.validity) < 1
       ) {
-        alert("La validez debe ser un número de días positivo");
+        VSUI.notice("La validez debe ser un número de días positivo");
         return true;
       }
       await VSStorage.write(C, {
@@ -490,7 +490,7 @@
       return true;
     }
     if (t.dataset.plantillaDelete) {
-      if (confirm("¿Eliminar esta plantilla?")) {
+      if (await VSUI.confirm("¿Eliminar esta plantilla?")) {
         await VSStorage.local.setItem(
           PL,
           JSON.stringify(

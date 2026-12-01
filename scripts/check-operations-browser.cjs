@@ -271,14 +271,16 @@ module.exports = async (page, context, root) => {
     });
     await page.evaluate(() => VSOperations.open("VS-OPS"));
   }
-  page.removeAllListeners("dialog");
-  page.once("dialog", (d) => d.accept("Plantilla de templado"));
   await dialog.locator('[data-op="template"]').click();
+  const question = page.getByRole("dialog", { name: "Nombre de la plantilla" });
+  await question
+    .getByRole("textbox", { name: "Nombre" })
+    .fill("Plantilla de templado");
+  await question.getByRole("button", { name: "Guardar" }).click();
   await dialog
     .locator("[data-op-message]")
     .filter({ hasText: "Plantilla guardada" })
     .waitFor();
-  page.on("dialog", (d) => d.accept());
   await dialog.locator('[data-op="close"]').click();
   await page.locator("#add").click();
   const templateId = await page.evaluate(
@@ -286,11 +288,18 @@ module.exports = async (page, context, root) => {
       vidresPlantillasList().find((t) => t.nombre === "Plantilla de templado")
         .id,
   );
+  await page.evaluate(() => (window.probarPregunta = true));
   await page.locator("#job-template").selectOption(templateId);
-  assert.equal(
-    await page.locator('#form [name="descripcion"]').inputValue(),
-    "Sustitución de templado",
+  await page
+    .getByRole("dialog", { name: "Confirmar acción" })
+    .getByRole("button", { name: "Confirmar" })
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#form [name="descripcion"]').value ===
+      "Sustitución de templado",
   );
+  await page.evaluate(() => (window.probarPregunta = false));
   assert.ok((await page.locator(".new-measure-piece").count()) > 0);
   await page.locator("#cancel").click();
   await page.locator('#nav [data-page="trabajos"]').click();

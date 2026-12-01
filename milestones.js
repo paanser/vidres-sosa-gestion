@@ -105,7 +105,7 @@
           new CustomEvent("vidres-milestones-saved", { detail: { id, kind } }),
         );
       } catch (error) {
-        alert("No se pudo guardar el hito: " + error.message);
+        VSUI.notice("No se pudo guardar el hito: " + error.message);
       } finally {
         peers().forEach((x) => (x.disabled = false));
       }

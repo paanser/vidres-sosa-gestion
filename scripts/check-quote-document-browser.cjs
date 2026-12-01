@@ -311,7 +311,7 @@ module.exports = async function checkQuoteDocument(page, context, root) {
       amount: 10,
     }));
     await VSStorage.write("vs-quote-prototype-v1", quotes);
-    vidresQuoteOpenSaved(id);
+    await vidresQuoteOpenSaved(id);
   }, id);
   await page.locator("#quote-pdf").click();
   await downloadPDF("presupuesto-multipagina.pdf");

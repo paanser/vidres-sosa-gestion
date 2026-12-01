@@ -23,6 +23,66 @@
     <link id="app-style" rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <svg
+      class="vs-iconos"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <symbol id="icono-lapiz" viewBox="0 0 24 24">
+        <path d="m4 16-1 5 5-1L20 8l-4-4L4 16ZM14 6l4 4" />
+      </symbol>
+      <symbol id="icono-marca" viewBox="0 0 24 24">
+        <path d="m4 12 5 5L20 6" />
+      </symbol>
+      <symbol id="icono-cerrar" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M18 6 6 18" />
+      </symbol>
+      <symbol id="icono-destellos" viewBox="0 0 24 24">
+        <path
+          d="M10 3c0 5-2 7-7 7 5 0 7 2 7 7 0-5 2-7 7-7-5 0-7-2-7-7ZM19 13v8m-4-4h8"
+        />
+      </symbol>
+      <symbol id="icono-microfono" viewBox="0 0 24 24">
+        <rect x="9" y="3" width="6" height="13" rx="3" />
+        <path d="M5 11v2a7 7 0 0 0 14 0v-2m-7 9v2m-4 0h8" />
+      </symbol>
+      <symbol id="icono-persona" viewBox="0 0 24 24">
+        <circle cx="12" cy="7" r="3" />
+        <path d="M5 21v-2a7 7 0 0 1 14 0v2" />
+      </symbol>
+      <symbol id="icono-calendario" viewBox="0 0 24 24">
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M7 3v4m10-4v4M3 11h18" />
+      </symbol>
+      <symbol id="icono-ubicacion" viewBox="0 0 24 24">
+        <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" />
+        <circle cx="12" cy="10" r="2" />
+      </symbol>
+      <symbol id="icono-camara" viewBox="0 0 24 24">
+        <path d="M3 7h4l2-3h6l2 3h4v13H3Z" />
+        <circle cx="12" cy="13" r="3" />
+      </symbol>
+      <symbol id="icono-mapa" viewBox="0 0 24 24">
+        <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15" />
+      </symbol>
+      <symbol id="icono-aviso" viewBox="0 0 24 24">
+        <path d="M12 3 2 21h20L12 3Zm0 7v4m0 3v.1" />
+      </symbol>
+      <symbol id="icono-reloj" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </symbol>
+      <symbol id="icono-cobro" viewBox="0 0 24 24">
+        <path d="M18 5a7 7 0 1 0 0 14M4 10h11m-11 4h9" />
+      </symbol>
+      <symbol id="icono-documento" viewBox="0 0 24 24">
+        <path d="M5 3h9l5 5v13H5Z M14 3v5h5M8 12h8m-8 4h8" />
+      </symbol>
+      <symbol id="icono-anadir" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+    </svg>
     <section
       id="startup-screen"
       class="auth-screen"
@@ -181,7 +241,7 @@
         <header>
           <div class="clients-page-heading">
             <p class="muted">VIDRES SOSA · GESTIÓN</p>
-            <h1 id="title">Buenos días, equipo 👋</h1>
+            <h1 id="title">Buenos días, equipo</h1>
             <p id="client-count" role="status" hidden></p>
           </div>
           <img
@@ -264,6 +324,36 @@
             >Ver consumo y costes en OpenAI ↗</a
           >
         </details>
+        <button
+          id="quick-actions-trigger"
+          type="button"
+          aria-label="Crear"
+          aria-haspopup="dialog"
+          aria-controls="quick-actions"
+        >
+          <svg
+            class="vs-icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <use href="#icono-anadir"></use>
+          </svg>
+        </button>
+        <dialog id="quick-actions" aria-labelledby="quick-actions-title">
+          <h2 id="quick-actions-title">Crear</h2>
+          <div class="quick-actions-list">
+            <button type="button" data-quick-action="parte">Nuevo parte</button>
+            <button type="button" data-quick-action="presupuesto">
+              Nuevo presupuesto
+            </button>
+            <button type="button" data-quick-action="nota">Nueva nota</button>
+            <button type="button" data-quick-action="medicion">
+              Nueva medición
+            </button>
+          </div>
+          <form method="dialog"><button type="submit">Cerrar</button></form>
+        </dialog>
         <footer>Acceso privado · Los datos se guardan en el servidor.</footer>
       </main>
     </div>
@@ -283,14 +373,32 @@
         </div>
         <div class="job-editor-body">
           <details id="voice-panel" class="voice-panel">
-            <summary>🎙️ Dictar parte (opcional)</summary>
+            <summary>
+              <svg
+                class="vs-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <use href="#icono-microfono"></use>
+              </svg>
+              Dictar parte (opcional)
+            </summary>
             <p class="muted">
               Di: «cliente Ana, trabajo cambiar cristal, dirección calle Mayor
               15, responsable Pau, notas llamar antes».
             </p>
             <div class="voice-buttons">
               <button type="button" id="voice-start" class="primary">
-                🎙️ Empezar a dictar</button
+                <svg
+                  class="vs-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <use href="#icono-microfono"></use>
+                </svg>
+                Empezar a dictar</button
               ><button type="button" id="voice-stop" disabled>Detener</button>
             </div>
             <label
@@ -301,7 +409,15 @@
                 placeholder="Aquí aparecerá lo que dictes…"
               ></textarea></label
             ><button type="button" id="voice-ai" class="primary">
-              ✨ Interpretar con IA</button
+              <svg
+                class="vs-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <use href="#icono-destellos"></use>
+              </svg>
+              Interpretar con IA</button
             ><button type="button" id="voice-apply">
               Rellenar campos para revisar
             </button>
@@ -340,8 +456,27 @@
               placeholder="+34 600 000 000"
           /></label>
           <div class="location-actions">
-            <button type="button" id="location-get">📍 Usar mi ubicación</button
-            ><button type="button" id="location-map">🗺️ Abrir mapa</button>
+            <button type="button" id="location-get">
+              <svg
+                class="vs-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <use href="#icono-ubicacion"></use>
+              </svg>
+              Usar mi ubicación</button
+            ><button type="button" id="location-map">
+              <svg
+                class="vs-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <use href="#icono-mapa"></use>
+              </svg>
+              Abrir mapa
+            </button>
           </div>
           <p id="location-message" class="muted" role="status">
             La ubicación solo se solicita cuando pulses el botón.
@@ -407,7 +542,15 @@
             <h3>Foto de medidas en papel</h3>
             <div class="measure-photo-actions">
               <label class="exp-upload"
-                >📷 Foto de medidas<input
+                ><svg
+                  class="vs-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <use href="#icono-camara"></use>
+                </svg>
+                Foto de medidas<input
                   class="job-measure-photo"
                   type="file"
                   accept="image/*"
@@ -430,7 +573,15 @@
             </p>
             <div class="new-measure-list"></div>
             <button type="button" id="new-measure-draw">
-              ✎ Dibujar medidas
+              <svg
+                class="vs-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <use href="#icono-lapiz"></use>
+              </svg>
+              Dibujar medidas
             </button>
             <button type="button" id="new-measure-add">+ Añadir pieza</button>
           </section>
@@ -588,7 +739,15 @@
       <form id="measure-form">
         <h2 id="measure-title">Medición de vidrio</h2>
         <button type="button" id="measure-draw" class="primary">
-          ✎ Dibujar medidas</button
+          <svg
+            class="vs-icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <use href="#icono-lapiz"></use>
+          </svg>
+          Dibujar medidas</button
         ><input type="hidden" name="id" /><label
           >Trabajo<select
             name="trabajo"
@@ -720,7 +879,14 @@
               </svg>
             </button>
             <button type="button" data-exp-close aria-label="Cerrar expediente">
-              ✕
+              <svg
+                class="vs-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <use href="#icono-cerrar"></use>
+              </svg>
             </button>
           </div>
         </header>
@@ -729,7 +895,14 @@
             <h2 id="exp-sheet-title">Hoja de visita</h2>
             <form method="dialog">
               <button type="submit" aria-label="Cerrar hoja de visita">
-                ✕
+                <svg
+                  class="vs-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <use href="#icono-cerrar"></use>
+                </svg>
               </button>
             </form>
           </header>
@@ -859,8 +1032,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261201-partidas-presupuesto"></script>
-    <script src="pwa.js?v=20261201-partidas-presupuesto"></script>
-    <script src="loader.js?v=20261201-partidas-presupuesto"></script>
+    <script src="auth.js?v=20261201-diseno-7"></script>
+    <script src="pwa.js?v=20261201-diseno-7"></script>
+    <script src="loader.js?v=20261201-diseno-7"></script>
   </body>
 </html>

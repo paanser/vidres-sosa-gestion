@@ -65,7 +65,7 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
         nombre: "foto-trabajo.jpg",
       });
     vidresReloadData();
-    vidresQuoteStartForJob(
+    await vidresQuoteStartForJob(
       first.id,
       first.cliente,
       vidresGetMeasurements().filter((m) => m.trabajo === first.id),

@@ -371,3 +371,75 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` (en una sola línea).
   recargo guardado a cero, actualización explícita, modos de pulido,
   normal/rápido, doble y persistencia tras recargar.
 - Publicación autorizada por el usuario mediante el workflow Pages existente.
+
+## Paso 1 · Sistema de diseño · 1 de diciembre de 2026
+
+- Variables de diseño reunidas al principio de `styles.css`. Los controles conservan la escala de lectura configurable. Los radios de 7 a 16 px pasan al valor más cercano de 8, 12 o 16 px. Se conservan los círculos y las píldoras.
+- Pendiente tras este paso: accesibilidad, iconos, avisos, Inicio, esquema de color y módulos.
+
+| Colores anteriores                                                                     | Variable                                                        |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `#15523e`, `#155b43`, `#116243`, `#155b40`, `#145942`                                  | `--vs-green`                                                    |
+| `#e0e8e3`, `#e3e9e6`, `#e2e9e5`, `#dce7df`, `#dce7e0`, `#dce8df`, `#dbe8df`, `#dbe9df` | `--vs-border`                                                   |
+| `#cbdcd1`, `#c7d9ce`, `#c7dace`, `#c5d8cc`, `#cadfd2`, `#c9dfd2`                       | `--vs-border-strong`                                            |
+| `#d5dfd8`, `#d8dfdc`, `#dce5df`                                                        | `--vs-border-soft`                                              |
+| `#f7faf8`, `#fafcfb`, `#f7f9f8`, `#f5f9f6`, `#f5f8f6`, `#f4f8f5`                       | `--vs-surface-subtle`                                           |
+| `#eff8f3`, `#eff8f2`, `#f2f8f4`                                                        | `--vs-surface-accent`                                           |
+| `#b42318`                                                                              | `--vs-error`                                                    |
+| `#fff1f0`                                                                              | `--vs-error-surface`                                            |
+| `#12844b`                                                                              | `--vs-success`                                                  |
+| `#865515`                                                                              | `--vs-warning`                                                  |
+| `#fff0d9`                                                                              | `--vs-warning-surface`                                          |
+| `#285b9b`                                                                              | `--vs-info`                                                     |
+| `#e5eeff`                                                                              | `--vs-info-surface`                                             |
+| `#7651a0`                                                                              | `--vs-status-production`                                        |
+| `#f1e7fc`                                                                              | `--vs-status-production-surface`                                |
+| `#246849`                                                                              | `--vs-status-finished`                                          |
+| `#e3f2e9`                                                                              | `--vs-status-finished-surface`                                  |
+| `#a34657`                                                                              | `--vs-status-rejected`                                          |
+| `#fbe6e9`                                                                              | `--vs-status-rejected-surface`                                  |
+| `#475569`                                                                              | `--vs-status-archived`                                          |
+| `#eceef0`                                                                              | `--vs-status-archived-surface`                                  |
+| `white`, `#fff`                                                                        | `--vs-surface` para fondos y `--vs-on-accent` para texto blanco |
+
+- Verificación: 113 pruebas unitarias, Prettier, revisión de secretos, `git diff --check` y prueba de navegador completa con datos ficticios.
+
+## Paso 2 · Legibilidad y accesibilidad · 1 de diciembre de 2026
+
+- Inter variable se sirve desde el mismo origen con licencia OFL. Tamaño mínimo de 12 px para el texto de interfaz, texto secundario más oscuro e indicador de foco también en enlaces, selectores y elementos plegables.
+- Pendiente tras este paso: iconos, avisos, Inicio, esquema de color y módulos.
+
+## Paso 3 · Iconos unificados · 1 de diciembre de 2026
+
+- Los pictogramas de las acciones y tarjetas proceden de un conjunto SVG común en `index.html`. Los controles conservan su texto o nombre accesible y el saludo se muestra sin emoji.
+- Pendiente tras este paso: avisos, Inicio, esquema de color y módulos.
+
+## Paso 4 · Avisos y confirmaciones · 1 de diciembre de 2026
+
+- Avisos temporales con texto seguro y anuncio accesible. Las confirmaciones de la interfaz esperan una respuesta explícita, permiten Escape y mantienen las condiciones anteriores. El nombre de la plantilla se introduce en el mismo componente.
+- La carga de usuarios, fotografías y documentos muestra un estado visible. Se mantienen los diálogos de los flujos protegidos de copia y migración.
+- Pendiente tras este paso: Inicio, esquema de color y módulos.
+
+## Paso 5 · Inicio y acciones rápidas · 1 de diciembre de 2026
+
+- Inicio destaca los trabajos de hoy, los avisos de material y montaje, los cobros pendientes y todos los presupuestos enviados que esperan respuesta. Cada bloque abre su lista o gestor. El seguimiento con fecha conserva sus propios criterios.
+- El botón «Crear» de móvil abre parte, presupuesto, nota o medición desde cualquier sección. Cada acción usa su editor habitual y el presupuesto conserva la confirmación de descarte. Las insignias de trabajo tienen texto, color e icono.
+- Pendiente tras este paso: esquema de color y módulos.
+
+## Paso 6 · Esquema de color · 1 de diciembre de 2026
+
+- Se aplica la alternativa de esquema claro completo y se retira la regla oscura parcial de hitos. La interfaz todavía combina colores propios de componentes con formularios, croquis y vistas de PDF. Activar una paleta oscura general sin resolverlos dejaría combinaciones mixtas sin contraste verificado. La preferencia oscura del dispositivo conserva el esquema claro en la aplicación.
+- Pendiente tras este paso: modularización.
+
+## Paso 7 · Módulos de interfaz · 1 de diciembre de 2026
+
+- Inicio y Mediciones tienen módulos de presentación independientes. Presupuestos separa el listado y sus filtros de la composición de documentos y desgloses.
+- Las vistas reutilizan `VSUtils.esc` como única implementación de escape HTML del frontend. El cargador, la caché PWA y el empaquetado registran los módulos.
+- Pendiente tras este paso: comprobar la publicación conjunta de los siete pasos.
+
+### Verificación de la entrega conjunta
+
+- En cada paso se ejecutaron `npm test` (113 pruebas), `npx prettier --check .`, `npm run check:secrets`, `git diff --check` y la prueba de Chromium documentada arriba.
+- La revisión final comprueba Inicio, Trabajos, Presupuestos, Clientes, Ajustes y Mediciones a 390, 768, 1024 y 1440 px. Se ajustaron la cabecera de Clientes y los controles principales para evitar desbordamiento y alcanzar 44 px de altura.
+- El texto atenuado con `#55675c` tiene contraste de 5,56:1 sobre `#f4f6f5` y de 6,03:1 sobre blanco. La prueba de navegador confirma la carga de Inter desde el mismo origen.
+- La rama final acumula los siete pasos sobre `main` en `f6a6067`. Las verificaciones de negocio usan exclusivamente datos ficticios y los servicios simulados del proyecto.

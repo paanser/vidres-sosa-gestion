@@ -27,6 +27,7 @@ function loadAsset(element, start, label) {
 }
 (async () => {
   const modules = [
+    "ui",
     "utils",
     "storage",
     "calculations",
@@ -42,15 +43,19 @@ function loadAsset(element, start, label) {
     "quote-pdf",
     "milestones",
     "facturadirecta",
+    "quote-documents",
+    "quote-list",
     "quotes",
     "sketch",
     "job-measures",
+    "operations-model",
+    "app-home",
+    "app-measurements",
     "app",
     "voice",
     "enhancements",
     "job-sheet-pdf",
     "expediente",
-    "operations-model",
     "operations",
   ];
   // Download public assets together while the session is being checked.
@@ -86,6 +91,13 @@ function loadAsset(element, start, label) {
       : Promise.resolve();
     // Attach a handler now, even if authentication has not finished yet.
     styled.catch(() => {});
+    const font = document.createElement("link");
+    font.rel = "preload";
+    font.as = "font";
+    font.type = "font/woff2";
+    font.crossOrigin = "anonymous";
+    font.href = "vendor/inter-latin-variable.woff2";
+    document.head.appendChild(font);
     for (const name of modules) {
       const preload = document.createElement("link");
       preload.rel = "preload";

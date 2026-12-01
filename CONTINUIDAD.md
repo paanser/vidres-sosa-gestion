@@ -425,3 +425,8 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:browser` (en una sola línea).
 - Inicio destaca los trabajos de hoy, los avisos de material y montaje, los cobros pendientes y todos los presupuestos enviados que esperan respuesta. Cada bloque abre su lista o gestor. El seguimiento con fecha conserva sus propios criterios.
 - El botón «Crear» de móvil abre parte, presupuesto, nota o medición desde cualquier sección. Cada acción usa su editor habitual y el presupuesto conserva la confirmación de descarte. Las insignias de trabajo tienen texto, color e icono.
 - Pendiente tras este paso: esquema de color y módulos.
+
+## Paso 6 · Esquema de color · 1 de diciembre de 2026
+
+- Se aplica la alternativa de esquema claro completo y se retira la regla oscura parcial de hitos. La interfaz todavía combina colores propios de componentes con formularios, croquis y vistas de PDF. Activar una paleta oscura general sin resolverlos dejaría combinaciones mixtas sin contraste verificado. La preferencia oscura del dispositivo conserva el esquema claro en la aplicación.
+- Pendiente tras este paso: modularización.

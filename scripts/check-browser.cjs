@@ -1235,6 +1235,14 @@ async function checkMobileFields(page) {
         path: path.join(root, "test-results", `inicio-${width}.png`),
       });
   }
+  await page.emulateMedia({ colorScheme: "dark" });
+  assert.equal(
+    await page.evaluate(
+      () => getComputedStyle(document.documentElement).colorScheme,
+    ),
+    "light",
+  );
+  await page.emulateMedia({ colorScheme: null });
   assert.equal(await page.locator("#quick-actions-trigger").isVisible(), false);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [section, action, dialog] of [

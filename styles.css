@@ -7,6 +7,7 @@
 }
 
 :root {
+  color-scheme: light;
   --vs-border-strong: #cbdcd1;
   --vs-border-soft: #d5dfd8;
   --vs-surface-subtle: #f7faf8;
@@ -4729,19 +4730,6 @@ html {
     min-height: 44px;
   }
 }
-@media (prefers-color-scheme: dark) {
-  .milestones button {
-    background: #374151;
-    color: #f3f4f6;
-    border-color: #9ca3af;
-  }
-  .milestones button[aria-pressed="true"] {
-    background: #14532d;
-    color: #dcfce7;
-    border-color: #4ade80;
-  }
-}
-
 #exp-sheet-dialog {
   width: min(440px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);

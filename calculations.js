@@ -234,11 +234,11 @@
     const weight = ["concept", "aluminum"].includes(line.kind)
       ? 0
       : real * qty * thickness * 2.5;
+    const energyRate = config.energyDisabled === true ? 0 : num(config.energy);
     let energy = 0;
-    if (config.energyMode === "kg") energy = weight * num(config.energy);
-    if (config.energyMode === "percent")
-      energy = (subtotal * num(config.energy)) / 100;
-    if (config.energyMode === "m2") energy = area * qty * num(config.energy);
+    if (config.energyMode === "kg") energy = weight * energyRate;
+    if (config.energyMode === "percent") energy = (subtotal * energyRate) / 100;
+    if (config.energyMode === "m2") energy = area * qty * energyRate;
     const extras = supplements(line, area, qty);
     const surcharges = glassSurcharges(line, config, area, qty);
     const surcharge = surcharges.reduce((sum, item) => sum + item.amount, 0);

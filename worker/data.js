@@ -326,7 +326,11 @@ export function checked(values) {
       number(l.price || 0);
       number(l.edgePrice || 0);
       if (l.thickness != null && l.thickness !== "") number(l.thickness, 0.001);
-      if (q.pricing?.energyMode === "kg" && Number(q.pricing.energy) > 0)
+      if (
+        q.pricing?.energyDisabled !== true &&
+        q.pricing?.energyMode === "kg" &&
+        Number(q.pricing.energy) > 0
+      )
         number(l.thickness, 0.001);
       for (const key of ["angles", "curves"]) {
         const value = l["surcharge_" + key];
@@ -425,6 +429,11 @@ export function checked(values) {
           fail(400, "Reglas de recargos no válidas");
       }
       if (q.pricing.energy) number(q.pricing.energy);
+      if (
+        q.pricing.energyDisabled != null &&
+        typeof q.pricing.energyDisabled !== "boolean"
+      )
+        fail(400, "Opción del recargo energético no válida");
       if (
         q.pricing.energySeparate != null &&
         typeof q.pricing.energySeparate !== "boolean"

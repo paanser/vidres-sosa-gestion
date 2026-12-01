@@ -361,6 +361,21 @@ module.exports = async function checkQuotes(page, context, root) {
     "11",
   );
   assert.match(await page.locator("#quick-result").textContent(), /27.50 kg/);
+  const energyDisabled = page.locator("#quote-energy-disabled");
+  const quickTotal = await page
+    .locator("#quick-result .quote-grand-total")
+    .textContent();
+  await energyDisabled.check();
+  assert.equal(await page.locator("#quote-energy-settings").isVisible(), false);
+  assert.notEqual(
+    await page.locator("#quick-result .quote-grand-total").textContent(),
+    quickTotal,
+  );
+  await energyDisabled.uncheck();
+  assert.equal(
+    await page.locator("#quick-result .quote-grand-total").textContent(),
+    quickTotal,
+  );
   await page.locator("#quick-save").click();
   await page.waitForFunction(
     (key) =>
@@ -483,18 +498,42 @@ module.exports = async function checkQuotes(page, context, root) {
     await page.locator(".quote-line-metrics").textContent(),
     /Importe del pulido: 28,00/,
   );
-  await page.locator("#quote-save").click();
-  await page.waitForFunction(
-    (id) =>
-      VSStorage.read("vs-quote-prototype-v1", []).find((q) => q.id === id)
-        ?.lines[0].edgePrice === "3.5",
-    zeroId,
+  await page.locator("#quote-energy-separate").check();
+  const totalWithEnergy = await page
+    .locator(".quote-grand-total")
+    .textContent();
+  await energyDisabled.check();
+  assert.notEqual(
+    await page.locator(".quote-grand-total").textContent(),
+    totalWithEnergy,
   );
+  await page.locator("#quote-pdf").click();
+  assert.doesNotMatch(
+    await page.locator("#quote-print").textContent(),
+    /Recargo energético/,
+  );
+  await page.locator("#quote-save").click();
+  await page.waitForFunction((id) => {
+    const quote = VSStorage.read("vs-quote-prototype-v1", []).find(
+      (q) => q.id === id,
+    );
+    return (
+      quote?.lines[0].edgePrice === "3.5" &&
+      quote.pricing.energyDisabled === true
+    );
+  }, zeroId);
   await page.reload();
   await page.waitForFunction(
     () => window.vidresQuoteOpenSaved && window.vidresNavigate,
   );
   await page.evaluate((id) => vidresQuoteOpenSaved(id), zeroId);
+  assert.equal(await energyDisabled.isChecked(), true);
+  await energyDisabled.uncheck();
+  assert.equal(
+    await page.locator(".quote-grand-total").textContent(),
+    totalWithEnergy,
+  );
+  assert.equal(await page.locator("#quote-energy-separate").isChecked(), true);
   assert.equal(
     await page.locator('[data-field="edgeMode"]').inputValue(),
     "manual",

@@ -74,3 +74,53 @@ test("FacturaDirecta conserva el recargo separado y los importes del presupuesto
     }),
   );
 });
+
+test("La exclusión del recargo se guarda y se respeta en FacturaDirecta", async () => {
+  const { quoteInvoice } = await import("../worker/facturadirecta.js");
+  const { checked, KEYS } = await import("../worker/data.js");
+  const quote = {
+    id: "P-2",
+    client: "Prueba",
+    date: "2026-11-18",
+    pricing: {
+      energyMode: "kg",
+      energy: 0.5,
+      energyDisabled: true,
+      energySeparate: true,
+      priceMode: "fixed",
+      fixedPrice: 100,
+    },
+    lines: [{ w: 100, h: 100, qty: 1, price: 75 }],
+  };
+  const state = { [KEYS.presupuestos]: [quote] };
+  assert.doesNotThrow(() => checked(state));
+  const invoice = quoteInvoice(quote);
+  assert.equal(invoice.lines.length, 1);
+  assert.equal(invoice.lines[0].unitPrice, "104.04");
+
+  assert.throws(() =>
+    checked({
+      [KEYS.presupuestos]: [
+        { ...quote, pricing: { ...quote.pricing, energyDisabled: false } },
+      ],
+    }),
+  );
+  for (const energyMode of ["kg", "percent", "m2"]) {
+    const priced = {
+      ...quote,
+      pricing: { ...quote.pricing, energyMode, energyDisabled: false },
+      lines: [{ ...quote.lines[0], thickness: 8 }],
+    };
+    assert.equal(
+      quoteInvoice(priced).lines[1].description,
+      "Recargo energético",
+    );
+    assert.deepEqual(
+      quoteInvoice({
+        ...priced,
+        pricing: { ...priced.pricing, energyDisabled: true },
+      }),
+      invoice,
+    );
+  }
+});

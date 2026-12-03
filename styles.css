@@ -2764,7 +2764,15 @@ nav button[data-page="criticos"].active {
   font-weight: 650;
 }
 .advanced-work-filters {
-  margin-bottom: 18px;
+  margin-bottom: var(--vs-space-8);
+}
+.work-results {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--vs-space-8);
+  margin-top: var(--vs-space-8);
 }
 .advanced-work-filters summary,
 .ai-usage summary {
@@ -2828,8 +2836,29 @@ nav button[data-page="criticos"].active {
   outline-offset: 3px;
 }
 @media (max-width: 600px) {
+  .jobs-page > main > header {
+    flex-direction: column;
+  }
+  .jobs-page > main > header > .clients-page-heading {
+    width: 100%;
+    overflow-wrap: normal;
+  }
+  .jobs-page .header-actions {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
   .simple-work-search {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .simple-work-search :is(input, select) {
+    min-width: 0;
+  }
+  .jobs-page .job-card-top {
+    flex-wrap: wrap;
+  }
+  .jobs-page .job-status-select,
+  .jobs-page .job-status-select select {
+    max-width: 100%;
   }
   .advanced-work-filters .work-filters {
     grid-template-columns: 1fr;
@@ -4058,9 +4087,11 @@ input[data-measure] {
     flex-direction: column;
     justify-content: center;
     white-space: nowrap;
-    font-size: var(--vs-font-12);
-    padding: var(--vs-space-8) 2px;
-    min-height: 48px;
+    font-size: 11px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    padding: var(--vs-space-4) 2px;
+    min-height: 44px;
   }
   main {
     padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
@@ -6037,10 +6068,19 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  main:has(#floating-actions:not([hidden])) {
+  .jobs-page #floating-actions:not([hidden]) {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .jobs-page #floating-actions button {
+    box-shadow: none;
+  }
+  main:has(> #floating-actions:not([hidden])) {
     padding-bottom: calc(148px + env(safe-area-inset-bottom));
   }
-  main:has(#floating-actions.two-rows:not([hidden])) {
+  main:has(> #floating-actions.two-rows:not([hidden])) {
     padding-bottom: calc(200px + env(safe-area-inset-bottom));
   }
 }

@@ -41,6 +41,18 @@ window.vidresAppReady = (async () => {
   const floatingLabel = (button) =>
     button.getAttribute("aria-label") || button.textContent.trim();
   function renderFloatingActions() {
+    const headerActions = $(".header-actions");
+    if (
+      page === "trabajos" &&
+      floatingActions.parentElement !== headerActions
+    ) {
+      headerActions.append(floatingActions);
+    } else if (
+      page !== "trabajos" &&
+      floatingActions.parentElement === headerActions
+    ) {
+      $("#quick-actions").before(floatingActions);
+    }
     const selected = homePreferences.floating ?? floatingDefaults;
     for (const button of floatingButtons) {
       const action = button.dataset.floatingAction;
@@ -721,8 +733,10 @@ window.vidresAppReady = (async () => {
         )
         .join("") +
       '</fieldset><button type="button" data-section-reset>Restablecer vista</button><p role="status" data-section-status></p></dialog>';
-    const clientSearchRow = host.querySelector(".client-search-row");
-    if (clientSearchRow) clientSearchRow.append(toolbar);
+    const inlineToolbar = host.querySelector(
+      ".client-search-row, .work-results",
+    );
+    if (inlineToolbar) inlineToolbar.append(toolbar);
     else host.prepend(toolbar);
     const dialog = toolbar.querySelector("dialog");
     toolbar.querySelector("[data-section-customize]").onclick = () =>
@@ -840,6 +854,7 @@ window.vidresAppReady = (async () => {
     const clientsPage = page === "clientes";
     $(".layout").classList.toggle("home-page", page === "inicio");
     $(".layout").classList.toggle("clients-page", clientsPage);
+    $(".layout").classList.toggle("jobs-page", page === "trabajos");
     $("#client-count").hidden = !clientsPage;
     $("#client-add").hidden = !clientsPage;
     $("#title").textContent = names[page];
@@ -942,9 +957,9 @@ window.vidresAppReady = (async () => {
             "</button>"
           : "") +
         workFilters() +
-        '<p role="status" class="muted">' +
+        '<div class="work-results"><p role="status" class="muted">' +
         filtered.length +
-        " expedientes encontrados</p>" +
+        " expedientes encontrados</p></div>" +
         jobCards(VSUtils.sortJobs(filtered, jobOrder), true);
     } else if (page === "criticos") {
       const criticalJobs = jobs.filter((j) => j.estado === "Crítico");

@@ -86,6 +86,23 @@ module.exports = async (page) => {
       false,
     );
   }
+  for (const width of [320, 390, 600]) {
+    await page.setViewportSize({ width, height: 844 });
+    const title = await page.locator("#title").boundingBox();
+    const actions = await page.locator(".header-actions").boundingBox();
+    const create = await page.locator("#quick-actions-trigger").boundingBox();
+    const search = await page.locator("#search").boundingBox();
+    assert.ok(title.y + title.height <= actions.y, `Cabecera a ${width}px`);
+    assert.ok(create.x + create.width <= width);
+    assert.ok(
+      create.y + create.height <= search.y,
+      `Acción Crear a ${width}px`,
+    );
+    assert.equal(
+      await page.locator(".work-results [data-section-customize]").count(),
+      1,
+    );
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
     window.vidresNavigate("inicio");

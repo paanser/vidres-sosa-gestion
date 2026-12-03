@@ -255,15 +255,22 @@
               aria-label="Nuevo parte"
               title="Nuevo parte"
             >
-              Nuevo parte
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
             </button>
             <button
               id="quick-note-add"
+              hidden
               type="button"
               aria-label="Nueva nota"
               title="Nueva nota"
             >
-              Nueva nota
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M14 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7M7 2v4M11 2v4M15 2v4M7 10h8M7 14h4M18 15v6M15 18h6"
+                />
+              </svg>
             </button>
             <button
               type="button"
@@ -271,7 +278,12 @@
               aria-label="Ajustes"
               title="Ajustes"
             >
-              Ajustes
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="m9 3-.5 3-2 1.2L4 6l-2 4 2.5 2v2L2 16l2 4 2.5-1.2L9 20l.5 3h5l.5-3 2.5-1.2L20 20l2-4-2.5-2v-2L22 10l-2-4-2.5 1.2L15 6l-.5-3Z"
+                />
+                <circle cx="12" cy="13" r="3" />
+              </svg>
             </button>
           </div>
         </header>
@@ -306,16 +318,6 @@
           aria-label="Botones flotantes"
           hidden
         >
-          <button
-            id="quick-actions-trigger"
-            type="button"
-            aria-haspopup="dialog"
-            aria-controls="quick-actions"
-            data-floating-action="crear"
-            hidden
-          >
-            Crear
-          </button>
           <button type="button" data-floating-action="parte" hidden>
             Nuevo parte
           </button>
@@ -340,20 +342,6 @@
             Personalizar
           </button>
         </div>
-        <dialog id="quick-actions" aria-labelledby="quick-actions-title">
-          <h2 id="quick-actions-title">Crear</h2>
-          <div class="quick-actions-list">
-            <button type="button" data-quick-action="parte">Nuevo parte</button>
-            <button type="button" data-quick-action="presupuesto">
-              Nuevo presupuesto
-            </button>
-            <button type="button" data-quick-action="nota">Nueva nota</button>
-            <button type="button" data-quick-action="medicion">
-              Nueva medición
-            </button>
-          </div>
-          <form method="dialog"><button type="submit">Cerrar</button></form>
-        </dialog>
         <footer>Acceso privado · Los datos se guardan en el servidor.</footer>
       </main>
     </div>
@@ -980,8 +968,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261203-trabajos-movil"></script>
-    <script src="pwa.js?v=20261203-trabajos-movil"></script>
-    <script src="loader.js?v=20261203-trabajos-movil"></script>
+    <script src="auth.js?v=20261203-accesos"></script>
+    <script src="pwa.js?v=20261203-accesos"></script>
+    <script src="loader.js?v=20261203-accesos"></script>
   </body>
 </html>

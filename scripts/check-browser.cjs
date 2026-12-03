@@ -332,9 +332,8 @@ async function checkMobileFields(page) {
   const floatingForm = page.locator("#floating-preferences-form");
   const floatingBar = page.locator("#floating-actions");
   const floatingOption = (key) => floatingForm.locator('[value="' + key + '"]');
-  assert.equal(await floatingOption("crear").isChecked(), true);
+  assert.equal(await floatingOption("crear").count(), 0);
   assert.equal(await floatingOption("personalizar").isChecked(), true);
-  await floatingOption("crear").uncheck();
   await floatingOption("personalizar").uncheck();
   await floatingOption("nota").check();
   await floatingForm.getByRole("button", { name: "Guardar botones" }).click();
@@ -344,21 +343,14 @@ async function checkMobileFields(page) {
   await page.locator("#quick-note-dialog[open]").waitFor();
   await page.keyboard.press("Escape");
   assert.equal(await floatingBar.getByRole("button").count(), 1);
-  assert.equal(
-    await page
-      .locator("#nav svg, .header-actions svg, .simple-stats svg")
-      .count(),
-    0,
-  );
+  assert.equal(await page.locator("#nav svg, .simple-stats svg").count(), 0);
   await openFloatingSettings();
   await floatingOption("nota").uncheck();
   await floatingForm.getByRole("button", { name: "Guardar botones" }).click();
   await floatingForm.getByText("Botones guardados en tu cuenta.").waitFor();
   assert.equal(await floatingBar.isVisible(), false);
   await floatingForm.getByRole("button", { name: "Restablecer" }).click();
-  await floatingBar
-    .getByRole("button", { name: "Crear", exact: true })
-    .waitFor();
+  await floatingForm.getByText("Botones guardados en tu cuenta.").waitFor();
   await page.locator('#nav [data-page="inicio"]').click();
   await floatingBar
     .getByRole("button", { name: "Personalizar inicio" })
@@ -1375,34 +1367,36 @@ async function checkMobileFields(page) {
     "light",
   );
   await page.emulateMedia({ colorScheme: null });
-  assert.equal(await page.locator("#quick-actions-trigger").isVisible(), false);
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const [section, action, dialog] of [
-    ["clientes", "parte", "#editor"],
-    ["trabajos", "nota", "#quick-note-dialog"],
-    ["clientes", "medicion", "#measure-editor"],
-  ]) {
-    await page.locator(`[data-page="${section}"]`).click();
-    const create = page.getByRole("button", { name: "Crear", exact: true });
-    assert.ok((await create.boundingBox()).height >= 44);
-    await create.click();
-    if (action === "parte")
-      await page.screenshot({
-        path: path.join(root, "test-results", "crear-390.png"),
-      });
-    await page.locator(`[data-quick-action="${action}"]`).click();
-    await page.locator(dialog + "[open]").waitFor();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const section of [
+      "trabajos",
+      "presupuestos",
+      "clientes",
+      "ajustes",
+      "mediciones",
+      "inicio",
+    ]) {
+      await page.evaluate((section) => vidresNavigate(section), section);
+      assert.equal(
+        await page.locator("#quick-note-add").isVisible(),
+        section === "inicio",
+      );
+      assert.equal(
+        await page.getByRole("button", { name: "Crear", exact: true }).count(),
+        0,
+      );
+    }
+    await page.locator('[data-page="trabajos"]').click();
+    const add = page.getByRole("button", { name: "Nuevo parte", exact: true });
+    assert.equal(await add.locator("svg").isVisible(), true);
+    assert.ok((await add.boundingBox()).height >= 44);
+    await add.click();
+    await page.locator("#editor[open]").waitFor();
     await page.keyboard.press("Escape");
-    await page.locator(dialog + "[open]").waitFor({ state: "hidden" });
+    await page.locator("#editor[open]").waitFor({ state: "hidden" });
   }
-  await page.getByRole("button", { name: "Crear", exact: true }).click();
-  await page.locator('[data-quick-action="presupuesto"]').click();
-  await page.locator(".quote-editor").waitFor();
-  await page.locator("#quote-close").click();
-  await page.locator(".quote-editor").waitFor({ state: "hidden" });
-  console.log(
-    "PASS prioridades de Inicio, accesos directos y cuatro acciones rápidas en móvil",
-  );
+  console.log("PASS acceso directo a Nuevo parte y Nueva nota solo en Inicio");
 
   await page.locator("[data-page=ajustes]").click();
   await page.locator(".settings-home").waitFor();

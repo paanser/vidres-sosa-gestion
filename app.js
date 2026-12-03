@@ -35,30 +35,18 @@ window.vidresAppReady = (async () => {
   let homeNotice = "";
   let shownMonth = new Date();
   const $ = (s) => document.querySelector(s);
-  const floatingDefaults = ["crear", "personalizar"];
+  const floatingDefaults = ["personalizar"];
   const floatingActions = $("#floating-actions");
   const floatingButtons = [...floatingActions.querySelectorAll("button")];
   const floatingLabel = (button) =>
     button.getAttribute("aria-label") || button.textContent.trim();
   function renderFloatingActions() {
-    const headerActions = $(".header-actions");
-    if (
-      page === "trabajos" &&
-      floatingActions.parentElement !== headerActions
-    ) {
-      headerActions.append(floatingActions);
-    } else if (
-      page !== "trabajos" &&
-      floatingActions.parentElement === headerActions
-    ) {
-      $("#quick-actions").before(floatingActions);
-    }
     const selected = homePreferences.floating ?? floatingDefaults;
     for (const button of floatingButtons) {
       const action = button.dataset.floatingAction;
       button.hidden =
         !selected.includes(action) ||
-        (action === "personalizar" && page !== "inicio");
+        (["nota", "personalizar"].includes(action) && page !== "inicio");
     }
     const count = floatingButtons.filter((button) => !button.hidden).length;
     floatingActions.hidden = count === 0;
@@ -857,6 +845,7 @@ window.vidresAppReady = (async () => {
     $(".layout").classList.toggle("jobs-page", page === "trabajos");
     $("#client-count").hidden = !clientsPage;
     $("#client-add").hidden = !clientsPage;
+    $("#quick-note-add").hidden = page !== "inicio";
     $("#title").textContent = names[page];
     $("#title").classList.toggle("critical-heading", page === "criticos");
     let html = "";
@@ -2288,6 +2277,7 @@ window.vidresAppReady = (async () => {
   const quickNoteDialog = $("#quick-note-dialog"),
     quickNoteForm = $("#quick-note-form");
   function openQuickNote(id = "") {
+    if (page !== "inicio") return;
     const note = notes.find((n) => n.id === id);
     quickNoteForm.reset();
     quickNoteForm.elements.id.value = note?.id || "";
@@ -2305,7 +2295,6 @@ window.vidresAppReady = (async () => {
     requestAnimationFrame(() => quickNoteForm.elements.texto.focus());
   }
   $("#quick-note-add").addEventListener("click", () => openQuickNote());
-  const quickActions = $("#quick-actions");
   async function runQuickAction(action) {
     if (action === "parte") open();
     if (action === "presupuesto") await window.vidresQuoteNew();
@@ -2315,16 +2304,8 @@ window.vidresAppReady = (async () => {
   floatingActions.addEventListener("click", async (event) => {
     const action = event.target.closest("[data-floating-action]")?.dataset
       .floatingAction;
-    if (action === "crear") quickActions.showModal();
-    else if (action === "personalizar") $("#home-customize").showModal();
+    if (action === "personalizar") $("#home-customize").showModal();
     else await runQuickAction(action);
-  });
-  quickActions.addEventListener("click", async (event) => {
-    const action = event.target.closest("[data-quick-action]")?.dataset
-      .quickAction;
-    if (!action) return;
-    quickActions.close();
-    await runQuickAction(action);
   });
   $("#quick-note-cancel").addEventListener("click", () =>
     quickNoteDialog.close(),

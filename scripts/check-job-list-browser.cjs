@@ -90,14 +90,11 @@ module.exports = async (page) => {
     await page.setViewportSize({ width, height: 844 });
     const title = await page.locator("#title").boundingBox();
     const actions = await page.locator(".header-actions").boundingBox();
-    const create = await page.locator("#quick-actions-trigger").boundingBox();
+    const add = await page.locator("#add").boundingBox();
     const search = await page.locator("#search").boundingBox();
-    assert.ok(title.y + title.height <= actions.y, `Cabecera a ${width}px`);
-    assert.ok(create.x + create.width <= width);
-    assert.ok(
-      create.y + create.height <= search.y,
-      `Acción Crear a ${width}px`,
-    );
+    assert.ok(title.x + title.width <= actions.x, `Cabecera a ${width}px`);
+    assert.ok(add.x + add.width <= width);
+    assert.ok(add.y + add.height <= search.y, `Nuevo parte a ${width}px`);
     assert.equal(
       await page.locator(".work-results [data-section-customize]").count(),
       1,

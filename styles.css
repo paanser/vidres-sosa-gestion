@@ -2819,14 +2819,13 @@ nav button[data-page="criticos"].active {
 .header-actions button {
   display: grid;
   place-items: center;
-  min-height: 44px;
-  padding: 6px var(--vs-space-12);
-  font-size: calc(13px * var(--vs-reading-scale));
-  line-height: 1.15;
+  width: 48px;
+  height: 48px;
+  padding: 10px;
   border: 1px solid var(--vs-border-strong);
-  border-radius: var(--vs-radius-8);
+  border-radius: var(--vs-radius-12);
   color: var(--vs-green);
-  background: var(--vs-surface);
+  background: #eaf4ef;
 }
 .header-actions button:hover {
   background: #d9ebdf;
@@ -2835,18 +2834,16 @@ nav button[data-page="criticos"].active {
   outline: 3px solid var(--vs-green);
   outline-offset: 3px;
 }
+.header-actions svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 @media (max-width: 600px) {
-  .jobs-page > main > header {
-    flex-direction: column;
-  }
-  .jobs-page > main > header > .clients-page-heading {
-    width: 100%;
-    overflow-wrap: normal;
-  }
-  .jobs-page .header-actions {
-    justify-content: flex-start;
-    margin-left: 0;
-  }
   .simple-work-search {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -6020,10 +6017,6 @@ select[name="estado"]:has(option:nth-child(6):checked) {
 #floating-actions button:hover {
   background: var(--vs-surface-accent);
 }
-#floating-actions #quick-actions-trigger {
-  background: var(--vs-green);
-  color: var(--vs-on-accent);
-}
 @media (min-width: 601px) {
   #floating-actions:has([data-home-customize]:not([hidden])) {
     display: flex;
@@ -6035,28 +6028,6 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     padding-bottom: 76px;
   }
 }
-#quick-actions {
-  width: min(390px, calc(100vw - 32px));
-  border: 1px solid var(--vs-border-strong);
-  border-radius: var(--vs-radius-16);
-  padding: var(--vs-space-20);
-  background: var(--vs-surface);
-  color: var(--vs-text);
-}
-#quick-actions::backdrop {
-  background: #10251b85;
-}
-#quick-actions h2 {
-  margin: 0 0 var(--vs-space-16);
-}
-.quick-actions-list {
-  display: grid;
-  gap: var(--vs-space-8);
-  margin-bottom: var(--vs-space-16);
-}
-#quick-actions button {
-  min-height: 44px;
-}
 @media (max-width: 600px) {
   #floating-actions {
     display: flex;
@@ -6067,15 +6038,6 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   #floating-actions.two-rows {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .jobs-page #floating-actions:not([hidden]) {
-    position: static;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-  .jobs-page #floating-actions button {
-    box-shadow: none;
   }
   main:has(> #floating-actions:not([hidden])) {
     padding-bottom: calc(148px + env(safe-area-inset-bottom));

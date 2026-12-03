@@ -3780,9 +3780,24 @@ body:not(.authenticated) > #quote-print {
     gap: var(--vs-space-4);
     padding: var(--vs-space-8) var(--vs-space-8)
       calc(var(--vs-space-8) + env(safe-area-inset-bottom, 0px));
-    background: var(--vs-surface);
-    border-top: 1px solid var(--vs-border);
+    background: #155b43;
+    border-top: 1px solid var(--vs-green-dark);
     box-shadow: 0 -4px 14px rgba(18, 43, 32, 0.15);
+  }
+  #nav button {
+    color: var(--vs-on-accent);
+  }
+  #nav button:hover:not(.active) {
+    background: var(--vs-green-dark);
+    color: var(--vs-on-accent);
+  }
+  #nav button.active {
+    background: #e2efe7;
+    color: var(--vs-green-dark);
+  }
+  #nav button:focus-visible {
+    outline: 2px solid var(--vs-on-accent);
+    outline-offset: 2px;
   }
   main {
     padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
@@ -5803,10 +5818,6 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   .clients-page #client-add {
     grid-area: 2 / 2;
     justify-self: end;
-  }
-  .clients-page #nav button.active {
-    color: var(--clients-accent);
-    background: #e2efe7;
   }
 }
 

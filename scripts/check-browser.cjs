@@ -143,6 +143,34 @@ async function checkMobileFields(page) {
     .locator("#nav button[disabled]")
     .first()
     .waitFor({ state: "detached" });
+  const nav = page.locator("#nav");
+  for (const [section, title] of [
+    ["trabajos", "Trabajos activos"],
+    ["presupuestos", "Presupuestos"],
+    ["clientes", "Clientes"],
+    ["inicio", "Inicio"],
+  ]) {
+    const tab = nav.locator(`[data-page="${section}"]`);
+    await tab.click();
+    assert.equal(await page.locator("#title").textContent(), title);
+    assert.equal(
+      await nav.locator(".active").getAttribute("data-page"),
+      section,
+    );
+    assert.equal(
+      await nav.evaluate((el) => getComputedStyle(el).position),
+      "fixed",
+    );
+    assert.equal(
+      await nav.evaluate((el) => getComputedStyle(el).backgroundColor),
+      "rgb(21, 91, 67)",
+    );
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(document.querySelector("#nav .active"))
+          .backgroundColor === "rgb(226, 239, 231)",
+    );
+  }
   // Verificar el importe inicial y usar una tarifa cero explícita en las
   // demás pruebas que comprueban precios de vidrio sin recargo.
   await page.evaluate(() => window.vidresNavigate("ajustes-general"));
@@ -1267,7 +1295,7 @@ async function checkMobileFields(page) {
   );
   await page.locator('[data-page="inicio"]').click();
   const priority = page.locator(".simple-stats > button").nth(0);
-  assert.match(await priority.textContent(), /Trabajos de hoy/);
+  assert.match(await priority.textContent(), /Trabajos activos/);
   await page.locator("[data-home-alerts]").click();
   await page
     .getByRole("heading", { name: "Avisos de material y montaje" })

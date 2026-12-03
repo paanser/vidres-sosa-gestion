@@ -63,6 +63,11 @@
         <path d="M3 7h4l2-3h6l2 3h4v13H3Z" />
         <circle cx="12" cy="13" r="3" />
       </symbol>
+      <symbol id="icono-galeria" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="m3 16 6-5 5 5 3-3 4 4" />
+        <circle cx="16" cy="8" r="1" />
+      </symbol>
       <symbol id="icono-mapa" viewBox="0 0 24 24">
         <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15" />
       </symbol>
@@ -817,15 +822,32 @@
         <header class="exp-header">
           <div>
             <p class="muted">EXPEDIENTE DE TRABAJO</p>
-            <h2 id="exp-title"></h2>
+            <h2 id="exp-title">
+              <span data-exp-client></span> <span data-exp-reference></span>
+            </h2>
           </div>
+          <button
+            type="button"
+            class="exp-icon-action"
+            data-exp-close
+            aria-label="Cerrar expediente"
+          >
+            <svg
+              class="vs-icon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <use href="#icono-cerrar"></use>
+            </svg>
+          </button>
           <div class="exp-header-actions">
-            <button type="button" data-exp-delete>Eliminar trabajo</button>
             <button type="button" data-exp-edit class="primary">
               Editar trabajo
             </button>
             <button
               type="button"
+              class="exp-icon-action"
               data-exp-sheet
               aria-label="Hoja de visita PDF"
               title="Hoja de visita PDF"
@@ -850,16 +872,10 @@
             </button>
             <button
               type="button"
+              class="exp-icon-action"
               id="exp-responsabilidad"
               aria-label="Crear carta de responsabilidad"
               title="Carta de responsabilidad"
-              style="
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                min-width: 40px;
-                min-height: 40px;
-              "
             >
               <svg
                 width="22"
@@ -878,16 +894,31 @@
                 />
               </svg>
             </button>
-            <button type="button" data-exp-close aria-label="Cerrar expediente">
-              <svg
-                class="vs-icon"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                focusable="false"
+            <div class="exp-more">
+              <button
+                type="button"
+                class="exp-icon-action"
+                data-exp-more
+                aria-label="Más acciones"
+                aria-expanded="false"
+                aria-controls="exp-more-actions"
               >
-                <use href="#icono-cerrar"></use>
-              </svg>
-            </button>
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <circle cx="5" cy="12" r="1.75" />
+                  <circle cx="12" cy="12" r="1.75" />
+                  <circle cx="19" cy="12" r="1.75" />
+                </svg>
+              </button>
+              <div id="exp-more-actions" hidden>
+                <button type="button" data-exp-delete>Eliminar trabajo</button>
+              </div>
+            </div>
           </div>
         </header>
         <dialog id="exp-sheet-dialog" aria-labelledby="exp-sheet-title">

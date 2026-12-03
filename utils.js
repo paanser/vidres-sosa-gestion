@@ -168,7 +168,7 @@
       maximumFractionDigits: 3,
     });
   const iconos = new Set(
-    "lapiz marca cerrar destellos microfono persona calendario ubicacion camara mapa aviso reloj cobro documento anadir".split(
+    "lapiz marca cerrar destellos microfono persona calendario ubicacion camara galeria mapa aviso reloj cobro documento anadir".split(
       " ",
     ),
   );

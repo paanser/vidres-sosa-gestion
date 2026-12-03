@@ -5,7 +5,10 @@
   const dialog = document.querySelector("#expediente");
   if (!dialog) return;
   const body = dialog.querySelector("#exp-body"),
-    heading = dialog.querySelector("#exp-title"),
+    clientName = dialog.querySelector("[data-exp-client]"),
+    jobReference = dialog.querySelector("[data-exp-reference]"),
+    moreButton = dialog.querySelector("[data-exp-more]"),
+    moreActions = dialog.querySelector("#exp-more-actions"),
     tabs = [...dialog.querySelectorAll("[data-exp-tab]")];
   let current = null,
     tab = "resumen",
@@ -68,7 +71,18 @@
     photoUrls.add(url);
     return url;
   }
+  function setMoreActions(open) {
+    moreActions.hidden = !open;
+    moreButton.setAttribute("aria-expanded", String(open));
+  }
+  dialog.addEventListener("cancel", (event) => {
+    if (event.target !== dialog || moreActions.hidden) return;
+    event.preventDefault();
+    setMoreActions(false);
+    moreButton.focus();
+  });
   dialog.addEventListener("close", () => {
+    setMoreActions(false);
     revision++;
     window.VSOperations?.unmount();
 
@@ -600,7 +614,8 @@
       dialog.close();
       return;
     }
-    heading.textContent = j.cliente + " · " + j.id;
+    clientName.textContent = j.cliente;
+    jobReference.textContent = j.id;
     window.VSOperations?.unmount();
     tabs.forEach((button) => {
       const selected = button.dataset.expTab === tab;
@@ -754,12 +769,26 @@
     }
     if (tab === "medidas") {
       body.innerHTML =
-        '<section class="exp-section"><div class="exp-section-head"><h3>Medidas en papel</h3><label class="exp-upload">' +
-        VSUtils.icon("camara") +
-        ' Foto de medidas<input type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden></label><label class="exp-upload">Elegir de la galería<input type="file" accept="image/*" multiple data-exp-measure-photo hidden></label></div><p class="muted">Las fotos se guardan en el servidor privado y se incluyen en la copia completa.</p><div id="exp-paper-photos" class="measure-paper-grid"><p class="vs-loading" role="status">Cargando fotos…</p></div></section>' +
-        '<div class="exp-section"><div class="exp-section-head"><h3>Mediciones del expediente</h3><button class="primary" data-exp-draw-measure>' +
-        VSUtils.icon("lapiz") +
-        ' Dibujar medidas</button><button type="button" data-exp-add-measure>+ Añadir medida</button><button type="button" data-exp-quote-measures>Crear presupuesto desde medidas</button></div>' +
+        `<section class="exp-section exp-measure-section">
+          <h3>Medidas en papel</h3>
+          <div class="exp-measure-actions">
+            <button type="button" class="primary" data-exp-photo-picker="exp-measure-camera">
+              ${VSUtils.icon("camara")} Foto de medidas
+            </button>
+            <input id="exp-measure-camera" type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden>
+            <button type="button" data-exp-photo-picker="exp-measure-gallery">${VSUtils.icon("galeria")} Elegir de la galería</button>
+            <input id="exp-measure-gallery" type="file" accept="image/*" multiple data-exp-measure-photo hidden>
+          </div>
+          <p class="muted">Las fotos se guardan en el servidor privado y se incluyen en la copia completa.</p>
+          <div id="exp-paper-photos" class="measure-paper-grid"><p class="vs-loading" role="status">Cargando fotos…</p></div>
+        </section>
+        <section class="exp-section exp-measure-section">
+          <h3>Mediciones del expediente</h3>
+          <div class="exp-measure-actions">
+            <button type="button" class="primary" data-exp-draw-measure>${VSUtils.icon("lapiz")} Dibujar medidas</button>
+            <button type="button" data-exp-add-measure>${VSUtils.icon("anadir")} Añadir medida</button>
+            <button type="button" data-exp-quote-measures ${measures.length ? "" : "disabled"}>Crear presupuesto desde medidas</button>
+          </div>` +
         (measures.length
           ? '<div class="exp-measure-grid">' +
             measures
@@ -785,7 +814,7 @@
               .join("") +
             "</div>"
           : "<p>Todavía no hay piezas medidas.</p>") +
-        "</div>";
+        "</section>";
       try {
         const paper = (await photos(jobId)).filter(
           (photo) => photo.tipo === "medidas",
@@ -1061,6 +1090,9 @@
     );
   }
   dialog.addEventListener("click", async (e) => {
+    if (!moreActions.hidden && !e.target.closest(".exp-more")) {
+      setMoreActions(false);
+    }
     const b = e.target.closest("button");
     if (!b) return;
     if (
@@ -1106,7 +1138,11 @@
       await showTab("fotos");
     } else if (b.dataset.expTab) {
       await showTab(b.dataset.expTab);
+    } else if (b === moreButton) {
+      setMoreActions(moreActions.hidden);
     } else if (b.hasAttribute("data-exp-delete")) {
+      setMoreActions(false);
+      moreButton.focus();
       if (await window.vidresDeleteJob(current)) dialog.close();
     } else if (b.hasAttribute("data-exp-quote-measures")) {
       const pieces = (window.vidresGetMeasurements?.() || []).filter(
@@ -1144,6 +1180,8 @@
     } else if (b.hasAttribute("data-exp-edit")) {
       dialog.close();
       window.vidresOpenJobEditor?.(current);
+    } else if (b.dataset.expPhotoPicker) {
+      document.getElementById(b.dataset.expPhotoPicker).click();
     } else if (b.hasAttribute("data-exp-draw-measure")) {
       dialog.close();
       window.vidresOpenMeasurement?.(null, current, true);

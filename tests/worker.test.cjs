@@ -928,6 +928,36 @@ test("inicio personal: preferencias aisladas por cuenta, persistencia y validaci
     (await call(env, path, "GET", undefined, a.token)).data.home,
     home,
   );
+  const floatingPath = path + "/floating";
+  const shortcuts = { floating: ["nota", "parte"] };
+  assert.deepEqual(
+    (await call(env, floatingPath, "PUT", shortcuts, a.token)).data.home,
+    { ...home, ...shortcuts },
+  );
+  for (const invalid of [["nota", "nota"], ["usuarios"], "nota"]) {
+    assert.equal(
+      (await call(env, floatingPath, "PUT", { floating: invalid }, a.token))
+        .status,
+      400,
+    );
+  }
+  assert.deepEqual(
+    (await call(env, path, "PUT", emptyHome, a.token)).data.home,
+    { ...emptyHome, ...shortcuts },
+  );
+  assert.equal(
+    (await call(env, path, "GET", undefined, e.token)).data.home.floating,
+    undefined,
+  );
+  const hidden = { floating: [] };
+  assert.deepEqual(
+    (await call(env, floatingPath, "PUT", hidden, e.token)).data.home,
+    { ...emptyHome, ...hidden },
+  );
+  assert.deepEqual(
+    (await call(env, path, "GET", undefined, a.token)).data.home,
+    { ...emptyHome, ...shortcuts },
+  );
 });
 
 test("los partes nuevos avisan a todos los móviles registrados tras el guardado", async (t) => {

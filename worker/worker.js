@@ -67,8 +67,12 @@ export default {
         const r = await importsRoute(req, db, auth, path);
         if (r) return json(r);
       }
-      if (path === "/api/preferences/home") {
-        if (req.method === "GET") {
+      if (
+        path === "/api/preferences/home" ||
+        path === "/api/preferences/home/floating"
+      ) {
+        const floating = path.endsWith("/floating");
+        if (!floating && req.method === "GET") {
           const row = await db
             .prepare("SELECT data FROM user_home_preferences WHERE user_id=?")
             .bind(auth.user.id)
@@ -77,25 +81,44 @@ export default {
         }
         if (req.method === "PUT") {
           const body = await readJSON(req);
-          const allowed = ["summary", "jobs", "notes", "followups"];
+          const blocks = ["summary", "jobs", "notes", "followups"];
+          const allowed = floating
+            ? [
+                "crear",
+                "parte",
+                "presupuesto",
+                "nota",
+                "medicion",
+                "personalizar",
+              ]
+            : blocks;
+          const selected = floating ? body?.floating : body?.blocks;
           if (
-            !body ||
-            !["dashboard", "calendar"].includes(body.view) ||
-            !Array.isArray(body.blocks) ||
-            body.blocks.length > allowed.length ||
-            body.blocks.some((key) => !allowed.includes(key)) ||
-            new Set(body.blocks).size !== body.blocks.length
+            !Array.isArray(selected) ||
+            selected.length > allowed.length ||
+            selected.some((key) => !allowed.includes(key)) ||
+            new Set(selected).size !== selected.length ||
+            (!floating && !["dashboard", "calendar"].includes(body.view))
           )
             fail(400, "Preferencias de inicio no válidas");
-          const home = { view: body.view, blocks: body.blocks };
-          await atomic(db, auth, [
+          const update = floating
+            ? { floating: selected }
+            : { view: body.view, blocks: selected };
+          const initial = floating
+            ? { view: "dashboard", blocks, ...update }
+            : update;
+          const [, saved] = await atomic(db, auth, [
             db
               .prepare(
-                "INSERT INTO user_home_preferences(user_id,data) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data",
+                "INSERT INTO user_home_preferences(user_id,data) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET data=json_patch(user_home_preferences.data,?) RETURNING data",
               )
-              .bind(auth.user.id, JSON.stringify(home)),
+              .bind(
+                auth.user.id,
+                JSON.stringify(initial),
+                JSON.stringify(update),
+              ),
           ]);
-          return json({ home });
+          return json({ home: JSON.parse(saved.results[0].data) });
         }
         fail(405, "Método no permitido");
       }

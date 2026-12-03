@@ -263,10 +263,10 @@ async function checkMobileFields(page) {
   await page.locator('[data-home-view="dashboard"]').click();
   assert.equal(await page.locator(".operations-summary").count(), 0);
   assert.equal(await page.locator("#home-customize").isVisible(), false);
-  const personalizeIcon = await page
+  const personalizeButton = await page
     .locator("[data-home-customize]")
     .boundingBox();
-  assert.ok(personalizeIcon.y > 630, "Icono en la parte inferior de Inicio");
+  assert.ok(personalizeButton.y > 630, "Botón en la parte inferior de Inicio");
   await page.locator("[data-home-customize]").click();
   await page.locator("[data-home-close]").click();
   assert.equal(await page.locator("#home-customize").isVisible(), false);
@@ -295,6 +295,48 @@ async function checkMobileFields(page) {
   await page.getByRole("heading", { name: "Próximos trabajos" }).waitFor();
   console.log(
     "PASS inicio personal: ocultar bloques, recargar, calendario y restablecer",
+  );
+  const openFloatingSettings = async () => {
+    await page.locator('.header-actions [data-page="ajustes"]').click();
+    await page.locator('[data-tool-go="ajustes-flotantes"]').click();
+  };
+  await openFloatingSettings();
+  const floatingForm = page.locator("#floating-preferences-form");
+  const floatingBar = page.locator("#floating-actions");
+  const floatingOption = (key) => floatingForm.locator('[value="' + key + '"]');
+  assert.equal(await floatingOption("crear").isChecked(), true);
+  assert.equal(await floatingOption("personalizar").isChecked(), true);
+  await floatingOption("crear").uncheck();
+  await floatingOption("personalizar").uncheck();
+  await floatingOption("nota").check();
+  await floatingForm.getByRole("button", { name: "Guardar botones" }).click();
+  await floatingForm.getByText("Botones guardados en tu cuenta.").waitFor();
+  await page.reload();
+  await floatingBar.getByRole("button", { name: "Nueva nota" }).click();
+  await page.locator("#quick-note-dialog[open]").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await floatingBar.getByRole("button").count(), 1);
+  assert.equal(
+    await page
+      .locator("#nav svg, .header-actions svg, .simple-stats svg")
+      .count(),
+    0,
+  );
+  await openFloatingSettings();
+  await floatingOption("nota").uncheck();
+  await floatingForm.getByRole("button", { name: "Guardar botones" }).click();
+  await floatingForm.getByText("Botones guardados en tu cuenta.").waitFor();
+  assert.equal(await floatingBar.isVisible(), false);
+  await floatingForm.getByRole("button", { name: "Restablecer" }).click();
+  await floatingBar
+    .getByRole("button", { name: "Crear", exact: true })
+    .waitFor();
+  await page.locator('#nav [data-page="inicio"]').click();
+  await floatingBar
+    .getByRole("button", { name: "Personalizar inicio" })
+    .waitFor();
+  console.log(
+    "PASS botones flotantes de texto, guardado, recarga, acción directa, ocultar todos y restablecer",
   );
   console.log("PASS login, cambio obligatorio y carga privada");
   if (process.env.SURCHARGES_ONLY === "1") {
@@ -686,13 +728,12 @@ async function checkMobileFields(page) {
         buttons.map((button) => {
           const box = button.getBoundingClientRect();
           const label = button.querySelector("span");
-          const icon = button.querySelector("svg").getBoundingClientRect();
           return {
             y: box.y,
             right: box.right,
             height: box.height,
             labelFits: label.scrollWidth <= button.clientWidth,
-            iconAbove: icon.bottom <= label.getBoundingClientRect().top,
+            textOnly: !button.querySelector("svg"),
           };
         }),
       );
@@ -704,7 +745,7 @@ async function checkMobileFields(page) {
             tab.right <= width &&
             tab.height >= 44 &&
             tab.labelFits &&
-            tab.iconAbove,
+            tab.textOnly,
         ),
         `Menú móvil a ${width}px: ${JSON.stringify(tabs)}`,
       );
@@ -1022,7 +1063,7 @@ async function checkMobileFields(page) {
   const bottomBar = await expTabs.boundingBox();
   assert.equal(Math.round(bottomBar.y + bottomBar.height), 600);
   assert.equal(await expTabs.getByRole("tab").count(), 7);
-  assert.equal(await expTabs.locator("button svg").count(), 7);
+  assert.equal(await expTabs.locator("button svg").count(), 0);
   assert.equal(
     await expTabs.evaluate((nav) => nav.scrollWidth === nav.clientWidth),
     true,

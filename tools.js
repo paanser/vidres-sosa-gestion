@@ -126,6 +126,11 @@
           : "Descargar una copia de los datos",
       ],
       [
+        "ajustes-flotantes",
+        "Botones flotantes",
+        "Elegir los accesos visibles en tu cuenta",
+      ],
+      [
         "ajustes-cuenta",
         "Mi cuenta y sesión",
         "Cambiar mi contraseña o cerrar sesión",

@@ -9,12 +9,10 @@
   };
   function homeSettingsHtml(homeView, homePreferences, homeNotice) {
     return (
-      '<div class="home-customize-footer"><button type="button" class="home-customize-trigger" data-home-customize aria-label="Personalizar inicio" title="Personalizar inicio" aria-haspopup="dialog" aria-controls="home-customize">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button></div>' +
       '<p role="status">' +
       esc(homeNotice) +
       "</p>" +
-      '<dialog id="home-customize" class="home-personalization" aria-labelledby="home-customize-title"><div class="simple-section-head"><h2 id="home-customize-title">Personalizar inicio</h2><button type="button" data-home-close aria-label="Cerrar personalización">×</button></div><form id="home-preferences-form">' +
+      '<dialog id="home-customize" class="home-personalization" aria-labelledby="home-customize-title"><div class="simple-section-head"><h2 id="home-customize-title">Personalizar inicio</h2><button type="button" data-home-close aria-label="Cerrar personalización">Cerrar</button></div><form id="home-preferences-form">' +
       "<p>Elige qué quieres ver. Se guardará solo en tu cuenta, también para otros dispositivos.</p>" +
       '<label>Vista principal<select name="view"><option value="dashboard"' +
       (homeView === "dashboard" ? " selected" : "") +
@@ -113,19 +111,17 @@
         0,
       );
     const counts = [
-      ["Trabajos de hoy", due.length, 'data-job-focus="today"', "calendario"],
-      ["Avisos", alertCount, "data-home-alerts", "aviso"],
+      ["Trabajos de hoy", due.length, 'data-job-focus="today"'],
+      ["Avisos", alertCount, "data-home-alerts"],
       [
         "Cobros pendientes",
         jobs.filter(awaitingPayment).length,
         'data-payment-focus="true"',
-        "cobro",
       ],
       [
         "Presupuestos sin respuesta",
         window.vidresQuotesAwaitingReply(),
         "data-home-unanswered",
-        "documento",
       ],
       ["Trabajos activos", active.length, 'data-job-focus=""'],
       ["Críticos", critical.length, 'data-go="criticos"'],
@@ -154,7 +150,7 @@
         ? '<div class="stats simple-stats">' +
           counts
             .map(
-              ([label, n, action, icon]) =>
+              ([label, n, action]) =>
                 "<" +
                 (action ? 'button type="button" ' + action : "div") +
                 ' class="stat ' +
@@ -164,7 +160,6 @@
                     ? "payment-stat"
                     : "") +
                 '"><small>' +
-                (icon ? VSUtils.icon(icon) + " " : "") +
                 label +
                 "</small><b>" +
                 n +
@@ -196,7 +191,7 @@
                 )
                 .join("") +
               "</div>"
-            : '<p class="muted">No hay trabajos activos. Puedes crear un parte con el botón + de arriba.</p>') +
+            : '<p class="muted">No hay trabajos activos. Puedes crear un parte con el botón «Nuevo parte».</p>') +
           "</section>"
         : "") +
       (homePreferences.blocks.includes("notes")
@@ -206,7 +201,7 @@
         ? followupsHtml(followups)
         : "") +
       (!homePreferences.blocks.length
-        ? '<section class="panel"><p class="muted">Has ocultado todos los bloques. Puedes añadirlos desde «Personalizar inicio».</p></section>'
+        ? '<section class="panel"><p class="muted">Has ocultado todos los bloques.</p></section>'
         : "")
     );
   }
@@ -219,7 +214,7 @@
         a.creada.localeCompare(b.creada),
     );
     return (
-      '<section class="panel quick-notes"><div class="simple-section-head"><h2>Notas</h2><button type="button" data-note-new>+ Nota rápida</button></div>' +
+      '<section class="panel quick-notes"><div class="simple-section-head"><h2>Notas</h2><button type="button" data-note-new>Nota rápida</button></div>' +
       (ordered.length
         ? '<div class="quick-note-list">' +
           ordered

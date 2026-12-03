@@ -35,6 +35,52 @@ window.vidresAppReady = (async () => {
   let homeNotice = "";
   let shownMonth = new Date();
   const $ = (s) => document.querySelector(s);
+  const floatingDefaults = ["crear", "personalizar"];
+  const floatingActions = $("#floating-actions");
+  const floatingButtons = [...floatingActions.querySelectorAll("button")];
+  const floatingLabel = (button) =>
+    button.getAttribute("aria-label") || button.textContent.trim();
+  function renderFloatingActions() {
+    const selected = homePreferences.floating ?? floatingDefaults;
+    for (const button of floatingButtons) {
+      const action = button.dataset.floatingAction;
+      button.hidden =
+        !selected.includes(action) ||
+        (action === "personalizar" && page !== "inicio");
+    }
+    const count = floatingButtons.filter((button) => !button.hidden).length;
+    floatingActions.hidden = count === 0;
+    floatingActions.classList.toggle("two-rows", count > 3);
+  }
+  function floatingSettingsHtml() {
+    const selected = homePreferences.floating ?? floatingDefaults;
+    return (
+      window.vidresSettingsBack() +
+      panel(
+        "Botones flotantes",
+        `<form id="floating-preferences-form" class="home-personalization">
+          <p>Elige qué accesos aparecen en el móvil. La selección se guarda en tu cuenta.</p>
+          <fieldset>
+            <legend>Accesos visibles</legend>
+            ${floatingButtons
+              .map((button) => {
+                const action = button.dataset.floatingAction;
+                return `<label class="home-block-option">
+                  <input type="checkbox" name="floating" value="${action}" ${selected.includes(action) ? "checked" : ""}>
+                  <span>${esc(floatingLabel(button))}</span>
+                </label>`;
+              })
+              .join("")}
+          </fieldset>
+          <div class="home-preferences-actions">
+            <button type="submit" class="primary">Guardar botones</button>
+            <button type="button" data-floating-reset>Restablecer</button>
+          </div>
+          <p role="status"></p>
+        </form>`,
+      )
+    );
+  }
   async function save() {
     await VSStorage.local.setItem(KEY, JSON.stringify(jobs));
   }
@@ -661,8 +707,8 @@ window.vidresAppReady = (async () => {
     const toolbar = document.createElement("div");
     toolbar.className = "section-customize";
     toolbar.innerHTML =
-      '<button type="button" class="home-customize-trigger" data-section-customize aria-label="Personalizar vista" title="Personalizar vista" aria-haspopup="dialog" aria-controls="section-customize-dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button>' +
-      '<dialog id="section-customize-dialog" class="home-personalization section-personalization" aria-labelledby="section-customize-title"><div class="simple-section-head"><h2 id="section-customize-title">Personalizar vista</h2><button type="button" data-section-close aria-label="Cerrar personalización">×</button></div><p>Preferencias de este apartado para tu usuario en este navegador.</p><label>Vista<select data-section-view><option value="compact">Lista compacta</option><option value="cards">Tarjetas</option></select></label><fieldset><legend>Información visible</legend>' +
+      '<button type="button" class="section-customize-trigger" data-section-customize aria-label="Personalizar vista" aria-haspopup="dialog" aria-controls="section-customize-dialog">Personalizar</button>' +
+      '<dialog id="section-customize-dialog" class="home-personalization section-personalization" aria-labelledby="section-customize-title"><div class="simple-section-head"><h2 id="section-customize-title">Personalizar vista</h2><button type="button" data-section-close aria-label="Cerrar personalización">Cerrar</button></div><p>Preferencias de este apartado para tu usuario en este navegador.</p><label>Vista<select data-section-view><option value="compact">Lista compacta</option><option value="cards">Tarjetas</option></select></label><fieldset><legend>Información visible</legend>' +
       Object.entries(fields)
         .filter(([, [, selector]]) => host.querySelector(selector))
         .map(
@@ -782,6 +828,7 @@ window.vidresAppReady = (async () => {
       "ajustes-plantillas": "Plantillas de trabajo",
       "ajustes-copias": "Copias de seguridad",
       "ajustes-cuenta": "Mi cuenta y sesión",
+      "ajustes-flotantes": "Botones flotantes",
       "ajustes-notificaciones": "Notificaciones",
       "ajustes-ia": "Dictado e inteligencia artificial",
       usuarios: "Gestión de usuarios",
@@ -789,6 +836,7 @@ window.vidresAppReady = (async () => {
       avisos: "Avisos",
       calendario: "Calendario",
     };
+    renderFloatingActions();
     const clientsPage = page === "clientes";
     $(".layout").classList.toggle("home-page", page === "inicio");
     $(".layout").classList.toggle("clients-page", clientsPage);
@@ -936,6 +984,9 @@ window.vidresAppReady = (async () => {
         $("#content").appendChild(usagePanel);
         usagePanel.hidden = false;
       }
+      return;
+    } else if (page === "ajustes-flotantes") {
+      $("#content").innerHTML = floatingSettingsHtml();
       return;
     } else if (page === "ajustes-copias") {
       window.vidresToolsRender?.(page);
@@ -1594,26 +1645,38 @@ window.vidresAppReady = (async () => {
     renderPendingMeasurePhotos();
   });
   $("#content").addEventListener("submit", async (e) => {
-    if (e.target.id !== "home-preferences-form") return;
-    e.preventDefault();
     const form = e.target;
+    const floating = form.id === "floating-preferences-form";
+    if (!floating && form.id !== "home-preferences-form") return;
+    e.preventDefault();
     const data = new FormData(form);
-    const next = { view: data.get("view"), blocks: data.getAll("blocks") };
-    form.querySelectorAll("button").forEach((button) => {
-      button.disabled = true;
+    const next = floating
+      ? { floating: data.getAll("floating") }
+      : { view: data.get("view"), blocks: data.getAll("blocks") };
+    const endpoint = "/api/preferences/home" + (floating ? "/floating" : "");
+    const status = form.querySelector('[role="status"]');
+    const controls = form.querySelectorAll("button, fieldset");
+    status.textContent = "";
+    controls.forEach((control) => {
+      control.disabled = true;
     });
     try {
-      const result = await VSAuth.json("/api/preferences/home", "PUT", next);
+      const result = await VSAuth.json(endpoint, "PUT", next);
       homePreferences = result.home;
-      homeView = homePreferences.view;
-      homeNotice = "Preferencias guardadas en tu cuenta.";
-      render();
-      $("[data-home-customize]")?.focus();
+      if (floating) {
+        renderFloatingActions();
+        status.textContent = "Botones guardados en tu cuenta.";
+      } else {
+        homeView = homePreferences.view;
+        homeNotice = "Preferencias guardadas en tu cuenta.";
+        render();
+        $("[data-home-customize]")?.focus();
+      }
     } catch (error) {
-      form.querySelector('[role="status"]').textContent =
-        "No se pudo guardar: " + error.message;
-      form.querySelectorAll("button").forEach((button) => {
-        button.disabled = false;
+      status.textContent = "No se pudo guardar: " + error.message;
+    } finally {
+      controls.forEach((control) => {
+        control.disabled = false;
       });
     }
   });
@@ -1625,12 +1688,16 @@ window.vidresAppReady = (async () => {
       $("[data-home-view='" + homeView + "']")?.focus();
       return;
     }
-    if (e.target.closest("[data-home-customize]")) {
-      $("#home-customize").showModal();
-      return;
-    }
     if (e.target.closest("[data-home-close]")) {
       $("#home-customize").close();
+      return;
+    }
+    if (e.target.closest("[data-floating-reset]")) {
+      const settings = $("#floating-preferences-form");
+      settings.querySelectorAll('[name="floating"]').forEach((input) => {
+        input.checked = floatingDefaults.includes(input.value);
+      });
+      settings.requestSubmit();
       return;
     }
     const archiveButton = e.target.closest(
@@ -2224,18 +2291,25 @@ window.vidresAppReady = (async () => {
   }
   $("#quick-note-add").addEventListener("click", () => openQuickNote());
   const quickActions = $("#quick-actions");
-  $("#quick-actions-trigger").addEventListener("click", () =>
-    quickActions.showModal(),
-  );
+  async function runQuickAction(action) {
+    if (action === "parte") open();
+    if (action === "presupuesto") await window.vidresQuoteNew();
+    if (action === "nota") openQuickNote();
+    if (action === "medicion") openNewMeasurement();
+  }
+  floatingActions.addEventListener("click", async (event) => {
+    const action = event.target.closest("[data-floating-action]")?.dataset
+      .floatingAction;
+    if (action === "crear") quickActions.showModal();
+    else if (action === "personalizar") $("#home-customize").showModal();
+    else await runQuickAction(action);
+  });
   quickActions.addEventListener("click", async (event) => {
     const action = event.target.closest("[data-quick-action]")?.dataset
       .quickAction;
     if (!action) return;
     quickActions.close();
-    if (action === "parte") open();
-    if (action === "presupuesto") await window.vidresQuoteNew();
-    if (action === "nota") openQuickNote();
-    if (action === "medicion") openNewMeasurement();
+    await runQuickAction(action);
   });
   $("#quick-note-cancel").addEventListener("click", () =>
     quickNoteDialog.close(),

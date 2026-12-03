@@ -210,8 +210,9 @@ module.exports = async (page, context, root) => {
         ),
         true,
       );
-      const icon = await page.locator("[data-section-customize]").boundingBox();
-      assert.ok(icon.x > width / 2 && icon.y > 750);
+      const control = page.locator("[data-section-customize]");
+      assert.equal(await control.textContent(), "Personalizar");
+      assert.ok((await control.boundingBox()).height >= 44);
       await page.locator(".quote-saved-panel").screenshot({
         path: path.join(
           root,

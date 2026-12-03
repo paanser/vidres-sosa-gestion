@@ -213,30 +213,15 @@
         </div>
         <nav id="nav" aria-label="Navegación principal">
           <button data-page="inicio" class="active">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m3 10 9-7 9 7v10H3Z M9 20v-7h6v7" />
-            </svg>
             <span>Inicio</span>
           </button>
           <button data-page="trabajos">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 4h16v16H4Z M8 8h8 M8 12h8 M8 16h5" />
-            </svg>
             <span>Trabajos</span>
           </button>
           <button data-page="presupuestos">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M18 5a7 7 0 1 0 0 14 M4 10h11 M4 14h9" />
-            </svg>
             <span>Presupuestos</span>
           </button>
           <button data-page="clientes">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="9" cy="7" r="3" />
-              <path
-                d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4v3"
-              />
-            </svg>
             <span>Clientes</span>
           </button>
         </nav>
@@ -257,9 +242,6 @@
             alt="Vidres Sosa · Cristalleria i alumini"
           />
           <button id="client-add" class="primary" type="button" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
             Añadir
           </button>
           <div
@@ -273,9 +255,7 @@
               aria-label="Nuevo parte"
               title="Nuevo parte"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
+              Nuevo parte
             </button>
             <button
               id="quick-note-add"
@@ -283,11 +263,7 @@
               aria-label="Nueva nota"
               title="Nueva nota"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M14 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7M7 2v4M11 2v4M15 2v4M7 10h8M7 14h4M18 15v6M15 18h6"
-                />
-              </svg>
+              Nueva nota
             </button>
             <button
               type="button"
@@ -295,12 +271,7 @@
               aria-label="Ajustes"
               title="Ajustes"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="m9 3-.5 3-2 1.2L4 6l-2 4 2.5 2v2L2 16l2 4 2.5-1.2L9 20l.5 3h5l.5-3 2.5-1.2L20 20l2-4-2.5-2v-2L22 10l-2-4-2.5 1.2L15 6l-.5-3Z"
-                />
-                <circle cx="12" cy="13" r="3" />
-              </svg>
+              Ajustes
             </button>
           </div>
         </header>
@@ -329,22 +300,46 @@
             >Ver consumo y costes en OpenAI ↗</a
           >
         </details>
-        <button
-          id="quick-actions-trigger"
-          type="button"
-          aria-label="Crear"
-          aria-haspopup="dialog"
-          aria-controls="quick-actions"
+        <div
+          id="floating-actions"
+          role="group"
+          aria-label="Botones flotantes"
+          hidden
         >
-          <svg
-            class="vs-icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            focusable="false"
+          <button
+            id="quick-actions-trigger"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="quick-actions"
+            data-floating-action="crear"
+            hidden
           >
-            <use href="#icono-anadir"></use>
-          </svg>
-        </button>
+            Crear
+          </button>
+          <button type="button" data-floating-action="parte" hidden>
+            Nuevo parte
+          </button>
+          <button type="button" data-floating-action="presupuesto" hidden>
+            Nuevo presupuesto
+          </button>
+          <button type="button" data-floating-action="nota" hidden>
+            Nueva nota
+          </button>
+          <button type="button" data-floating-action="medicion" hidden>
+            Nueva medición
+          </button>
+          <button
+            type="button"
+            data-floating-action="personalizar"
+            data-home-customize
+            aria-label="Personalizar inicio"
+            aria-haspopup="dialog"
+            aria-controls="home-customize"
+            hidden
+          >
+            Personalizar
+          </button>
+        </div>
         <dialog id="quick-actions" aria-labelledby="quick-actions-title">
           <h2 id="quick-actions-title">Crear</h2>
           <div class="quick-actions-list">
@@ -828,18 +823,11 @@
           </div>
           <button
             type="button"
-            class="exp-icon-action"
+            class="exp-secondary-action"
             data-exp-close
             aria-label="Cerrar expediente"
           >
-            <svg
-              class="vs-icon"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <use href="#icono-cerrar"></use>
-            </svg>
+            Cerrar
           </button>
           <div class="exp-header-actions">
             <button type="button" data-exp-edit class="primary">
@@ -847,73 +835,32 @@
             </button>
             <button
               type="button"
-              class="exp-icon-action"
+              class="exp-secondary-action"
               data-exp-sheet
               aria-label="Hoja de visita PDF"
               title="Hoja de visita PDF"
             >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <path
-                  d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
-                />
-                <path d="M14 2v6h6M8 13h8M8 17h5" />
-              </svg>
+              Hoja de visita
             </button>
             <button
               type="button"
-              class="exp-icon-action"
+              class="exp-secondary-action"
               id="exp-responsabilidad"
               aria-label="Crear carta de responsabilidad"
               title="Carta de responsabilidad"
             >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <path
-                  d="M12 3v17M6 7h12M8 7l-4 7h8L8 7ZM16 7l-4 7h8l-4-7ZM4 14c0 2 1.7 3 4 3s4-1 4-3M12 14c0 2 1.7 3 4 3s4-1 4-3M7 21h10"
-                />
-              </svg>
+              Carta
             </button>
             <div class="exp-more">
               <button
                 type="button"
-                class="exp-icon-action"
+                class="exp-secondary-action"
                 data-exp-more
                 aria-label="Más acciones"
                 aria-expanded="false"
                 aria-controls="exp-more-actions"
               >
-                <svg
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <circle cx="5" cy="12" r="1.75" />
-                  <circle cx="12" cy="12" r="1.75" />
-                  <circle cx="19" cy="12" r="1.75" />
-                </svg>
+                Más
               </button>
               <div id="exp-more-actions" hidden>
                 <button type="button" data-exp-delete>Eliminar trabajo</button>
@@ -926,14 +873,7 @@
             <h2 id="exp-sheet-title">Hoja de visita</h2>
             <form method="dialog">
               <button type="submit" aria-label="Cerrar hoja de visita">
-                <svg
-                  class="vs-icon"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <use href="#icono-cerrar"></use>
-                </svg>
+                Cerrar
               </button>
             </form>
           </header>
@@ -964,9 +904,6 @@
             aria-selected="true"
             class="selected"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M4 4h7v7H4zM15 4h5v5h-5zM4 15h7v5H4zM15 13h5v7h-5z" />
-            </svg>
             <span>Resumen</span>
           </button>
           <button
@@ -978,9 +915,6 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="m3 17 14-14 4 4L7 21zM7 13l2 2m2-6 2 2m2-6 2 2" />
-            </svg>
             <span class="exp-tab-label">Mediciones</span>
             <span class="exp-tab-short" aria-hidden="true">Medidas</span>
           </button>
@@ -993,11 +927,6 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path
-                d="M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"
-              />
-            </svg>
             <span>Fotos</span>
           </button>
           <button
@@ -1009,9 +938,6 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M6 3h9l4 4v14H6zM15 3v5h4M9 12h7m-7 4h7" />
-            </svg>
             <span class="exp-tab-label">Presupuestos</span>
             <span class="exp-tab-short" aria-hidden="true">Presup.</span>
           </button>
@@ -1024,9 +950,6 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 14l2 2 5-5" />
-            </svg>
             <span>Gestión</span>
           </button>
           <button
@@ -1038,9 +961,6 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M3 6h7l2 2h9v12H3z" />
-            </svg>
             <span class="exp-tab-label">Documentos</span>
             <span class="exp-tab-short" aria-hidden="true">Docs.</span>
           </button>
@@ -1053,9 +973,6 @@
             aria-selected="false"
             tabindex="-1"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M3 12a9 9 0 1 1 2.6 6.4M3 7v5h5m4-5v5l4 2" />
-            </svg>
             <span>Historial</span>
           </button>
         </nav>

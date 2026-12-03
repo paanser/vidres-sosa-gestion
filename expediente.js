@@ -773,10 +773,10 @@
           <h3>Medidas en papel</h3>
           <div class="exp-measure-actions">
             <button type="button" class="primary" data-exp-photo-picker="exp-measure-camera">
-              ${VSUtils.icon("camara")} Foto de medidas
+              Foto de medidas
             </button>
             <input id="exp-measure-camera" type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden>
-            <button type="button" data-exp-photo-picker="exp-measure-gallery">${VSUtils.icon("galeria")} Elegir de la galería</button>
+            <button type="button" data-exp-photo-picker="exp-measure-gallery">Elegir de la galería</button>
             <input id="exp-measure-gallery" type="file" accept="image/*" multiple data-exp-measure-photo hidden>
           </div>
           <p class="muted">Las fotos se guardan en el servidor privado y se incluyen en la copia completa.</p>
@@ -785,8 +785,8 @@
         <section class="exp-section exp-measure-section">
           <h3>Mediciones del expediente</h3>
           <div class="exp-measure-actions">
-            <button type="button" class="primary" data-exp-draw-measure>${VSUtils.icon("lapiz")} Dibujar medidas</button>
-            <button type="button" data-exp-add-measure>${VSUtils.icon("anadir")} Añadir medida</button>
+            <button type="button" class="primary" data-exp-draw-measure>Dibujar medidas</button>
+            <button type="button" data-exp-add-measure>Añadir medida</button>
             <button type="button" data-exp-quote-measures ${measures.length ? "" : "disabled"}>Crear presupuesto desde medidas</button>
           </div>` +
         (measures.length

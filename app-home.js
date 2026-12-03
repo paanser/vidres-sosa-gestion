@@ -111,19 +111,8 @@
         0,
       );
     const counts = [
-      ["Trabajos de hoy", due.length, 'data-job-focus="today"'],
-      ["Avisos", alertCount, "data-home-alerts"],
-      [
-        "Cobros pendientes",
-        jobs.filter(awaitingPayment).length,
-        'data-payment-focus="true"',
-      ],
-      [
-        "Presupuestos sin respuesta",
-        window.vidresQuotesAwaitingReply(),
-        "data-home-unanswered",
-      ],
       ["Trabajos activos", active.length, 'data-job-focus=""'],
+      ["Para hoy", due.length, 'data-job-focus="today"'],
       ["Críticos", critical.length, 'data-go="criticos"'],
       [
         "Atrasados",
@@ -137,6 +126,17 @@
       ],
       ["Notas", pendingNotes.length],
       ["Por reclamar", followups.length],
+      [
+        "Cobros pendientes",
+        jobs.filter(awaitingPayment).length,
+        'data-payment-focus="true"',
+      ],
+      ["Avisos", alertCount, "data-home-alerts"],
+      [
+        "Presupuestos sin respuesta",
+        window.vidresQuotesAwaitingReply(),
+        "data-home-unanswered",
+      ],
     ];
     const preview = [...active]
       .sort(

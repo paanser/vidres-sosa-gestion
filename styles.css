@@ -1975,14 +1975,15 @@ textarea:focus {
   display: flex;
   align-items: center;
   gap: var(--vs-space-8);
-  min-height: 44px;
-  padding: 6px var(--vs-space-12);
+  min-height: max(44px, calc(2lh + 8px));
+  padding: 3px var(--vs-space-12);
   border: 1px solid var(--vs-border-strong);
   border-radius: var(--vs-radius-8);
   background: var(--vs-surface);
   color: var(--vs-green);
   text-align: left;
   font-weight: 700;
+  line-height: 1.2;
 }
 .exp-measure-actions .primary {
   border-color: var(--vs-success);

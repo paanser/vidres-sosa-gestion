@@ -163,13 +163,9 @@ async function checkMobileFields(page) {
     );
     assert.equal(
       await nav.evaluate((el) => getComputedStyle(el).backgroundColor),
-      "rgb(21, 91, 67)",
+      "rgb(255, 255, 255)",
     );
-    await page.waitForFunction(
-      () =>
-        getComputedStyle(document.querySelector("#nav .active"))
-          .backgroundColor === "rgb(226, 239, 231)",
-    );
+    await tab.locator('svg[aria-hidden="true"]').waitFor();
   }
   // Verificar el importe inicial y usar una tarifa cero explícita en las
   // demás pruebas que comprueban precios de vidrio sin recargo.
@@ -343,7 +339,7 @@ async function checkMobileFields(page) {
   await page.locator("#quick-note-dialog[open]").waitFor();
   await page.keyboard.press("Escape");
   assert.equal(await floatingBar.getByRole("button").count(), 1);
-  assert.equal(await page.locator("#nav svg, .simple-stats svg").count(), 0);
+  assert.equal(await page.locator(".simple-stats svg").count(), 0);
   await openFloatingSettings();
   await floatingOption("nota").uncheck();
   await floatingForm.getByRole("button", { name: "Guardar botones" }).click();
@@ -753,7 +749,9 @@ async function checkMobileFields(page) {
             right: box.right,
             height: box.height,
             labelFits: label.scrollWidth <= button.clientWidth,
-            textOnly: !button.querySelector("svg"),
+            iconAbove:
+              button.querySelector("svg").getBoundingClientRect().bottom <=
+              label.getBoundingClientRect().top,
           };
         }),
       );
@@ -765,7 +763,7 @@ async function checkMobileFields(page) {
             tab.right <= width &&
             tab.height >= 44 &&
             tab.labelFits &&
-            tab.textOnly,
+            tab.iconAbove,
         ),
         `Menú móvil a ${width}px: ${JSON.stringify(tabs)}`,
       );

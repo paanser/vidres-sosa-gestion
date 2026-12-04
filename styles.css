@@ -6083,23 +6083,74 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   margin: var(--vs-space-12) 0 0;
   padding: 0;
 }
-.supplier-catalog-list > li > button,
-.supplier-catalog-list > li:not(:has(> button)) {
+.supplier-catalog-nav,
+.supplier-catalog-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vs-space-8);
+}
+.supplier-catalog-nav {
+  margin-bottom: var(--vs-space-12);
+}
+.supplier-catalog-nav button,
+.supplier-catalog-back {
+  min-height: 44px;
+  padding: var(--vs-space-8) var(--vs-space-12);
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface);
+  color: inherit;
+}
+.supplier-catalog-nav button[aria-pressed="true"] {
+  background: var(--vs-green);
+  color: var(--vs-on-accent);
+}
+.supplier-catalog-heading {
+  justify-content: space-between;
+}
+.supplier-catalog-heading h2 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.supplier-catalog-back {
+  margin-bottom: var(--vs-space-12);
+}
+.supplier-catalog-search {
   display: grid;
   gap: var(--vs-space-4);
+  max-width: 28rem;
+  margin-top: var(--vs-space-16);
+}
+.supplier-catalog-search input {
+  width: 100%;
+  min-height: 44px;
+}
+.supplier-catalog-results h3 {
+  margin: var(--vs-space-16) 0 0;
+}
+.supplier-catalog-list > li > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--vs-space-12);
   padding: var(--vs-space-12);
   border: 1px solid var(--vs-border);
   border-radius: var(--vs-radius-8);
   overflow-wrap: anywhere;
-}
-.supplier-catalog-list > li > button {
   width: 100%;
   text-align: left;
   background: var(--vs-surface);
   color: inherit;
 }
 .supplier-catalog-list small {
+  display: block;
   color: var(--vs-muted);
+}
+.supplier-catalog-price {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .price-sections > .panel {
   margin: 0;

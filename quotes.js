@@ -470,7 +470,7 @@
   const displayLength = (length) =>
     Number(length).toLocaleString("es-ES", { maximumFractionDigits: 3 });
 
-  function renderMaterialCatalog(insert, selected = "") {
+  function renderMaterialCatalog(insert, selected = "", supplier = "") {
     const prices = materialPrices().sort(
       (a, b) =>
         a.supplier.localeCompare(b.supplier, "es", { sensitivity: "base" }) ||
@@ -501,7 +501,13 @@
       ? `<p data-material-purchase-date class="muted" hidden></p>
          <label>Cantidad (barras, cartuchos o unidades)<input name="quantity" type="number" min="1" max="1000000" step="1" value="1" required></label>`
       : `<label>Material<input name="name" maxlength="160" value="${esc(entry?.name)}" required></label>
-         <label>Proveedor<input name="supplier" maxlength="120" value="${esc(entry?.supplier)}" required></label>
+         <label>Proveedor<input name="supplier" maxlength="120" value="${esc(entry?.supplier ?? supplier)}" required></label>
+         <label>Familia<select name="category"><option value="">Sin clasificar</option>${VSUtils.materialCategories
+           .map(
+             (category) =>
+               `<option ${entry?.category === category ? "selected" : ""}>${esc(category)}</option>`,
+           )
+           .join("")}</select></label>
          <label>Unidad de compra<select name="unit">${Object.keys(materialUnits)
            .map(
              (unit) =>
@@ -526,13 +532,13 @@
     VSSelectSearch.init(materialForm);
   }
 
-  function openMaterialCatalog(insert, selected) {
-    renderMaterialCatalog(insert, selected);
+  function openMaterialCatalog(insert, selected, supplier) {
+    renderMaterialCatalog(insert, selected, supplier);
     materialDialog.showModal();
   }
 
-  window.vidresOpenMaterialPrices = (selected) =>
-    openMaterialCatalog(false, selected);
+  window.vidresOpenMaterialPrices = (selected, supplier) =>
+    openMaterialCatalog(false, selected, supplier);
 
   materialForm.addEventListener("change", (event) => {
     const fields = materialForm.elements;
@@ -652,6 +658,7 @@
           unit,
           price,
           date: fields.date.value,
+          ...(fields.category.value ? { category: fields.category.value } : {}),
           ...(unit === "barra" ? { length } : {}),
         };
         await VSStorage.write(

@@ -180,6 +180,15 @@
       : "";
   const api = {
     icon,
+    materialCategories: Object.freeze([
+      "Herrajes",
+      "Siliconas",
+      "Tornillos",
+      "Marcos",
+      "Perfiles",
+      "Juntas",
+      "Otros",
+    ]),
     energyMoney,
     energyRate,
     jobStatusLabel: (status) =>

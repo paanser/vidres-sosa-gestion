@@ -448,8 +448,14 @@ if (typeof document !== "undefined") {
       .filter((option) => !option.disabled && !option.hidden)
       .map((option) => ({
         option,
+        group: option.closest("optgroup"),
         searchText: normalizeOption(
-          [option.label, option.dataset.searchDetail, option.dataset.searchText]
+          [
+            option.label,
+            option.closest("optgroup")?.label,
+            option.dataset.searchDetail,
+            option.dataset.searchText,
+          ]
             .filter(Boolean)
             .join(" "),
         ),
@@ -460,7 +466,15 @@ if (typeof document !== "undefined") {
       const start = page * optionPageSize;
       const end = Math.min(start + optionPageSize, matches.length);
       const fragment = document.createDocumentFragment();
-      for (const { option } of matches.slice(start, end)) {
+      let previousGroup;
+      for (const { option, group } of matches.slice(start, end)) {
+        if (group && group !== previousGroup) {
+          const heading = document.createElement("li");
+          heading.className = "select-search-group";
+          heading.textContent = group.label;
+          fragment.append(heading);
+        }
+        previousGroup = group;
         const item = document.createElement("li");
         const button = document.createElement("button");
         button.type = "button";

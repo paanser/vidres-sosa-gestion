@@ -792,7 +792,19 @@ module.exports = async function checkQuotes(page, context, root) {
   await catalog.locator('[name="date"]').fill("2026-12-01");
   await catalog.getByRole("button", { name: "Guardar precio" }).click();
   await catalog.getByText("Precio guardado.").waitFor();
-  const materialId = await catalog.locator('[name="materialId"]').inputValue();
+  const picker = page.locator(".select-search-dialog");
+  const selectBar = async (term) => {
+    await catalog.locator(".select-search-trigger").click();
+    const search = picker.getByRole("searchbox");
+    await search.fill("material no encontrado");
+    await picker.getByText("No hay opciones que coincidan.").waitFor();
+    await search.fill(term);
+    assert.deepEqual(
+      await picker.locator(".select-search-group").allTextContents(),
+      ["Alzaga"],
+    );
+    await picker.getByRole("button", { name: /Barra 40x40/ }).click();
+  };
   await catalog.getByRole("button", { name: "Cerrar" }).click();
   await page.evaluate(() => vidresNavigate("presupuestos"));
   assert.equal(
@@ -807,7 +819,7 @@ module.exports = async function checkQuotes(page, context, root) {
       await catalog.locator('[name="materialId"]').textContent(),
       /€/,
     );
-    await catalog.locator('[name="materialId"]').selectOption(materialId);
+    await selectBar("alzaga 40x40");
     await catalog.getByText("Última compra: 01/12/2026").waitFor();
     await catalog.locator('[name="quantity"]').fill("2");
     await catalog.getByRole("button", { name: "Añadir partida" }).click();
@@ -838,7 +850,7 @@ module.exports = async function checkQuotes(page, context, root) {
 
   await page.evaluate(() => vidresNavigate("ajustes-tarifas"));
   await page.locator("#settings-material-prices").click();
-  await catalog.locator('[name="materialId"]').selectOption(materialId);
+  await selectBar("alzaga");
   await catalog.locator('[name="price"]').fill("49");
   await catalog.getByRole("button", { name: "Guardar precio" }).click();
   await catalog.getByText("Precio guardado.").waitFor();
@@ -867,7 +879,7 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   await page.evaluate(() => vidresNavigate("ajustes-tarifas"));
   await page.locator("#settings-material-prices").click();
-  await catalog.locator('[name="materialId"]').selectOption(materialId);
+  await selectBar("alzaga");
   await catalog.getByRole("button", { name: "Eliminar material" }).click();
   await catalog.getByText("Material eliminado.").waitFor();
   await catalog.getByRole("button", { name: "Cerrar" }).click();

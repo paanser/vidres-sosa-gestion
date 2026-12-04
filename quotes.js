@@ -469,15 +469,30 @@
     Number(length).toLocaleString("es-ES", { maximumFractionDigits: 3 });
 
   function renderMaterialCatalog(insert, selected = "") {
-    const prices = materialPrices().sort((a, b) =>
-      a.name.localeCompare(b.name, "es"),
+    const prices = materialPrices().sort(
+      (a, b) =>
+        a.supplier.localeCompare(b.supplier, "es", { sensitivity: "base" }) ||
+        a.name.localeCompare(b.name, "es"),
     );
-    const options = prices
-      .map((entry) => {
-        const length =
-          entry.unit === "barra" ? ` · ${displayLength(entry.length)} m` : "";
-        return `<option value="${esc(entry.id)}" ${entry.id === selected ? "selected" : ""}>${esc(entry.name)}${length} · ${esc(entry.supplier)}${insert ? "" : ` · ${money(entry.price)}/${entry.unit}`}</option>`;
-      })
+    const suppliers = new Map();
+    for (const entry of prices) {
+      const key = entry.supplier.trim().toLocaleLowerCase("es");
+      if (!suppliers.has(key))
+        suppliers.set(key, { name: entry.supplier, options: [] });
+      const length =
+        entry.unit === "barra" ? ` · ${displayLength(entry.length)} m` : "";
+      const price = insert ? "" : ` · ${money(entry.price)}/${entry.unit}`;
+      suppliers
+        .get(key)
+        .options.push(
+          `<option value="${esc(entry.id)}" ${entry.id === selected ? "selected" : ""}>${esc(entry.name)}${length}${price}</option>`,
+        );
+    }
+    const options = [...suppliers.values()]
+      .map(
+        ({ name, options }) =>
+          `<optgroup label="${esc(name)}">${options.join("")}</optgroup>`,
+      )
       .join("");
     const entry = prices.find((price) => price.id === selected);
     const fields = insert
@@ -496,8 +511,8 @@
          <label>Fecha de compra<input name="date" type="date" max="9999-12-31" value="${esc(entry?.date)}"></label>`;
     materialForm.dataset.insert = String(insert);
     materialForm.innerHTML = `<h2 id="quote-material-catalog-title">${insert ? "Añadir material al presupuesto" : "Precios de materiales"}</h2>
-      <label>${insert ? "Material del inventario" : "Añadir o actualizar un material"}<select name="materialId" ${insert ? "required" : ""}>
-        <option value="">${insert ? "Selecciona un material" : "Nuevo material"}</option>${options}
+      <label>${insert ? "Material del inventario" : "Añadir o actualizar un material"}<select name="materialId" data-search-select="Buscar por material o proveedor" ${insert ? "required" : ""}>
+        <option value="" ${insert ? "disabled" : ""} ${selected ? "" : "selected"}>${insert ? "Selecciona un material" : "Nuevo material"}</option>${options}
       </select></label>
       ${insert && !prices.length ? '<p class="muted">Guarda primero un material en Ajustes → Control de tarifas.</p>' : fields}
       <p role="status" data-material-status hidden></p>
@@ -506,6 +521,7 @@
         ${!insert && entry ? '<button type="button" data-material-delete>Eliminar material</button>' : ""}
         ${!insert || prices.length ? `<button type="submit" class="primary">${insert ? "Añadir partida" : "Guardar precio"}</button>` : ""}
       </div>`;
+    VSSelectSearch.init(materialForm);
   }
 
   function openMaterialCatalog(insert) {
@@ -532,7 +548,7 @@
           : "Fecha de última compra sin registrar";
       } else {
         renderMaterialCatalog(false, fields.materialId.value);
-        materialForm.elements.materialId.focus();
+        materialForm.querySelector(".select-search-trigger").focus();
       }
     } else if (event.target === fields.unit) {
       fields.barLength.closest("label").hidden = fields.unit.value !== "barra";
@@ -561,7 +577,7 @@
       materialForm.inert = false;
       const status = materialForm.querySelector("[data-material-status]");
       status.hidden = !status.textContent;
-      materialForm.elements.materialId.focus();
+      materialForm.querySelector(".select-search-trigger").focus();
     }
   });
   materialDialog.addEventListener("cancel", (event) => {
@@ -651,7 +667,8 @@
       status.textContent = error.message;
     } finally {
       materialForm.inert = false;
-      if (materialDialog.open) materialForm.elements.materialId.focus();
+      if (materialDialog.open)
+        materialForm.querySelector(".select-search-trigger").focus();
     }
   });
 

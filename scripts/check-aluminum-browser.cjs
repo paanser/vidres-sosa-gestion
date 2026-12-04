@@ -246,7 +246,11 @@ module.exports = async (page) => {
   });
   const catalog = page.locator("#quote-material-catalog");
   await page.locator("#quote-add-material").click();
-  await catalog.locator('[name="materialId"]').selectOption("herrajes-prueba");
+  await catalog.locator(".select-search-trigger").click();
+  await page
+    .locator(".select-search-dialog")
+    .getByRole("button", { name: "Herrajes de aluminio", exact: true })
+    .click();
   await catalog.locator('[name="quantity"]').fill("4");
   await catalog.getByRole("button", { name: "Añadir partida" }).click();
   await page.locator("#quote-add-concept").click();

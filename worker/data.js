@@ -13,6 +13,7 @@ export const KEYS = {
   clientes: "vidres-clientes-v1",
   presupuestos: "vs-quote-prototype-v1",
   tarifas: "vs-tariffs-prototype-v1",
+  preciosMateriales: "vs-material-prices-v1",
   configuracion: "vs-config-v1",
   numeracion: "vs-quote-sequence-v1",
   notas: "vidres-notas-v1",
@@ -455,6 +456,24 @@ export function checked(values) {
     text(t.name, 200, 1);
     number(t.price, 0.001);
     number(t.edge || 0);
+  }
+  for (const material of out[KEYS.preciosMateriales]) {
+    text(material.name, 160, 1);
+    text(material.supplier, 120, 1);
+    if (!["barra", "cartucho", "unidad"].includes(material.unit))
+      fail(400, "Unidad de compra no válida");
+    number(material.price, 0, 1e9);
+    if (material.unit === "barra") number(material.length, 0.001, 1000);
+    if (material.date != null && material.date !== "") {
+      text(material.date, 10, 10);
+      const date = new Date(material.date + "T00:00:00Z");
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(material.date) ||
+        !Number.isFinite(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== material.date
+      )
+        fail(400, "Fecha de compra no válida");
+    }
   }
   for (const n of out[KEYS.notas]) {
     text(n.texto, 1000, 1);

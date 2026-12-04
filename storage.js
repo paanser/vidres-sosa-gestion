@@ -5,6 +5,7 @@
     clientes: "vidres-clientes-v1",
     presupuestos: "vs-quote-prototype-v1",
     tarifas: "vs-tariffs-prototype-v1",
+    preciosMateriales: "vs-material-prices-v1",
     configuracion: "vs-config-v1",
     numeracion: "vs-quote-sequence-v1",
     notas: "vidres-notas-v1",

@@ -777,6 +777,88 @@ module.exports = async function checkQuotes(page, context, root) {
     await summary.getByRole("row", { name: /Montaje y marco/ }).textContent(),
     /200,00\s*€/,
   );
+  const catalogKey = "vs-material-prices-v1";
+  const originalPrices = await page.evaluate(
+    (key) => VSStorage.read(key, []),
+    catalogKey,
+  );
+  const catalog = page.locator("#quote-material-catalog");
+  await page.locator("#quote-material-prices").click();
+  await catalog.locator('[name="name"]').fill("Barra 40x40 negro mate");
+  await catalog.locator('[name="supplier"]').fill("Alzaga");
+  await catalog.locator('[name="barLength"]').fill("6,35");
+  await catalog.locator('[name="price"]').fill("44");
+  await catalog.locator('[name="date"]').fill("2026-12-01");
+  await catalog.getByRole("button", { name: "Guardar precio" }).click();
+  await catalog.getByText("Precio guardado.").waitFor();
+  const materialId = await catalog.locator('[name="materialId"]').inputValue();
+  await catalog.getByRole("button", { name: "Cerrar" }).click();
+  const insertBars = async () => {
+    await page.locator("#quote-add-from-catalog").click();
+    await catalog.locator('[name="materialId"]').selectOption(materialId);
+    await catalog.getByText("Última compra: 01/12/2026").waitFor();
+    await catalog.locator('[name="quantity"]').fill("2");
+    await catalog.getByRole("button", { name: "Añadir partida" }).click();
+    await catalog.waitFor({ state: "hidden" });
+  };
+  await insertBars();
+  const lastLine = page.locator("#quote-lines .quote-line").last();
+  assert.equal(
+    await lastLine.locator('[data-field="description"]').inputValue(),
+    "Barra 40x40 negro mate · 2 barras de 6,35 m",
+  );
+  assert.equal(
+    await lastLine.locator('[data-field="amount"]').inputValue(),
+    "88",
+  );
+  await lastLine.locator('[data-field="materialMargin"]').fill("25");
+  assert.match(
+    await lastLine.locator(".quote-material-result").textContent(),
+    /110,00/,
+  );
+  await page.locator("#quote-save").click();
+  await page.waitForFunction(
+    (id) =>
+      Number(
+        VSStorage.read(VSStorage.keys.presupuestos, [])
+          .find((q) => q.id === id)
+          ?.lines.at(-1)?.amount,
+      ) === 88,
+    exampleId,
+  );
+
+  await page.locator("#quote-material-prices").click();
+  await catalog.locator('[name="materialId"]').selectOption(materialId);
+  await catalog.locator('[name="price"]').fill("49");
+  await catalog.getByRole("button", { name: "Guardar precio" }).click();
+  await catalog.getByText("Precio guardado.").waitFor();
+  await catalog.getByRole("button", { name: "Cerrar" }).click();
+  await page.evaluate(() => VSStorage.refresh());
+  assert.equal(
+    await lastLine.locator('[data-field="amount"]').inputValue(),
+    "88",
+  );
+  await insertBars();
+  assert.equal(
+    await lastLine.locator('[data-field="amount"]').inputValue(),
+    "98",
+  );
+  assert.equal(
+    await page.evaluate(
+      (id) =>
+        Number(
+          VSStorage.read(VSStorage.keys.presupuestos, [])
+            .find((q) => q.id === id)
+            .lines.at(-1).amount,
+        ),
+      exampleId,
+    ),
+    88,
+  );
+  await page.evaluate(({ key, prices }) => VSStorage.write(key, prices), {
+    key: catalogKey,
+    prices: originalPrices,
+  });
   await page.evaluate(async (id) => {
     const key = "vs-quote-prototype-v1";
     await VSStorage.write(

@@ -221,8 +221,10 @@
       .replace(/\s*·\s*(MF|Sustituciones|Templado)\s*$/i, "")
       .trim();
   };
+  const regularTariffs = () =>
+    tariffs().filter((t) => !window.vidresTariffs.isSubstitution(t));
   const substitutions = () =>
-    tariffs().filter((t) => /· Sustituciones$/.test(t.name));
+    tariffs().filter(window.vidresTariffs.isSubstitution);
   function doubleComposition(line) {
     const base = (line.doubleComposition || "4/16/4").split("/");
     const face = (selected, name, original) => {
@@ -747,7 +749,7 @@
           <label class="quote-key-field">Ancho (${unit()})<input id="quick-w" data-measure type="text" inputmode="decimal" value="${esc(display(line.w))}"></label>
           <label class="quote-key-field">Alto (${unit()})<input id="quick-h" data-measure type="text" inputmode="decimal" value="${esc(display(line.h))}"></label>
           <label class="quote-key-field">Cantidad<input id="quick-qty" type="number" min="1" step="1" value="${esc(line.qty || 1)}"></label>
-        </div></fieldset><div class="quote-fields"><label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${tariffs()
+        </div></fieldset><div class="quote-fields"><label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${regularTariffs()
           .map(
             (tariff) =>
               `<option value="${esc(tariff.id)}" ${line.tariff === tariff.id ? "selected" : ""}>${esc(tariff.name)} · ${money(tariff.price)}/m²</option>`,
@@ -782,7 +784,7 @@
     line.w = VSMeasureInput.read(width).cm ?? "";
     line.h = VSMeasureInput.read(document.querySelector("#quick-h")).cm ?? "";
     line.qty = document.querySelector("#quick-qty").value;
-    const tariff = tariffs().find(
+    const tariff = regularTariffs().find(
       (item) => item.id === document.querySelector("#quick-glass").value,
     );
     line.tariff = tariff?.id || "";
@@ -892,7 +894,7 @@
   function edgeFields(line, quick = false) {
     return `<fieldset class="quote-edge-panel"><legend>Canto pulido · ${line.doubleGlazing ? "dos vidrios" : "un vidrio"}</legend><div class="quote-edge-controls"><label class="quote-edge-price">Precio del pulido<select data-field="edgeMode"><option value="manual" ${line.edgeMode !== "tariff" ? "selected" : ""}>Manual</option><option value="tariff" ${line.edgeMode === "tariff" ? "selected" : ""}>Por tarifa de vidrio</option></select></label>${
       line.edgeMode === "tariff"
-        ? `<label class="quote-edge-tariff">Tarifa del canto<select data-field="edgeTariff" data-search-select="Tarifa o precio del canto"><option value="">Usar tarifa del vidrio · ${money(num(tariffs().find((t) => t.id === line.tariff)?.edge))}/ml</option>${tariffs()
+        ? `<label class="quote-edge-tariff">Tarifa del canto<select data-field="edgeTariff" data-search-select="Tarifa o precio del canto"><option value="">Usar tarifa del vidrio · ${money(num(tariffs().find((t) => t.id === line.tariff)?.edge))}/ml</option>${regularTariffs()
             .filter((t) => t.edge !== "" && t.edge != null)
             .map(
               (t) =>
@@ -955,7 +957,7 @@
       )
       .join(
         "",
-      )}</div></fieldset>${doubleFields(l)}<div class="quote-fields quote-glass-fields"><label class="quote-key-field">Tarifa de vidrio<select data-field="tariff" data-search-select="Vidrio, tarifa o precio" ${l.doubleGlazing ? "disabled" : ""}><option value="">Sin tarifa · precio manual</option>${tariffs()
+      )}</div></fieldset>${doubleFields(l)}<div class="quote-fields quote-glass-fields"><label class="quote-key-field">Tarifa de vidrio<select data-field="tariff" data-search-select="Vidrio, tarifa o precio" ${l.doubleGlazing ? "disabled" : ""}><option value="">Sin tarifa · precio manual</option>${regularTariffs()
       .map(
         (t) =>
           `<option value="${esc(t.id)}" ${l.tariff === t.id ? "selected" : ""}>${esc(t.name)} · ${money(t.price)}/m²</option>`,
@@ -1706,7 +1708,7 @@
     }
     if (el && ["glass", "tariff"].includes(e.target.dataset.field)) {
       const l = draft.lines[Number(el.dataset.line)],
-        t = tariffs().find((t) =>
+        t = regularTariffs().find((t) =>
           e.target.dataset.field === "tariff"
             ? t.id === l.tariff
             : t.name.trim().toLocaleLowerCase("es") ===

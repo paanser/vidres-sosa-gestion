@@ -10,6 +10,21 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   await page.evaluate(() => window.vidresNavigate("presupuestos"));
   await page.locator("#quote-new").click();
+  const checkRegularGlass = async (selector) => {
+    const options = page.locator(selector).locator("option");
+    assert.ok(await options.filter({ hasText: /Laminado 44\.1 · MF/ }).count());
+    assert.equal(
+      await options.filter({ hasText: /· Sustituciones/ }).count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .locator('[data-field="faceOne"], [data-field="faceTwo"]')
+        .count(),
+      0,
+    );
+  };
+  await checkRegularGlass('[data-field="tariff"]');
   const set = async (selector, value) => {
     await page.locator(selector).fill(value);
     await page.locator(selector).dispatchEvent("change");
@@ -24,6 +39,15 @@ module.exports = async function checkQuotes(page, context, root) {
   await set('[data-field="h"]', "0.300");
   assert.match(await page.locator(".quote-result").textContent(), /0.5000 m²/);
   await page.locator('[data-field="doubleGlazing"]').check();
+  for (const field of ["faceOne", "faceTwo"]) {
+    assert.ok(
+      await page
+        .locator(
+          `[data-field="${field}"] option[data-search-text$="· Laminado 44.1 · Sustituciones"]`,
+        )
+        .count(),
+    );
+  }
   assert.match(await page.locator(".quote-result").textContent(), /0.7000 m²/);
   await page.locator("#quote-minimum-area").selectOption("0.35");
   assert.match(await page.locator(".quote-result").textContent(), /0.3500 m²/);
@@ -31,6 +55,7 @@ module.exports = async function checkQuotes(page, context, root) {
   assert.match(await page.locator(".quote-result").textContent(), /1.0000 m²/);
   await page.locator("#quote-minimum-area").selectOption("auto");
   await page.locator('[data-field="doubleGlazing"]').uncheck();
+  await checkRegularGlass('[data-field="tariff"]');
 
   assert.equal(await page.locator('[name="quote-margin-mode"]').count(), 0);
   await selectBySearch(
@@ -348,6 +373,7 @@ module.exports = async function checkQuotes(page, context, root) {
     .waitFor();
   await page.evaluate(() => window.vidresNavigate("presupuestos"));
   await page.locator("#quote-quick").click();
+  await checkRegularGlass("#quick-glass");
   assert.equal(await page.locator("#quote-energy").count(), 0);
   await set("#quick-w", "1.000");
   await set("#quick-h", "1.000");

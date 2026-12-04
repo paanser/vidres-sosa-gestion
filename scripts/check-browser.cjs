@@ -1518,6 +1518,10 @@ async function checkMobileFields(page) {
   );
   await tariffSearch.press("Escape");
   assert.equal(await page.locator("#consult-filter").inputValue(), "all");
+  await page.locator("#consult-search").fill("laminado 44");
+  const regularPrices = await page.locator("#consult-results").textContent();
+  assert.match(regularPrices, /Laminado 44\.1 · MF/);
+  assert.doesNotMatch(regularPrices, /· Sustituciones/);
   await page
     .getByRole("button", { name: "← Volver a Herramientas", exact: true })
     .click();

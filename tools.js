@@ -62,7 +62,10 @@
   let query = "",
     selected = "all",
     pendingPdf = null;
-  const catalog = () => window.vidresTariffs.catalog(read(T, []));
+  const consultTariffs = () =>
+    window.vidresTariffs
+      .catalog(read(T, []))
+      .filter((t) => !window.vidresTariffs.isSubstitution(t));
   function tile(page, title, description) {
     return (
       '<button type="button" data-tool-go="' +
@@ -184,7 +187,7 @@
   }
 
   function consult() {
-    const list = catalog();
+    const list = consultTariffs();
     const filtered = list.filter(
       (t) =>
         (selected === "all" || t.id === selected) &&
@@ -515,7 +518,7 @@
   window.vidresToolsInput = (e) => {
     if (e.target.id === "consult-search") {
       query = e.target.value;
-      const f = catalog().filter(
+      const f = consultTariffs().filter(
         (t) =>
           (selected === "all" || t.id === selected) &&
           window.vidresTariffs.matches(t, query),

@@ -3,6 +3,7 @@
   const keys = {
     trabajos: "vidres-sosa-demo-v01",
     clientes: "vidres-clientes-v1",
+    proveedores: "vidres-proveedores-v1",
     presupuestos: "vs-quote-prototype-v1",
     tarifas: "vs-tariffs-prototype-v1",
     preciosMateriales: "vs-material-prices-v1",
@@ -157,6 +158,15 @@
         ))
     )
       throw Error("Clientes no válidos");
+    if (
+      data.proveedores !== undefined &&
+      (!Array.isArray(data.proveedores) ||
+        !unique(data.proveedores) ||
+        data.proveedores.some(
+          (supplier) => !text(supplier, "id") || !text(supplier, "name"),
+        ))
+    )
+      throw Error("Proveedores no válidos");
     if (
       data.notas !== undefined &&
       (!Array.isArray(data.notas) ||

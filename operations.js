@@ -158,6 +158,18 @@
     }));
     return sketch;
   }
+  function orderSupplier(value = "") {
+    const suppliers = VSCatalog.suppliers();
+    const chooser = suppliers.length
+      ? `<label>Usar proveedor del catálogo<select data-order-supplier data-search-select="Nombre del proveedor"><option value="">Elegir proveedor</option>${suppliers
+          .map((s) => `<option value="${esc(s.name)}">${esc(s.name)}</option>`)
+          .join("")}</select></label>`
+      : "";
+    return (
+      chooser +
+      input("proveedor", "Proveedor", "text", value, 'maxlength="150" required')
+    );
+  }
   function orderForm() {
     const measures = VSStorage.measurements
       .get()
@@ -169,7 +181,7 @@
     const host = header("Nuevo pedido · Medidas de corte");
     host.innerHTML = form(
       "order",
-      input("proveedor", "Proveedor", "text", "", 'maxlength="150" required') +
+      orderSupplier() +
         input(
           "referencia",
           "Referencia del proveedor",
@@ -182,6 +194,7 @@
         `<fieldset><legend>Piezas a incluir</legend>${measures.map((m) => `<label><input type="checkbox" name="piece" value="${esc(m.id)}" checked>${esc(m.tipo)} · ${(m.ancho * 10).toFixed(2)} × ${(m.alto * 10).toFixed(2)} mm · ${m.cantidad} ud. · ${esc(m.observaciones || "")}</label>`).join("")}</fieldset><label><input name="reviewed" type="checkbox" required>He revisado las medidas de corte y los acabados de las piezas seleccionadas.</label>`,
       "Crear pedido",
     );
+    VSSelectSearch.init(host);
   }
   function receiveForm(id) {
     const p = job(selected).operativa.pedidos.find((x) => x.id === id);
@@ -529,6 +542,8 @@
     );
   }
   dialog.addEventListener("change", (e) => {
+    if (e.target.matches("[data-order-supplier]") && e.target.value)
+      e.target.form.elements.proveedor.value = e.target.value;
     if (e.target.matches("[data-op-job]")) {
       if (e.target.value) showJob(e.target.value);
     }
@@ -562,13 +577,7 @@
         header("Datos del pedido").innerHTML = form(
           "edit-order",
           `<input type="hidden" name="id" value="${esc(value)}">` +
-            input(
-              "proveedor",
-              "Proveedor",
-              "text",
-              p.proveedor,
-              'maxlength="150" required',
-            ) +
+            orderSupplier(p.proveedor) +
             input(
               "referencia",
               "Referencia",
@@ -579,6 +588,7 @@
             input("entrega", "Entrega prevista", "date", p.entrega) +
             textarea("notas", "Instrucciones", p.notas),
         );
+        VSSelectSearch.init(dialog);
       } else if (action === "payment" || action === "cost") ledgerForm(action);
       else if (action === "schedule") scheduleForm();
       else if (action === "closure") await closureForm();

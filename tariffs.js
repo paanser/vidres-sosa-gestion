@@ -194,6 +194,22 @@
       .split(/\s+/)
       .every((term) => text.includes(term));
   }
+  function glassTable(query = "") {
+    const { esc, money } = VSUtils;
+    const rows = reuglassRows.filter(
+      ([name, mf, , tempered]) =>
+        (mf !== null || tempered !== null) &&
+        matches({ name: [name, mf, tempered].join(" ") }, query),
+    );
+    if (!rows.length)
+      return '<p class="muted">No hay vidrios que coincidan.</p>';
+    return `<div class="consult-table"><table><thead><tr><th>Vidrio</th><th>MF</th><th>Templado</th></tr></thead><tbody>${rows
+      .map(
+        ([name, mf, , tempered]) =>
+          `<tr><th scope="row">${esc(name)}</th>${[mf, tempered].map((price) => `<td>${price === null ? "—" : money(price)}</td>`).join("")}</tr>`,
+      )
+      .join("")}</tbody></table></div>`;
+  }
   function documentPanel() {
     return '<section class="panel"><h2>Tarifa Reuglass</h2><p>Precios netos de vidrio en €/m², separados por MF, Sustituciones y Templado. El guion del documento indica precio no disponible. Cantos no incluidos.</p><p>Los presupuestos nuevos y guardados calculan automáticamente los recargos por medidas y superficie. Puedes desactivarlos en el presupuesto. Selecciona las formas en Formas y mecanizado. Consulta los tratamientos, encolados y mínimos de facturación en el PDF. EVA no incluye el vidrio float.</p><p>UVA 4 / TPS 16 / 4: 27,00 €/m² · Cámaras 22 / 24 / 27: +2,00 €/m² · Gas: +1,25 €/m².</p><p>Busca los laminados por 4+4 o 44. Para consultar los precios de sustitución, activa el doble acristalamiento en el presupuesto.</p><p>Documento: TARIFA 2025 · NAVAS_10 · 01.07.2026.</p><a href="documents/tarifa-reuglass.pdf" target="_blank" rel="noopener">Abrir PDF completo de Tarifa Reuglass</a></section>';
   }
@@ -203,6 +219,7 @@
     catalog,
     isSubstitution,
     matches,
+    glassTable,
     documentPanel,
   };
 })();

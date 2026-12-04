@@ -83,6 +83,11 @@
       '<section class="panel"><h2>Herramientas de consulta</h2><div class="tool-tiles">' +
       tile("consultor", "Consultar tarifas", "Buscar precios de vidrio") +
       tile("clientes", "Clientes", "Datos de contacto e historial") +
+      tile(
+        "proveedores",
+        "Proveedores",
+        "Gestionar materiales y precios de compra",
+      ) +
       tile("calendario", "Calendario", "Consultar fechas de los trabajos") +
       (VSAuth.user.rol === "administrador"
         ? tile(
@@ -103,8 +108,8 @@
       ],
       [
         "ajustes-tarifas",
-        "Control de tarifas",
-        "Gestionar precios de vidrio, materiales y documentos PDF",
+        "Tarifas de vidrio",
+        "Tarifa Reuglass, importaciones y PDF de vidrio",
       ],
       ["calendario", "Calendario", "Consultar fechas de los trabajos"],
       [
@@ -290,8 +295,7 @@
   }
   function settings() {
     const c = config(),
-      company = c.company || {},
-      pdfs = read(P, []);
+      company = c.company || {};
     return (
       '<section class="panel" data-settings-section="general"><h2>Configuración general</h2><fieldset class="settings-group"><legend>Medidas y seguimiento</legend><div class="quote-fields"><label>Unidad de entrada<select id="cfg-unit"><option value="cm" ' +
       (c.unit === "cm" ? "selected" : "") +
@@ -341,29 +345,59 @@
         c.whatsappTemplate ||
           "Hola{cliente}, te paso el precio:\n\n{detalle}\n\nBase: {base}\nIVA: {iva}\nTotal: {total}\n\n{empresa}. Presupuesto válido {validez} días.",
       ) +
-      '</textarea></label><p class="muted">Campos disponibles: {cliente}, {detalle}, {base}, {iva}, {total}, {empresa}, {validez}.</p></details><p>Los impuestos y recargos se copian a los presupuestos nuevos. Los guardados conservan sus condiciones.</p><button id="cfg-save" class="primary">Guardar configuración</button><p id="cfg-notice" role="status"></p></section><section class="panel" data-settings-section="tarifas"><h2>Control de tarifas</h2><fieldset class="settings-group"><legend>Materiales</legend><button type="button" id="settings-material-prices">Precios de materiales</button></fieldset><h3>Tarifas de vidrio y documentos PDF</h3><label>Importar tarifas CSV<input id="cfg-csv" type="file" accept=".csv,text/csv"></label><p id="csv-notice" role="status"></p>' +
-      window.vidresTariffs.documentPanel() +
-      tariffList() +
-      '<label>Seleccionar PDF de tarifa<input id="cfg-pdf" type="file" accept=".pdf,application/pdf"></label><p id="pdf-notice" role="status"></p><p>El catálogo PDF solo registra el nombre, no guarda el archivo. Los documentos de cada expediente se guardan en su sección Documentos.</p>' +
-      pdfs
-        .map(
-          (p, i) =>
-            '<div class="quote-saved">' +
-            esc(p.name) +
-            ' <button data-pdf-remove="' +
-            i +
-            '">Quitar</button></div>',
-        )
-        .join("") +
-      "</section>" +
+      '</textarea></label><p class="muted">Campos disponibles: {cliente}, {detalle}, {base}, {iva}, {total}, {empresa}, {validez}.</p></details><p>Los impuestos y recargos se copian a los presupuestos nuevos. Los guardados conservan sus condiciones.</p><button id="cfg-save" class="primary">Guardar configuración</button><p id="cfg-notice" role="status"></p></section>' +
       plantillasHtml()
     );
   }
+  function tariffSettings() {
+    const pdfs = read(P, []);
+    return `
+      <div class="price-sections">
+        <section class="panel">
+          <h2>Vidrios</h2>
+          <details class="price-group">
+            <summary>Tarifa Reuglass</summary>
+            <p><a href="documents/tarifa-reuglass.pdf" target="_blank" rel="noopener">Abrir PDF completo de Tarifa Reuglass</a> · Precios netos por m²</p>
+            <label>Buscar vidrio<input id="tariff-glass-search" type="search" placeholder="Laminado, Float, 4+4…"></label>
+            <div id="tariff-glass-results">${window.vidresTariffs.glassTable()}</div>
+          </details>
+          <details class="price-group">
+            <summary>Tarifas importadas (${read(T, []).length})</summary>
+            <label>Importar tarifas de vidrio (CSV)<input id="cfg-csv" type="file" accept=".csv,text/csv"></label>
+            <p id="csv-notice" role="status"></p>
+            ${tariffList()}
+          </details>
+        </section>
+        <section class="panel">
+          <h2>Documentos</h2>
+          <details class="price-group">
+            <summary>Referencias a PDF (${pdfs.length})</summary>
+            <p>Se registra el nombre del archivo. Los PDF de un trabajo se guardan en Documentos del expediente.</p>
+            <label>Seleccionar PDF de tarifa de vidrio<input id="cfg-pdf" type="file" accept=".pdf,application/pdf"></label>
+            <p id="pdf-notice" role="status"></p>
+            ${pdfs.map((p, i) => `<div class="quote-saved">${esc(p.name)} <button type="button" data-pdf-remove="${i}">Quitar</button></div>`).join("")}
+          </details>
+        </section>
+      </div>`;
+  }
+
   window.vidresToolsRender = (page) => {
     const root = document.querySelector("#content");
     if (!root) return;
     // Plantillas ocultas temporalmente; se conservan los datos y su editor.
     if (page === "ajustes-plantillas") page = "ajustes";
+    if (page === "ajustes-tarifas") {
+      root.innerHTML = settingsBack() + tariffSettings();
+      return;
+    }
+    if (page === "proveedores") {
+      root.innerHTML = `<section class="panel">
+        <h2>Catálogo de materiales</h2>
+        <p>Consulta y registra los precios de compra por proveedor.</p>
+        <button type="button" class="primary" id="settings-material-prices">Gestionar materiales</button>
+      </section>`;
+      return;
+    }
     if (page === "herramientas" || page === "consultor" || page === "ajustes") {
       root.innerHTML =
         page === "herramientas"
@@ -376,7 +410,6 @@
     }
     const section = {
       "ajustes-general": "general",
-      "ajustes-tarifas": "tarifas",
       "ajustes-plantillas": "plantillas",
     }[page];
     root.innerHTML = settingsBack();
@@ -430,6 +463,7 @@
       );
       window.dispatchEvent(new Event("vidres-tariffs-change"));
       window.vidresNavigate("ajustes-tarifas");
+      document.querySelector("#csv-notice").closest("details").open = true;
       return true;
     }
     if (t.id === "cfg-save") {
@@ -491,6 +525,7 @@
       pdfs.splice(Number(t.dataset.pdfRemove), 1);
       await VSStorage.local.setItem(P, JSON.stringify(pdfs));
       window.vidresToolsRender("ajustes-tarifas");
+      document.querySelector("#pdf-notice").closest("details").open = true;
       return true;
     }
     if (t.id === "plantilla-new") {
@@ -516,6 +551,9 @@
     return false;
   };
   window.vidresToolsInput = (e) => {
+    if (e.target.id === "tariff-glass-search")
+      document.querySelector("#tariff-glass-results").innerHTML =
+        window.vidresTariffs.glassTable(e.target.value);
     if (e.target.id === "consult-search") {
       query = e.target.value;
       const f = consultTariffs().filter(
@@ -622,6 +660,7 @@
         );
         window.dispatchEvent(new Event("vidres-tariffs-change"));
         window.vidresNavigate("ajustes-tarifas");
+        document.querySelector("#csv-notice").closest("details").open = true;
         document.querySelector("#csv-notice").textContent =
           items.length + " artículos importados o actualizados.";
       } catch (err) {
@@ -652,6 +691,7 @@
         });
         await VSStorage.local.setItem(P, JSON.stringify(pdfs));
         window.vidresToolsRender("ajustes-tarifas");
+        document.querySelector("#pdf-notice").closest("details").open = true;
         document.querySelector("#pdf-notice").textContent =
           "PDF registrado por nombre. El archivo NO se ha guardado ni enviado al servidor; queda pendiente de procesamiento.";
       } catch (err) {

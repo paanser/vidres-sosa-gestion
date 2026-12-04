@@ -820,13 +820,14 @@ window.vidresAppReady = (async () => {
               : "Trabajos activos",
       criticos: "Trabajos críticos",
       clientes: "Clientes",
+      proveedores: "Proveedores",
       mediciones: "Mediciones",
       presupuestos: "Presupuestos",
       herramientas: "Herramientas",
       consultor: "Consultor de tarifas",
       ajustes: "Ajustes",
       "ajustes-general": "Configuración general",
-      "ajustes-tarifas": "Control de tarifas",
+      "ajustes-tarifas": "Tarifas de vidrio",
       "ajustes-plantillas": "Plantillas de trabajo",
       "ajustes-copias": "Copias de seguridad",
       "ajustes-cuenta": "Mi cuenta y sesión",
@@ -1018,6 +1019,7 @@ window.vidresAppReady = (async () => {
       window.VSUsers.renderMigration();
       return;
     } else if (
+      page === "proveedores" ||
       page === "herramientas" ||
       page === "consultor" ||
       isSettingsPage(page)
@@ -1853,6 +1855,7 @@ window.vidresAppReady = (async () => {
       return;
     }
     if (
+      page === "proveedores" ||
       page === "herramientas" ||
       page === "consultor" ||
       isSettingsPage(page)
@@ -1995,7 +1998,8 @@ window.vidresAppReady = (async () => {
         clientCountLabel(count) +
         (terms.length ? (count === 1 ? " encontrado" : " encontrados") : "");
       $("#client-no-results").hidden = count > 0 || !terms.length;
-    } else if (page === "consultor") window.vidresToolsInput?.(e);
+    } else if (["consultor", "ajustes-tarifas"].includes(page))
+      window.vidresToolsInput?.(e);
     else if (page === "presupuestos") window.vidresQuoteInput?.(e);
   });
   document.querySelector("#client-form").addEventListener(

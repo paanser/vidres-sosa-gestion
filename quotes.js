@@ -516,7 +516,7 @@
       <label>${insert ? "Material del inventario" : "Añadir o actualizar un material"}<select name="materialId" data-search-select="Buscar por material o proveedor" ${insert ? "required" : ""}>
         <option value="" ${insert ? "disabled" : ""} ${selected ? "" : "selected"}>${insert ? "Selecciona un material" : "Nuevo material"}</option>${options}
       </select></label>
-      ${insert && !prices.length ? '<p class="muted">Guarda primero un material en Ajustes → Control de tarifas.</p>' : fields}
+      ${insert && !prices.length ? '<p class="muted">Guarda primero un material en Proveedores → Gestionar materiales.</p>' : fields}
       <p role="status" data-material-status hidden></p>
       <div class="actions">
         <button type="button" data-material-close>Cerrar</button>
@@ -675,7 +675,7 @@
   });
 
   function toolbar() {
-    return `<div class="quote-toolbar"><button type="button" class="quick-quote-button" id="quote-quick">⚡ Presupuesto rápido</button><button type="button" class="primary" id="quote-new">+ Nuevo presupuesto</button><button type="button" id="quote-settings">Ajustes de tarifas</button>${editorOpen ? '<button type="button" id="quote-close">← Volver a presupuestos</button>' : ""}</div>`;
+    return `<div class="quote-toolbar"><button type="button" class="quick-quote-button" id="quote-quick">⚡ Presupuesto rápido</button><button type="button" class="primary" id="quote-new">+ Nuevo presupuesto</button><button type="button" id="quote-settings">Tarifas de vidrio</button>${editorOpen ? '<button type="button" id="quote-close">← Volver a presupuestos</button>' : ""}</div>`;
   }
   function sync() {
     if (window.vidresQuotePage !== "presupuestos") return;

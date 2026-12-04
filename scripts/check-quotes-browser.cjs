@@ -810,6 +810,12 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   const catalog = page.locator("#quote-material-catalog");
   await page.evaluate(() => vidresNavigate("ajustes-tarifas"));
+  assert.equal(await page.locator("#settings-material-prices").count(), 0);
+  await page.locator("summary").getByText("Tarifa Reuglass").click();
+  await page.locator("#tariff-glass-search").fill("Float 4");
+  assert.equal(await page.locator("#tariff-glass-results tbody tr").count(), 1);
+  await page.evaluate(() => vidresNavigate("proveedores"));
+  assert.equal(await page.locator("#tariff-glass-search").count(), 0);
   await page.locator("#settings-material-prices").click();
   await catalog.locator('[name="name"]').fill("Barra 40x40 negro mate");
   await catalog.locator('[name="supplier"]').fill("Alzaga");
@@ -874,7 +880,7 @@ module.exports = async function checkQuotes(page, context, root) {
     exampleId,
   );
 
-  await page.evaluate(() => vidresNavigate("ajustes-tarifas"));
+  await page.evaluate(() => vidresNavigate("proveedores"));
   await page.locator("#settings-material-prices").click();
   await selectBar("alzaga");
   await catalog.locator('[name="price"]').fill("49");
@@ -903,7 +909,7 @@ module.exports = async function checkQuotes(page, context, root) {
     ),
     88,
   );
-  await page.evaluate(() => vidresNavigate("ajustes-tarifas"));
+  await page.evaluate(() => vidresNavigate("proveedores"));
   await page.locator("#settings-material-prices").click();
   await selectBar("alzaga");
   await catalog.getByRole("button", { name: "Eliminar material" }).click();

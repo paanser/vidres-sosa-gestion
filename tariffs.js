@@ -198,8 +198,7 @@
     const { esc, money } = VSUtils;
     const rows = reuglassRows.filter(
       ([name, mf, , tempered]) =>
-        (mf !== null || tempered !== null) &&
-        matches({ name: [name, mf, tempered].join(" ") }, query),
+        (mf !== null || tempered !== null) && matches({ name }, query),
     );
     if (!rows.length)
       return '<p class="muted">No hay vidrios que coincidan.</p>';

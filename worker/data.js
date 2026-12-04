@@ -11,6 +11,7 @@ import {
 export const KEYS = {
   trabajos: "vidres-sosa-demo-v01",
   clientes: "vidres-clientes-v1",
+  proveedores: "vidres-proveedores-v1",
   presupuestos: "vs-quote-prototype-v1",
   tarifas: "vs-tariffs-prototype-v1",
   preciosMateriales: "vs-material-prices-v1",
@@ -457,9 +458,21 @@ export function checked(values) {
     number(t.price, 0.001);
     number(t.edge || 0);
   }
+  for (const supplier of out[KEYS.proveedores]) {
+    text(supplier.name, 120, 1);
+    if (!supplier.name.trim()) fail(400, "Indica el nombre del proveedor");
+    strings(supplier, {
+      contact: 150,
+      taxId: 50,
+      phone: 50,
+      email: 200,
+      notes: 1000,
+    });
+  }
   for (const material of out[KEYS.preciosMateriales]) {
     text(material.name, 160, 1);
     text(material.supplier, 120, 1);
+    strings(material, { reference: 100 });
     if (!["barra", "cartucho", "unidad"].includes(material.unit))
       fail(400, "Unidad de compra no válida");
     number(material.price, 0, 1e9);

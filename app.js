@@ -826,7 +826,7 @@ window.vidresAppReady = (async () => {
       consultor: "Consultor de tarifas",
       ajustes: "Ajustes",
       "ajustes-general": "Configuración general",
-      "ajustes-tarifas": "Tarifas y documentos PDF",
+      "ajustes-tarifas": "Control de tarifas",
       "ajustes-plantillas": "Plantillas de trabajo",
       "ajustes-copias": "Copias de seguridad",
       "ajustes-cuenta": "Mi cuenta y sesión",

@@ -783,7 +783,8 @@ module.exports = async function checkQuotes(page, context, root) {
     catalogKey,
   );
   const catalog = page.locator("#quote-material-catalog");
-  await page.locator("#quote-material-prices").click();
+  await page.evaluate(() => vidresNavigate("ajustes-tarifas"));
+  await page.locator("#settings-material-prices").click();
   await catalog.locator('[name="name"]').fill("Barra 40x40 negro mate");
   await catalog.locator('[name="supplier"]').fill("Alzaga");
   await catalog.locator('[name="barLength"]').fill("6,35");
@@ -793,8 +794,19 @@ module.exports = async function checkQuotes(page, context, root) {
   await catalog.getByText("Precio guardado.").waitFor();
   const materialId = await catalog.locator('[name="materialId"]').inputValue();
   await catalog.getByRole("button", { name: "Cerrar" }).click();
+  await page.evaluate(() => vidresNavigate("presupuestos"));
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Precios de materiales", exact: true })
+      .count(),
+    0,
+  );
   const insertBars = async () => {
-    await page.locator("#quote-add-from-catalog").click();
+    await page.locator("#quote-add-material").click();
+    assert.doesNotMatch(
+      await catalog.locator('[name="materialId"]').textContent(),
+      /€/,
+    );
     await catalog.locator('[name="materialId"]').selectOption(materialId);
     await catalog.getByText("Última compra: 01/12/2026").waitFor();
     await catalog.locator('[name="quantity"]').fill("2");
@@ -807,10 +819,7 @@ module.exports = async function checkQuotes(page, context, root) {
     await lastLine.locator('[data-field="description"]').inputValue(),
     "Barra 40x40 negro mate · 2 barras de 6,35 m",
   );
-  assert.equal(
-    await lastLine.locator('[data-field="amount"]').inputValue(),
-    "88",
-  );
+  assert.equal(await lastLine.locator('[data-field="amount"]').count(), 0);
   await lastLine.locator('[data-field="materialMargin"]').fill("25");
   assert.match(
     await lastLine.locator(".quote-material-result").textContent(),
@@ -827,21 +836,22 @@ module.exports = async function checkQuotes(page, context, root) {
     exampleId,
   );
 
-  await page.locator("#quote-material-prices").click();
+  await page.evaluate(() => vidresNavigate("ajustes-tarifas"));
+  await page.locator("#settings-material-prices").click();
   await catalog.locator('[name="materialId"]').selectOption(materialId);
   await catalog.locator('[name="price"]').fill("49");
   await catalog.getByRole("button", { name: "Guardar precio" }).click();
   await catalog.getByText("Precio guardado.").waitFor();
   await catalog.getByRole("button", { name: "Cerrar" }).click();
-  await page.evaluate(() => VSStorage.refresh());
-  assert.equal(
-    await lastLine.locator('[data-field="amount"]').inputValue(),
-    "88",
+  await page.evaluate(() => vidresNavigate("presupuestos"));
+  assert.match(
+    await lastLine.locator(".quote-material-result").textContent(),
+    /110,00/,
   );
   await insertBars();
-  assert.equal(
-    await lastLine.locator('[data-field="amount"]').inputValue(),
-    "98",
+  assert.match(
+    await lastLine.locator(".quote-material-result").textContent(),
+    /98,00/,
   );
   assert.equal(
     await page.evaluate(
@@ -854,6 +864,17 @@ module.exports = async function checkQuotes(page, context, root) {
       exampleId,
     ),
     88,
+  );
+  await page.evaluate(() => vidresNavigate("ajustes-tarifas"));
+  await page.locator("#settings-material-prices").click();
+  await catalog.locator('[name="materialId"]').selectOption(materialId);
+  await catalog.getByRole("button", { name: "Eliminar material" }).click();
+  await catalog.getByText("Material eliminado.").waitFor();
+  await catalog.getByRole("button", { name: "Cerrar" }).click();
+  await page.evaluate(() => vidresNavigate("presupuestos"));
+  assert.match(
+    await lastLine.locator(".quote-material-result").textContent(),
+    /98,00/,
   );
   await page.evaluate(({ key, prices }) => VSStorage.write(key, prices), {
     key: catalogKey,

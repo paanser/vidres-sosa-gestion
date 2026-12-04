@@ -231,22 +231,31 @@ module.exports = async (page) => {
   );
   await page.locator('[data-remove="0"]').click();
   assert.equal(await page.locator(".quote-line").count(), 0);
+  await page.evaluate(async () => {
+    const key = VSStorage.keys.preciosMateriales;
+    await VSStorage.write(key, [
+      ...VSStorage.read(key, []),
+      {
+        id: "herrajes-prueba",
+        name: "Herrajes de aluminio",
+        supplier: "Prueba",
+        unit: "unidad",
+        price: 20,
+      },
+    ]);
+  });
+  const catalog = page.locator("#quote-material-catalog");
   await page.locator("#quote-add-material").click();
+  await catalog.locator('[name="materialId"]').selectOption("herrajes-prueba");
+  await catalog.locator('[name="quantity"]').fill("4");
+  await catalog.getByRole("button", { name: "Añadir partida" }).click();
   await page.locator("#quote-add-concept").click();
   await page.locator("#quote-save").click();
   const materials = page.locator('[data-line="0"]');
   const labor = page.locator('[data-line="1"]');
-  assert.equal(await materials.locator(".quote-validation-error").count(), 2);
   assert.equal(await labor.locator(".quote-validation-error").count(), 2);
-  assert.equal(
-    await materials
-      .locator("textarea")
-      .evaluate((el) => el === document.activeElement),
-    true,
-  );
+  assert.equal(await materials.locator('[data-field="amount"]').count(), 0);
   await materials.locator("textarea").fill("Herrajes de aluminio");
-  assert.equal(await materials.locator(".quote-validation-error").count(), 1);
-  await materials.locator('[data-field="amount"]').fill("80");
   await materials.locator('[data-field="materialMargin"]').fill("25");
   assert.match(
     await materials.locator(".quote-material-result").textContent(),

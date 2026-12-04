@@ -100,8 +100,8 @@
       ],
       [
         "ajustes-tarifas",
-        "Tarifas y documentos PDF",
-        "Importar y gestionar el catálogo de precios",
+        "Control de tarifas",
+        "Gestionar precios de vidrio, materiales y documentos PDF",
       ],
       ["calendario", "Calendario", "Consultar fechas de los trabajos"],
       [
@@ -338,7 +338,7 @@
         c.whatsappTemplate ||
           "Hola{cliente}, te paso el precio:\n\n{detalle}\n\nBase: {base}\nIVA: {iva}\nTotal: {total}\n\n{empresa}. Presupuesto válido {validez} días.",
       ) +
-      '</textarea></label><p class="muted">Campos disponibles: {cliente}, {detalle}, {base}, {iva}, {total}, {empresa}, {validez}.</p></details><p>Los impuestos y recargos se copian a los presupuestos nuevos. Los guardados conservan sus condiciones.</p><button id="cfg-save" class="primary">Guardar configuración</button><p id="cfg-notice" role="status"></p></section><section class="panel" data-settings-section="tarifas"><h2>Tarifas y documentos PDF</h2><label>Importar tarifas CSV<input id="cfg-csv" type="file" accept=".csv,text/csv"></label><p id="csv-notice" role="status"></p>' +
+      '</textarea></label><p class="muted">Campos disponibles: {cliente}, {detalle}, {base}, {iva}, {total}, {empresa}, {validez}.</p></details><p>Los impuestos y recargos se copian a los presupuestos nuevos. Los guardados conservan sus condiciones.</p><button id="cfg-save" class="primary">Guardar configuración</button><p id="cfg-notice" role="status"></p></section><section class="panel" data-settings-section="tarifas"><h2>Control de tarifas</h2><fieldset class="settings-group"><legend>Materiales</legend><button type="button" id="settings-material-prices">Precios de materiales</button></fieldset><h3>Tarifas de vidrio y documentos PDF</h3><label>Importar tarifas CSV<input id="cfg-csv" type="file" accept=".csv,text/csv"></label><p id="csv-notice" role="status"></p>' +
       window.vidresTariffs.documentPanel() +
       tariffList() +
       '<label>Seleccionar PDF de tarifa<input id="cfg-pdf" type="file" accept=".pdf,application/pdf"></label><p id="pdf-notice" role="status"></p><p>El catálogo PDF solo registra el nombre, no guarda el archivo. Los documentos de cada expediente se guardan en su sección Documentos.</p>' +
@@ -392,6 +392,10 @@
   window.vidresToolsClick = async (e, navigate) => {
     const t = e.target.closest("button");
     if (!t) return false;
+    if (t.id === "settings-material-prices") {
+      window.vidresOpenMaterialPrices();
+      return true;
+    }
     if (t.id === "cfg-logo-remove") {
       document.querySelector('[data-company="logo"]').value = "";
       document.querySelector("#cfg-logo-file").value = "";

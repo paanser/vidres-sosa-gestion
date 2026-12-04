@@ -46,6 +46,7 @@
       const raw = localStorage.getItem(key),
         fallback = ["configuracion", "numeracion"].includes(name) ? {} : [];
       if (!raw) {
+        if (name === "proveedores") continue;
         data[name] = fallback;
         continue;
       }

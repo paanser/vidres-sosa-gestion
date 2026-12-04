@@ -814,6 +814,22 @@ module.exports = async function checkQuotes(page, context, root) {
   await page.locator("summary").getByText("Tarifa Reuglass").click();
   await page.locator("#tariff-glass-search").fill("Float 4");
   assert.equal(await page.locator("#tariff-glass-results tbody tr").count(), 1);
+  await page.getByText("Añadir tarifa de vidrio", { exact: true }).click();
+  const glassForm = page.locator("#glass-tariff-form");
+  await glassForm
+    .locator('[name="glass"]')
+    .fill("Vidrio de catálogo de prueba");
+  await glassForm.locator('[name="price"]').fill("39,95");
+  await glassForm.getByRole("button", { name: "Guardar tarifa" }).click();
+  await page.getByText("Tarifa guardada.", { exact: true }).waitFor();
+  await page
+    .locator(".quote-saved")
+    .filter({ hasText: "Vidrio de catálogo de prueba" })
+    .getByRole("button", { name: "Eliminar" })
+    .click();
+  await page
+    .getByText("Vidrio de catálogo de prueba", { exact: false })
+    .waitFor({ state: "hidden" });
   await page.evaluate(() => vidresNavigate("proveedores"));
   assert.equal(await page.locator("#tariff-glass-search").count(), 0);
   const supplierList = page.getByRole("region", {
@@ -823,8 +839,16 @@ module.exports = async function checkQuotes(page, context, root) {
   const views = page.getByRole("group", { name: "Vistas del catálogo" });
   const allProducts = views.getByRole("button", { name: /^Productos/ });
   const allSuppliers = views.getByRole("button", { name: /^Proveedores/ });
+  await supplierList.getByRole("button", { name: "Nuevo proveedor" }).click();
+  const supplierEditor = page.locator("#supplier-editor");
+  await supplierEditor.locator('[name="name"]').fill("Alzaga");
+  await supplierEditor.locator('[name="contact"]').fill("Marta");
+  await supplierEditor.locator('[name="email"]').fill("compras@example.com");
+  await supplierEditor
+    .getByRole("button", { name: "Guardar proveedor" })
+    .click();
   await supplierList
-    .getByText("Los proveedores aparecerán al registrar un producto.")
+    .getByRole("button", { name: /Alzaga.*0 productos/ })
     .waitFor();
   await allProducts.click();
   await productList
@@ -833,6 +857,7 @@ module.exports = async function checkQuotes(page, context, root) {
   await page.locator("#settings-material-prices").click();
   await catalog.locator('[name="name"]').fill("Barra 40x40 negro mate");
   await catalog.locator('[name="supplier"]').fill("Alzaga");
+  await catalog.locator('[name="reference"]').fill("BAR-4040");
   await catalog.locator('[name="category"]').selectOption("Perfiles");
   await catalog.locator('[name="barLength"]').fill("6,35");
   await catalog.locator('[name="price"]').fill("44");
@@ -876,6 +901,13 @@ module.exports = async function checkQuotes(page, context, root) {
     .click();
   const supplierDetail = page.getByRole("region", { name: "Alzaga" });
   await supplierDetail.getByRole("button", { name: /Barra 40x40/ }).waitFor();
+  await supplierDetail.getByText("Marta · compras@example.com").waitFor();
+  await supplierDetail.getByRole("button", { name: "Editar ficha" }).click();
+  await supplierEditor.getByRole("button", { name: "Eliminar ficha" }).click();
+  await supplierEditor
+    .getByText("Reasigna sus productos", { exact: false })
+    .waitFor();
+  await supplierEditor.getByRole("button", { name: "Cancelar" }).click();
   assert.equal(await supplierDetail.getByText("Silicona neutra").count(), 0);
   await supplierDetail.getByRole("button", { name: "Añadir producto" }).click();
   assert.equal(
@@ -898,7 +930,12 @@ module.exports = async function checkQuotes(page, context, root) {
   await search.fill("delta silicona");
   await productList.getByText("Silicona neutra").waitFor();
   assert.equal(await product.count(), 0);
+  await search.fill("BAR-4040");
+  await product.waitFor();
   await search.clear();
+  await productList.locator("[data-product-supplier]").selectOption("alzaga");
+  assert.equal(await productList.getByText("Silicona neutra").count(), 0);
+  await productList.locator("[data-product-supplier]").selectOption("");
   await page.evaluate(() => vidresNavigate("presupuestos"));
   assert.equal(
     await page
@@ -985,7 +1022,12 @@ module.exports = async function checkQuotes(page, context, root) {
   await product.waitFor({ state: "detached" });
   await productList.getByText("Silicona neutra").waitFor();
   await allSuppliers.click();
-  assert.equal(await supplierList.getByText("Alzaga").count(), 0);
+  await supplierList
+    .getByRole("button", { name: /Alzaga.*0 productos/ })
+    .click();
+  await supplierDetail.getByRole("button", { name: "Editar ficha" }).click();
+  await supplierEditor.getByRole("button", { name: "Eliminar ficha" }).click();
+  await supplierList.getByText("Alzaga").waitFor({ state: "hidden" });
   await page.evaluate(() => vidresNavigate("presupuestos"));
   assert.match(
     await lastLine.locator(".quote-material-result").textContent(),

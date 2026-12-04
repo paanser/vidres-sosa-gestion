@@ -6190,3 +6190,59 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     font-size: var(--vs-font-12);
   }
 }
+
+.supplier-catalog-actions,
+.supplier-catalog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vs-space-8);
+}
+.supplier-catalog-actions button:not(.primary) {
+  min-height: 44px;
+  padding: var(--vs-space-8) var(--vs-space-12);
+  border: 1px solid var(--vs-border-strong);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface);
+  color: var(--vs-green);
+}
+.supplier-catalog-list > li > button:hover,
+.supplier-catalog-actions button:not(.primary):hover {
+  background: var(--vs-surface-accent);
+}
+.supplier-catalog-filters label {
+  flex: 1 1 230px;
+}
+.supplier-contact {
+  color: var(--vs-muted);
+  overflow-wrap: anywhere;
+}
+#supplier-editor {
+  width: min(660px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+}
+.supplier-editor-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--vs-space-12);
+}
+.supplier-error {
+  margin: 0;
+  color: var(--vs-error);
+}
+.supplier-error:empty {
+  display: none;
+}
+#glass-tariff-form {
+  margin-top: var(--vs-space-12);
+}
+#glass-tariff-form button {
+  justify-self: start;
+}
+@media (max-width: 600px) {
+  .supplier-editor-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .supplier-catalog-filters label + label {
+    margin-top: 0;
+  }
+}

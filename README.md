@@ -98,6 +98,18 @@ El documento conserva los campos seleccionados para cliente, dibujos y logo; la
 copia interna incluye los costes. Al editar los datos se retiran los enlaces
 al PDF anterior para evitar enviar un documento desactualizado.
 
+## Proveedores y productos
+
+En **Proveedores** puedes crear fichas de contacto y añadir productos desde
+cada ficha. Los productos se agrupan por familia y se pueden buscar por
+nombre, referencia o proveedor. Las fichas también están disponibles al
+preparar un pedido.
+
+En **Productos → Tarifas de vidrio** puedes añadir precios de vidrio escritos
+a mano, importar un CSV y consultar Reuglass. Los materiales se seleccionan
+como partidas en los presupuestos. Las tarifas de vidrio aparecen en su
+selector de vidrio.
+
 ## Gestión de pedidos, agenda, cobros y montaje
 
 Desde Inicio o Calendario abre «Agenda semanal, pedidos y cobros». En el

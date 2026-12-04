@@ -660,6 +660,7 @@ window.vidresAppReady = (async () => {
     const host = $("#content");
     if (
       page === "inicio" ||
+      page === "proveedores" ||
       (page === "presupuestos" && !host.querySelector("#quote-saved-results"))
     ) {
       host.classList.remove("section-compact");
@@ -1001,7 +1002,7 @@ window.vidresAppReady = (async () => {
           "beforeend",
           panel(
             "Copia de seguridad de trabajos",
-            '<p class="muted">Exporta una copia privada de los datos del servidor. Incluye trabajos, clientes, mediciones con croquis, presupuestos, tarifas y configuración. La copia con archivos incluye además fotos y documentos.</p><div class="backup-actions"><button type="button" id="backup-export">Descargar datos JSON</button><button type="button" id="backup-export-full">Copia completa con fotos y documentos</button><label>Importar copia JSON<input id="backup-import" type="file" accept=".json,application/json"></label></div>',
+            '<p class="muted">Exporta una copia privada de los datos del servidor. Incluye trabajos, clientes, mediciones con croquis, presupuestos, tarifas, proveedores, materiales y configuración. La copia con archivos incluye además fotos y documentos.</p><div class="backup-actions"><button type="button" id="backup-export">Descargar datos JSON</button><button type="button" id="backup-export-full">Copia completa con fotos y documentos</button><label>Importar copia JSON<input id="backup-import" type="file" accept=".json,application/json"></label></div>',
           ),
         );
       host.insertAdjacentHTML(

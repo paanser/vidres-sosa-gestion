@@ -54,6 +54,10 @@ module.exports = async (page, context, root) => {
         dims: [],
       },
     });
+    values[keys.proveedores].push({
+      id: "supplier-ops",
+      name: "Fábrica <prueba>",
+    });
     await VSStorage.replaceValues(values);
     vidresReloadData();
     VSOperations.open("VS-OPS");
@@ -66,7 +70,16 @@ module.exports = async (page, context, root) => {
       .waitFor();
   };
   await dialog.locator('[data-op="order"]').click();
-  await dialog.locator('[name="proveedor"]').fill("Fábrica <prueba>");
+  await selectBySearch(
+    page,
+    "#operations-dialog [data-order-supplier]",
+    "Fábrica <prueba>",
+    "fabrica",
+  );
+  assert.equal(
+    await dialog.locator('[name="proveedor"]').inputValue(),
+    "Fábrica <prueba>",
+  );
   await dialog.locator('[name="entrega"]').fill("2026-11-12");
   await dialog.locator('[name="reviewed"]').check();
   await submit();

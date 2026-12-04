@@ -3,6 +3,7 @@
   const keys = {
     trabajos: "vidres-sosa-demo-v01",
     clientes: "vidres-clientes-v1",
+    proveedores: "vidres-proveedores-v1",
     presupuestos: "vs-quote-prototype-v1",
     tarifas: "vs-tariffs-prototype-v1",
     preciosMateriales: "vs-material-prices-v1",

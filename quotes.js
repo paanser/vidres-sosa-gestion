@@ -487,7 +487,7 @@
       suppliers
         .get(key)
         .options.push(
-          `<option value="${esc(entry.id)}" ${entry.id === selected ? "selected" : ""}>${esc(entry.name)}${length}${price}</option>`,
+          `<option value="${esc(entry.id)}" data-search-text="${esc(entry.reference)}" ${entry.id === selected ? "selected" : ""}>${esc(entry.name)}${length}${price}</option>`,
         );
     }
     const options = [...suppliers.values()]
@@ -501,7 +501,11 @@
       ? `<p data-material-purchase-date class="muted" hidden></p>
          <label>Cantidad (barras, cartuchos o unidades)<input name="quantity" type="number" min="1" max="1000000" step="1" value="1" required></label>`
       : `<label>Material<input name="name" maxlength="160" value="${esc(entry?.name)}" required></label>
-         <label>Proveedor<input name="supplier" maxlength="120" value="${esc(entry?.supplier ?? supplier)}" required></label>
+         <label>Proveedor<input name="supplier" list="material-suppliers" maxlength="120" value="${esc(entry?.supplier ?? supplier)}" required></label>
+         <datalist id="material-suppliers">${VSCatalog.suppliers()
+           .map((entry) => `<option value="${esc(entry.name)}"></option>`)
+           .join("")}</datalist>
+         <label>Referencia (opcional)<input name="reference" maxlength="100" value="${esc(entry?.reference)}"></label>
          <label>Familia<select name="category"><option value="">Sin clasificar</option>${VSUtils.materialCategories
            .map(
              (category) =>
@@ -651,6 +655,7 @@
             length > 1000)
         )
           throw Error("Indica un largo de barra válido en metros.");
+        const reference = fields.reference.value.trim();
         const entry = {
           id: existing?.id || crypto.randomUUID(),
           name,
@@ -658,15 +663,18 @@
           unit,
           price,
           date: fields.date.value,
+          ...(reference ? { reference } : {}),
           ...(fields.category.value ? { category: fields.category.value } : {}),
           ...(unit === "barra" ? { length } : {}),
         };
-        await VSStorage.write(
-          VSStorage.keys.preciosMateriales,
-          existing
-            ? prices.map((price) => (price.id === entry.id ? entry : price))
-            : [...prices, entry],
-        );
+        await VSStorage.updateValues((state) => {
+          const key = VSStorage.keys.preciosMateriales;
+          const list = (state[key] ??= []);
+          const index = list.findIndex((price) => price.id === entry.id);
+          if (existing && index < 0) throw Error("El producto ya no existe.");
+          if (index >= 0) list[index] = entry;
+          else list.push(entry);
+        });
         renderMaterialCatalog(false, entry.id);
         materialForm.querySelector("[data-material-status]").hidden = false;
         materialForm.querySelector("[data-material-status]").textContent =

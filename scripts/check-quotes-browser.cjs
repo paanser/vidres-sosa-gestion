@@ -816,6 +816,16 @@ module.exports = async function checkQuotes(page, context, root) {
   assert.equal(await page.locator("#tariff-glass-results tbody tr").count(), 1);
   await page.evaluate(() => vidresNavigate("proveedores"));
   assert.equal(await page.locator("#tariff-glass-search").count(), 0);
+  const supplierList = page.getByRole("region", {
+    name: "Lista de proveedores",
+  });
+  const productList = page.getByRole("region", { name: "Lista de productos" });
+  await supplierList
+    .getByText("Los proveedores aparecerán al registrar un producto.")
+    .waitFor();
+  await productList
+    .getByText("Todavía no hay productos registrados.")
+    .waitFor();
   await page.locator("#settings-material-prices").click();
   await catalog.locator('[name="name"]').fill("Barra 40x40 negro mate");
   await catalog.locator('[name="supplier"]').fill("Alzaga");
@@ -838,6 +848,13 @@ module.exports = async function checkQuotes(page, context, root) {
     await picker.getByRole("button", { name: /Barra 40x40/ }).click();
   };
   await catalog.getByRole("button", { name: "Cerrar" }).click();
+  await supplierList.getByText("Alzaga", { exact: true }).waitFor();
+  await supplierList.getByText("1 producto", { exact: true }).waitFor();
+  const product = productList.getByRole("button", { name: /Barra 40x40/ });
+  assert.match(
+    await product.textContent(),
+    /Alzaga · 44,00\s*€\/barra · 6,35 m/,
+  );
   await page.evaluate(() => vidresNavigate("presupuestos"));
   assert.equal(
     await page
@@ -881,12 +898,16 @@ module.exports = async function checkQuotes(page, context, root) {
   );
 
   await page.evaluate(() => vidresNavigate("proveedores"));
-  await page.locator("#settings-material-prices").click();
-  await selectBar("alzaga");
+  await product.click();
+  assert.equal(
+    await catalog.locator('[name="name"]').inputValue(),
+    "Barra 40x40 negro mate",
+  );
   await catalog.locator('[name="price"]').fill("49");
   await catalog.getByRole("button", { name: "Guardar precio" }).click();
   await catalog.getByText("Precio guardado.").waitFor();
   await catalog.getByRole("button", { name: "Cerrar" }).click();
+  await productList.getByRole("button", { name: /49,00\s*€\/barra/ }).waitFor();
   await page.evaluate(() => vidresNavigate("presupuestos"));
   assert.match(
     await lastLine.locator(".quote-material-result").textContent(),
@@ -915,6 +936,10 @@ module.exports = async function checkQuotes(page, context, root) {
   await catalog.getByRole("button", { name: "Eliminar material" }).click();
   await catalog.getByText("Material eliminado.").waitFor();
   await catalog.getByRole("button", { name: "Cerrar" }).click();
+  await productList
+    .getByText("Todavía no hay productos registrados.")
+    .waitFor();
+  assert.equal(await supplierList.getByText("Alzaga").count(), 0);
   await page.evaluate(() => vidresNavigate("presupuestos"));
   assert.match(
     await lastLine.locator(".quote-material-result").textContent(),

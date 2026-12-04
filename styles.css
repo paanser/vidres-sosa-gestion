@@ -6076,6 +6076,31 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   display: grid;
   gap: var(--vs-space-12);
 }
+.supplier-catalog-list {
+  display: grid;
+  gap: var(--vs-space-8);
+  list-style: none;
+  margin: var(--vs-space-12) 0 0;
+  padding: 0;
+}
+.supplier-catalog-list > li > button,
+.supplier-catalog-list > li:not(:has(> button)) {
+  display: grid;
+  gap: var(--vs-space-4);
+  padding: var(--vs-space-12);
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-8);
+  overflow-wrap: anywhere;
+}
+.supplier-catalog-list > li > button {
+  width: 100%;
+  text-align: left;
+  background: var(--vs-surface);
+  color: inherit;
+}
+.supplier-catalog-list small {
+  color: var(--vs-muted);
+}
 .price-sections > .panel {
   margin: 0;
   min-width: 0;

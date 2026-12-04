@@ -381,6 +381,54 @@
       </div>`;
   }
 
+  function supplierCatalog() {
+    const products = read(VSStorage.keys.preciosMateriales, []);
+    const compare = (a, b) => a.localeCompare(b, "es", { sensitivity: "base" });
+    const suppliers = new Map();
+    for (const { supplier } of products) {
+      const name = supplier.trim();
+      const key = name.toLocaleLowerCase("es");
+      if (!suppliers.has(key)) suppliers.set(key, { name, count: 0 });
+      suppliers.get(key).count++;
+    }
+    return `
+      <section class="panel" aria-labelledby="supplier-list-title">
+        <h2 id="supplier-list-title">Lista de proveedores</h2>
+        ${
+          suppliers.size
+            ? `<ul class="supplier-catalog-list">${[...suppliers.values()]
+                .sort((a, b) => compare(a.name, b.name))
+                .map(
+                  ({ name, count }) =>
+                    `<li><strong>${esc(name)}</strong><small>${count} ${count === 1 ? "producto" : "productos"}</small></li>`,
+                )
+                .join("")}</ul>`
+            : '<p class="muted">Los proveedores aparecerán al registrar un producto.</p>'
+        }
+      </section>
+      <section class="panel" aria-labelledby="product-list-title">
+        <h2 id="product-list-title">Lista de productos</h2>
+        <button type="button" class="primary" id="settings-material-prices">Gestionar materiales</button>
+        ${
+          products.length
+            ? `<ul class="supplier-catalog-list">${products
+                .sort(
+                  (a, b) =>
+                    compare(a.name, b.name) || compare(a.supplier, b.supplier),
+                )
+                .map(
+                  ({ id, name, supplier, price, unit, length }) =>
+                    `<li><button type="button" data-edit-material="${esc(id)}">
+                      <strong>${esc(name)}</strong>
+                      <small>${esc(supplier)} · ${euro(price)}/${esc(unit)}${unit === "barra" ? ` · ${Number(length).toLocaleString("es-ES", { maximumFractionDigits: 3 })} m` : ""}</small>
+                    </button></li>`,
+                )
+                .join("")}</ul>`
+            : '<p class="muted">Todavía no hay productos registrados.</p>'
+        }
+      </section>`;
+  }
+
   window.vidresToolsRender = (page) => {
     const root = document.querySelector("#content");
     if (!root) return;
@@ -391,11 +439,7 @@
       return;
     }
     if (page === "proveedores") {
-      root.innerHTML = `<section class="panel">
-        <h2>Catálogo de materiales</h2>
-        <p>Consulta y registra los precios de compra por proveedor.</p>
-        <button type="button" class="primary" id="settings-material-prices">Gestionar materiales</button>
-      </section>`;
+      root.innerHTML = `<div id="supplier-catalog">${supplierCatalog()}</div>`;
       return;
     }
     if (page === "herramientas" || page === "consultor" || page === "ajustes") {
@@ -428,8 +472,22 @@
   window.vidresToolsClick = async (e, navigate) => {
     const t = e.target.closest("button");
     if (!t) return false;
-    if (t.id === "settings-material-prices") {
-      window.vidresOpenMaterialPrices();
+    if (t.id === "settings-material-prices" || t.dataset.editMaterial) {
+      const host = t.closest("#supplier-catalog");
+      const id = t.dataset.editMaterial;
+      window.vidresOpenMaterialPrices(id);
+      document.querySelector("#quote-material-catalog").addEventListener(
+        "close",
+        () => {
+          if (!host.isConnected) return;
+          host.innerHTML = supplierCatalog();
+          const product =
+            id &&
+            host.querySelector(`[data-edit-material="${CSS.escape(id)}"]`);
+          (product || host.querySelector("#settings-material-prices")).focus();
+        },
+        { once: true },
+      );
       return true;
     }
     if (t.id === "cfg-logo-remove") {

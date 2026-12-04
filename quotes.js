@@ -526,12 +526,13 @@
     VSSelectSearch.init(materialForm);
   }
 
-  function openMaterialCatalog(insert) {
-    renderMaterialCatalog(insert);
+  function openMaterialCatalog(insert, selected) {
+    renderMaterialCatalog(insert, selected);
     materialDialog.showModal();
   }
 
-  window.vidresOpenMaterialPrices = () => openMaterialCatalog(false);
+  window.vidresOpenMaterialPrices = (selected) =>
+    openMaterialCatalog(false, selected);
 
   materialForm.addEventListener("change", (event) => {
     const fields = materialForm.elements;

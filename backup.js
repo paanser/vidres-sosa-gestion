@@ -274,9 +274,21 @@
             !text(q, "client") ||
             (q.job && !ids.has(q.job)) ||
             !Array.isArray(q.lines) ||
-            q.lines.some(
-              (l) =>
-                !l ||
+            q.lines.some((l) => {
+              if (!l) return true;
+              if (VSCalculations.isNonGlass(l)) {
+                if (!text(l, "description") || !l.description.trim())
+                  return true;
+                return l.kind === "material" && l.materialSnapshot
+                  ? !text(l.materialSnapshot, "name") ||
+                      !text(l.materialSnapshot, "unit") ||
+                      !Number.isFinite(Number(l.materialQuantity)) ||
+                      Number(l.materialQuantity) <= 0 ||
+                      !Number.isFinite(Number(l.materialSnapshot.price)) ||
+                      Number(l.materialSnapshot.price) < 0
+                  : !Number.isFinite(Number(l.amount)) || Number(l.amount) < 0;
+              }
+              return (
                 !Number.isFinite(Number(l.w)) ||
                 Number(l.w) <= 0 ||
                 !Number.isFinite(Number(l.h)) ||
@@ -284,8 +296,9 @@
                 !Number.isInteger(Number(l.qty || 1)) ||
                 Number(l.qty || 1) < 1 ||
                 !Number.isFinite(Number(l.price || 0)) ||
-                Number(l.price || 0) < 0,
-            ),
+                Number(l.price || 0) < 0
+              );
+            }),
         ))
     )
       throw Error("Presupuestos no válidos");

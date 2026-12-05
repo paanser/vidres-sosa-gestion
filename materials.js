@@ -131,15 +131,13 @@
           };
           items.push(product);
         });
-        if (keepOpen) {
-          form.reset();
-          form.elements.category.value = product.category;
-          form.elements.supplier.value = product.offers[0].supplier;
-          form.elements.date.value = dateToday();
-          form.querySelector("details").open = false;
-          form.elements.name.focus();
-          refresh();
-        }
+        form.reset();
+        form.elements.category.value = product.category;
+        form.elements.supplier.value = product.offers[0].supplier;
+        form.elements.date.value = dateToday();
+        form.querySelector("details").open = false;
+        refresh();
+        if (keepOpen) form.elements.name.focus();
         onSave(product);
       }),
     );

@@ -231,22 +231,27 @@ module.exports = async (page) => {
   );
   await page.locator('[data-remove="0"]').click();
   assert.equal(await page.locator(".quote-line").count(), 0);
-  await page.locator("#quote-add-material").click();
+  await page.evaluate(async () => {
+    const key = VSStorage.keys.presupuestos;
+    const quotes = VSStorage.read(key, []);
+    quotes.push({
+      id: "MATERIAL-LEGACY",
+      client: "Cliente materiales ficticio",
+      date: "2026-01-01",
+      status: "Borrador",
+      lines: [
+        { kind: "material", description: "Herrajes de aluminio", amount: 80 },
+      ],
+    });
+    await VSStorage.write(key, quotes);
+    await vidresQuoteOpenSaved("MATERIAL-LEGACY");
+  });
   await page.locator("#quote-add-concept").click();
   await page.locator("#quote-save").click();
   const materials = page.locator('[data-line="0"]');
   const labor = page.locator('[data-line="1"]');
-  assert.equal(await materials.locator(".quote-validation-error").count(), 2);
+  assert.equal(await materials.locator(".quote-validation-error").count(), 0);
   assert.equal(await labor.locator(".quote-validation-error").count(), 2);
-  assert.equal(
-    await materials
-      .locator("textarea")
-      .evaluate((el) => el === document.activeElement),
-    true,
-  );
-  await materials.locator("textarea").fill("Herrajes de aluminio");
-  assert.equal(await materials.locator(".quote-validation-error").count(), 1);
-  await materials.locator('[data-field="amount"]').fill("80");
   await materials.locator('[data-field="materialMargin"]').fill("25");
   assert.match(
     await materials.locator(".quote-material-result").textContent(),

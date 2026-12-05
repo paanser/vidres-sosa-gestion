@@ -3706,7 +3706,9 @@ body:not(.authenticated) > #quote-print {
     bottom: 0;
     z-index: 70;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns:
+      minmax(0, 0.8fr) minmax(0, 0.95fr) minmax(0, 1.25fr)
+      minmax(0, 1.2fr) minmax(0, 0.8fr);
     gap: var(--vs-space-4);
     padding: var(--vs-space-8) var(--vs-space-8)
       calc(var(--vs-space-8) + env(safe-area-inset-bottom, 0px));
@@ -3958,7 +3960,7 @@ input[data-measure] {
   color: var(--vs-error);
 }
 
-/* Navegación: cuatro destinos y ajustes en la cabecera. */
+/* Navegación principal y ajustes en la cabecera. */
 #nav button {
   display: flex;
   align-items: center;

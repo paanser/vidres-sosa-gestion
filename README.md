@@ -144,6 +144,14 @@ En Clientes → Editar ficha se puede guardar un recargo porcentual (por ejemplo
 
 La tarifa fija sustituye únicamente la venta del vidrio sobre la superficie facturable, incluido el metraje mínimo. Cantos, energía y conceptos adicionales se suman aparte; aluminio conserva su incremento propio. El coste original permanece en el desglose interno. Los PDF y mensajes utilizan los mismos totales del presupuesto.
 
+### Proveedores y materiales
+
+En **Proveedores**, usa **Guardar y añadir otro** para registrar varios productos sin volver a elegir categoría y proveedor. Desde cada ficha puedes guardar otras ofertas, comparar precios y marcar la preferida. En **Categorías y margen sugerido** puedes añadir o renombrar categorías y configurar un margen general opcional. Al abrir el catálogo o importar una copia antigua, cada registro con un solo proveedor pasa a ser un producto con una oferta.
+
+En el editor de presupuestos, **Añadir materiales** busca por producto, categoría o proveedor. Selecciona la oferta, indica la cantidad y revisa el margen y la presentación. Las barras introducidas en metros se prorratean según su largo. Puedes añadir varios materiales seguidos y ajustar las cantidades o los precios en la propia partida. El presupuesto guarda los datos de la oferta elegida.
+
+Los materiales incluidos se reparten entre las partidas de vidrio según sus m² facturables. Si aún no hay superficie de vidrio, se muestran por separado. La copia interna siempre detalla el coste, el margen y la venta de cada material.
+
 En móvil, un deslizamiento horizontal de al menos 80 px desde los primeros 24 px del borde izquierdo regresa a la sección anterior. Los gestos cortos, verticales, sobre controles o con un diálogo abierto no activan el retroceso. El borrador del presupuesto permanece en memoria al cambiar de sección.
 
 ### Hitos y búsqueda de expedientes

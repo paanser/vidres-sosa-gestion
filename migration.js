@@ -46,6 +46,7 @@
       const raw = localStorage.getItem(key),
         fallback = ["configuracion", "numeracion"].includes(name) ? {} : [];
       if (!raw) {
+        if (name === "preciosMateriales") continue;
         data[name] = fallback;
         continue;
       }
@@ -95,6 +96,15 @@
       "documents",
     ])
       if (data[k] !== undefined) after[k] = data[k];
+    if (data.preciosMateriales === undefined) {
+      after.configuracion = { ...after.configuracion };
+      for (const key of ["materialCategories", "materialMargin"])
+        if (
+          after.configuracion[key] === undefined &&
+          before.configuracion[key] !== undefined
+        )
+          after.configuracion[key] = before.configuracion[key];
+    }
     const current = new Map(before.trabajos.map((j) => [j.id, j])),
       conflicts = after.trabajos
         .filter(
@@ -106,7 +116,7 @@
       removed = before.trabajos
         .filter((j) => !after.trabajos.some((x) => x.id === j.id))
         .map((j) => j.id);
-    const summary = `La importación sustituirá los datos del servidor por los de esta copia.\n\n${after.trabajos.length} trabajos, ${after.clientes.length} clientes, ${after.mediciones.length} mediciones, ${after.presupuestos.length} presupuestos, ${after.photos.length} fotos y ${after.documents.length} documentos.\n\nTrabajos con contenido diferente: ${conflicts.slice(0, 30).join(", ") || "ninguno"}${conflicts.length > 30 ? "…" : ""}.\nTrabajos actuales ausentes en la copia: ${removed.slice(0, 30).join(", ") || "ninguno"}${removed.length > 30 ? "…" : ""}.\n\nAntes se descargará una copia completa del servidor. Los originales locales se conservarán. ¿Continuar?`;
+    const summary = `La importación sustituirá los datos del servidor por los de esta copia.\n\n${after.trabajos.length} trabajos, ${after.clientes.length} clientes, ${after.mediciones.length} mediciones, ${after.presupuestos.length} presupuestos, ${after.preciosMateriales.length} productos, ${after.photos.length} fotos y ${after.documents.length} documentos.\n\nTrabajos con contenido diferente: ${conflicts.slice(0, 30).join(", ") || "ninguno"}${conflicts.length > 30 ? "…" : ""}.\nTrabajos actuales ausentes en la copia: ${removed.slice(0, 30).join(", ") || "ninguno"}${removed.length > 30 ? "…" : ""}.\n\nAntes se descargará una copia completa del servidor. Los originales locales se conservarán. ¿Continuar?`;
     if (!confirm(summary)) return;
     VSBackup.download(
       await VSBackup.encode(before, true),

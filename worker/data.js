@@ -343,7 +343,11 @@ export function checked(values) {
         fail(400, "Opciones de PDF no válidas");
     }
     if (q.job && !jobs.has(q.job)) fail(400, "Presupuesto sin trabajo");
-    if (!Array.isArray(q.lines) || !q.lines.length || q.lines.length > 200)
+    if (
+      !Array.isArray(q.lines) ||
+      !q.lines.length ||
+      q.lines.filter((line) => line?.kind !== "material").length > 200
+    )
       fail(400, "Líneas no válidas");
     if (
       q.lines.reduce(
@@ -372,8 +376,8 @@ export function checked(values) {
       if (l.kind === "concept" || l.kind === "material") {
         text(l.description, 300, 1);
         if (!l.description.trim()) fail(400, "Descripción no válida");
-        if (l.kind === "material" && l.material != null) {
-          const material = l.material;
+        if (l.kind === "material" && l.materialSnapshot != null) {
+          const material = l.materialSnapshot;
           if (!object(material)) fail(400, "Material no válido");
           id(material.productId);
           id(material.offerId);
@@ -649,12 +653,25 @@ export function stateStatements(db, values) {
   );
   return statements;
 }
+function preserveMaterialCatalog(input, values, previous) {
+  const key = KEYS.preciosMateriales;
+  if (Object.hasOwn(input, key)) return;
+  values[key] = previous[key];
+  const config = values[KEYS.configuracion];
+  for (const field of ["materialCategories", "materialMargin"])
+    if (
+      config[field] === undefined &&
+      previous[KEYS.configuracion][field] !== undefined
+    )
+      config[field] = previous[KEYS.configuracion][field];
+}
 export async function saveState(req, db, auth, onNewJobs) {
   const b = await readJSON(req, 8_000_000);
   if (!Number.isSafeInteger(b.revision) || b.revision < 0)
     fail(400, "Revisión no válida");
   const values = checked(b.values),
     old = await state(db);
+  preserveMaterialCatalog(b.values, values, old.values);
   // Do not reuse identifiers of deleted quotations; serialize reservation with the data write.
   for (const [year, n] of Object.entries(old.values[KEYS.numeracion]))
     values[KEYS.numeracion][year] = Math.max(
@@ -942,6 +959,7 @@ export async function importsRoute(req, db, auth, path) {
   const jobs = new Set(values[KEYS.trabajos].map((j) => j.id));
   if (files.some((f) => !jobs.has(f.job_id))) fail(400, "Archivo sin trabajo");
   const old = await state(db);
+  preserveMaterialCatalog(b.values, values, old.values);
   for (const [year, n] of Object.entries(old.values[KEYS.numeracion]))
     values[KEYS.numeracion][year] = Math.max(
       n,

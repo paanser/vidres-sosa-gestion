@@ -5,6 +5,9 @@ on:
     paths:
       - .github/workflows/browser.yml
       - scripts/check-browser.cjs
+      - scripts/check-materials-browser.cjs
+      - materials.js
+      - material-catalog.js
       - scripts/check-quote-views-browser.cjs
       - milestones.js
       - scripts/check-milestones-browser.cjs
@@ -27,6 +30,9 @@ on:
     paths:
       - .github/workflows/browser.yml
       - scripts/check-browser.cjs
+      - scripts/check-materials-browser.cjs
+      - materials.js
+      - material-catalog.js
       - scripts/check-quote-views-browser.cjs
       - milestones.js
       - scripts/check-milestones-browser.cjs

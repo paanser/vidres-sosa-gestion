@@ -1,5 +1,9 @@
 "use strict";
 (function (root) {
+  const normalizePrice = (price) =>
+    typeof price === "string" && price.includes(",")
+      ? Number(price.replace(/\./g, "").replace(",", "."))
+      : price;
   function normalizeProduct(product) {
     if (Array.isArray(product.offers)) {
       if (product.offers.every((offer) => offer?.id)) return product;
@@ -20,7 +24,7 @@
           id: product.id,
           ...(supplierId ? { supplierId } : {}),
           supplier: supplier || "",
-          price,
+          price: normalizePrice(price),
           date: date ?? "",
           ...(product.reference != null
             ? { reference: product.reference }

@@ -269,17 +269,33 @@
       iva = round2((base * rate) / 100);
     return { base, iva, total: round2(base + iva) };
   }
+  function materialMeasure(line) {
+    if (line.kind !== "material" || !line.materialSnapshot) return null;
+    return {
+      quantity: num(line.materialQuantity),
+      unit:
+        line.materialSnapshot.unit === "barra" &&
+        line.materialQuantityUnit === "m"
+          ? "m"
+          : line.materialSnapshot.unit,
+    };
+  }
   function materialCost(line) {
-    if (!line.material) return num(line.amount);
-    const length = num(line.materialBarLength ?? line.material.barLength);
+    const measure = materialMeasure(line);
+    if (!measure) return num(line.amount);
+    const length = num(
+      line.materialBarLength ?? line.materialSnapshot.barLength,
+    );
     const meters =
-      line.material.unit === "barra" && line.materialQuantityUnit === "m";
+      line.materialSnapshot.unit === "barra" && measure.unit === "m";
     const quantity = meters
       ? length
-        ? num(line.materialQuantity) / length
+        ? measure.quantity / length
         : 0
-      : num(line.materialQuantity);
-    return quantity * num(line.materialUnitPrice ?? line.material.price);
+      : measure.quantity;
+    return (
+      quantity * num(line.materialUnitPrice ?? line.materialSnapshot.price)
+    );
   }
   const marginFactor = (rate, mode) =>
     mode === "sale"
@@ -334,14 +350,17 @@
             line.kind === "aluminum"
               ? line.aluminumMargin
               : line.materialMargin;
-          const cost = round2(
-            line.kind === "material" ? materialCost(line) : num(line.amount),
-          );
+          // Corrige el error de coma flotante al multiplicar cantidades por precios.
+          const round =
+            line.kind === "material" && line.materialSnapshot
+              ? (value) => round2(value + value * Number.EPSILON)
+              : round2;
+          const cost = round(materialCost(line));
           const mode =
             line.kind === "material" && line.materialMarginMode === "sale"
               ? "sale"
               : "cost";
-          const sale = round2(cost * marginFactor(num(rate), mode));
+          const sale = round(cost * marginFactor(num(rate), mode));
           return {
             ...calc({}, {}),
             cost,
@@ -454,6 +473,7 @@
   }
   const api = {
     customerExtra,
+    materialMeasure,
     materialCost,
     glassMarginMode,
     isNonGlass,

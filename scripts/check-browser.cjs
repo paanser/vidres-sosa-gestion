@@ -297,6 +297,12 @@ async function checkMobileFields(page) {
     "PASS inicio personal: ocultar bloques, recargar, calendario y restablecer",
   );
   console.log("PASS login, cambio obligatorio y carga privada");
+  if (process.env.MATERIALS_ONLY === "1") {
+    await require("./check-materials-browser.cjs")(page);
+    assert.deepEqual(errors, []);
+    await browser.close();
+    return;
+  }
   if (process.env.SURCHARGES_ONLY === "1") {
     await require("./check-surcharges-browser.cjs")(page);
     assert.deepEqual(errors, []);
@@ -316,7 +322,7 @@ async function checkMobileFields(page) {
     await page
       .locator("#nav [data-page]")
       .evaluateAll((nodes) => nodes.map((node) => node.dataset.page)),
-    ["inicio", "trabajos", "presupuestos", "clientes"],
+    ["inicio", "trabajos", "presupuestos", "proveedores", "clientes"],
   );
   assert.equal(await page.locator(".global-text-controls").count(), 0);
   assert.equal(await page.locator("[data-text-scale]").count(), 0);
@@ -526,6 +532,7 @@ async function checkMobileFields(page) {
   await require("./check-quote-views-browser.cjs")(page, context, root);
   await require("./check-quote-document-browser.cjs")(page, context, root);
   await require("./check-aluminum-browser.cjs")(page);
+  await require("./check-materials-browser.cjs")(page);
 
   await page.evaluate(async () => {
     await VSStorage.write(VSStorage.keys.clientes, [
@@ -696,7 +703,7 @@ async function checkMobileFields(page) {
           };
         }),
       );
-      assert.equal(tabs.length, 4);
+      assert.equal(tabs.length, 5);
       assert.ok(
         tabs.every(
           (tab) =>

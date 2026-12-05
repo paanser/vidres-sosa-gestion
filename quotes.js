@@ -740,7 +740,7 @@
     );
   }
   function materialQuantityFields(line) {
-    const { unit, barLength } = line.material;
+    const { unit, barLength } = line.materialSnapshot;
     const bar = unit === "barra";
     return `${materialNumber("materialQuantity", bar ? "Cantidad" : `Cantidad (${esc(unit)})`, line.materialQuantity, true)}
       ${
@@ -766,8 +766,10 @@
         field("materialQuantity"),
         "Introduce una cantidad entre 0,000001 y 1.000.000.",
       );
-    if (line.material.unit === "barra") {
-      const length = num(line.materialBarLength ?? line.material.barLength);
+    if (line.materialSnapshot.unit === "barra") {
+      const length = num(
+        line.materialBarLength ?? line.materialSnapshot.barLength,
+      );
       if (
         (line.materialQuantityUnit === "m" ||
           String(line.materialBarLength ?? "").trim()) &&
@@ -817,7 +819,7 @@
       const mode = VSCalculations.glassMarginMode(pricing(quote));
       const suggested = config().materialMargin;
       fields.innerHTML =
-        materialQuantityFields({ material: product }) +
+        materialQuantityFields({ materialSnapshot: product }) +
         materialPricingFields({
           materialMarginMode: mode,
           materialMargin:
@@ -854,7 +856,7 @@
       const line = {
         kind: "material",
         description: product.name,
-        material: {
+        materialSnapshot: {
           productId: product.id,
           offerId: offer.id,
           name: product.name,
@@ -894,10 +896,7 @@
         notice.textContent = `${line.description} añadido al presupuesto.`;
         renderMaterialCatalog();
         picker.querySelector("button")?.focus();
-      } else {
-        dialog.close();
-        document.querySelector("#quote-add-material")?.focus();
-      }
+      } else dialog.close();
     });
     notice.textContent = "";
     create.closest("details").open = false;
@@ -912,7 +911,14 @@
     });
     renderMaterialCatalog();
     dialog.showModal();
+    (
+      picker.querySelector("button") ||
+      create.closest("details").querySelector("summary")
+    ).focus();
   }
+  materialDialog?.addEventListener("close", () => {
+    document.querySelector("#quote-add-material")?.focus();
+  });
   materialDialog?.addEventListener("cancel", (event) => {
     if (materialDialog.querySelector("[data-saving]")) event.preventDefault();
   });
@@ -930,16 +936,16 @@
       <div class="quote-fields"><label>Descripción para el cliente<textarea data-field="description" maxlength="3000" rows="4" placeholder="Puerta de aluminio, dos hojas, acabado blanco…">${esc(l.description || "")}</textarea></label><label>Coste de fábrica (€ sin IVA, por toda la línea)<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(l.amount ?? "")}"></label><label>Incremento sobre coste de aluminio (%)<input type="number" min="0" max="10000" step="0.01" data-field="aluminumMargin" value="${esc(l.aluminumMargin ?? 0)}"></label></div><div class="quote-aluminum-result">Venta sin IVA: ${money(a.sale)}</div></div>`;
     }
     if (l.kind === "material") {
-      const costFields = l.material
+      const costFields = l.materialSnapshot
         ? materialQuantityFields(l) +
           materialNumber(
             "materialUnitPrice",
-            `Precio de compra (€/${esc(l.material.unit)}, sin IVA)`,
-            l.materialUnitPrice ?? l.material.price,
+            `Precio de compra (€/${esc(l.materialSnapshot.unit)}, sin IVA)`,
+            l.materialUnitPrice ?? l.materialSnapshot.price,
             true,
           )
         : materialNumber("amount", "Coste de la partida (€ sin IVA)", l.amount);
-      return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.material}${l.material ? " · " + esc(l.material.supplier) : ""}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción para el cliente<textarea data-field="description" maxlength="300" rows="2">${esc(l.description || "")}</textarea></label>${costFields}${materialPricingFields(l)}</div><div class="quote-material-result">${materialResult(a, l)}</div></div>`;
+      return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.material}${l.materialSnapshot ? " · " + esc(l.materialSnapshot.supplier) : ""}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción para el cliente<textarea data-field="description" maxlength="300" rows="2">${esc(l.description || "")}</textarea></label>${costFields}${materialPricingFields(l)}</div><div class="quote-material-result">${materialResult(a, l)}</div></div>`;
     }
     if (l.kind === "concept")
       return `<div class="quote-line quote-concept" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.concept}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción libre<textarea data-field="description" maxlength="300" rows="2" placeholder="Ej.: montaje, reparación, transporte…">${esc(l.description || "")}</textarea></label><label>Importe de la partida (€ sin IVA)<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(l.amount ?? "")}"></label></div><p>Importe por todo el concepto, sin medidas ni tarifa. Sin margen; se presenta por separado al cliente.</p></div>`;
@@ -1169,7 +1175,7 @@
             field("description"),
             "Escribe la descripción para el cliente.",
           );
-        if (line.material) materialInputIssues(line, field, issue);
+        if (line.materialSnapshot) materialInputIssues(line, field, issue);
         else if (!String(line.amount ?? "").trim())
           issue(field("amount"), "Introduce el importe de la partida.");
         else if (needsSalePrice && !num(line.amount))
@@ -1357,7 +1363,7 @@
       const i = list.findIndex((q) => q.id === draft.id),
         copy = structuredClone(draft);
       for (const line of copy.lines) {
-        if (line.kind !== "material") continue;
+        if (line.kind !== "material" || !line.materialSnapshot) continue;
         for (const key of [
           "materialQuantity",
           "materialUnitPrice",

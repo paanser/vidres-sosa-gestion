@@ -475,6 +475,10 @@ module.exports = async (page) => {
   await dialog
     .getByRole("button", { name: "Añadir y cerrar", exact: true })
     .click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    () => document.activeElement?.id === "quote-add-material",
+  );
   const barandaQuoteResult = page.locator(".quote-material-result");
   assert.match(
     await barandaQuoteResult.textContent(),

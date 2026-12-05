@@ -999,7 +999,9 @@
     ).focus();
   }
   materialDialog?.addEventListener("close", () => {
-    document.querySelector("#quote-add-material")?.focus();
+    document
+      .querySelector("#quote-add-material")
+      ?.focus({ preventScroll: true });
   });
   materialDialog?.addEventListener("cancel", (event) => {
     if (materialDialog.querySelector("[data-saving]")) event.preventDefault();

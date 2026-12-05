@@ -718,6 +718,27 @@
   function materialNumber(field, label, value = "", required = false) {
     return `<label>${label}<input type="text" inputmode="decimal" data-price-input data-field="${field}" value="${esc(value)}" ${required ? "required" : ""}></label>`;
   }
+  function materialPricingFields(line) {
+    const overSale = line.materialMarginMode === "sale";
+    return `${materialNumber("materialMargin", `Margen sobre ${overSale ? "venta" : "coste"} (%) · vacío sin margen`, line.materialMargin)}
+      <label>¿Incluir en el precio del vidrio o mostrar por separado?
+        <select data-field="extraMode">
+          <option value="separate">Mostrar por separado</option>
+          <option value="included" ${line.extraMode === "included" ? "selected" : ""}>Incluir en el precio del vidrio</option>
+        </select>
+      </label>`;
+  }
+  function materialResult(result, line) {
+    const summary = `Coste: ${money(result.cost)} · Margen añadido: ${money(result.margin)} · Venta sin IVA: ${money(result.sale)}`;
+    return (
+      summary +
+      (line.extraMode !== "included"
+        ? ""
+        : result.includedInGlass
+          ? " · Incluido en el precio del vidrio"
+          : " · Sin superficie de vidrio, se muestra por separado")
+    );
+  }
   function materialQuantityFields(line) {
     const { unit, barLength } = line.material;
     const bar = unit === "barra";
@@ -730,6 +751,13 @@
       </select></label>${materialNumber("materialBarLength", "Largo de barra (m)", line.materialBarLength ?? barLength)}`
           : ""
       }`;
+  }
+  function materialMarginIssues(line, field, issue) {
+    const margin = num(field.value);
+    if (line.materialMarginMode === "sale" && margin >= 100)
+      issue(field, "El margen sobre venta debe ser inferior al 100 %.");
+    else if (margin > 10000)
+      issue(field, "Introduce un margen de hasta 10.000 %.");
   }
   function materialInputIssues(line, field, issue) {
     const qty = num(line.materialQuantity);
@@ -786,7 +814,16 @@
             `<option value="${esc(offer.id)}" ${offer.id === preferred.id ? "selected" : ""}>${esc(VSCatalog.supplierLabel(offer))} · ${esc(VSCatalog.priceLabel(product, offer))}${offer.date ? " · " + esc(offer.date) : ""}</option>`,
         )
         .join("")}</select></label>`;
-      fields.innerHTML = materialQuantityFields({ material: product });
+      const mode = VSCalculations.glassMarginMode(pricing(quote));
+      const suggested = config().materialMargin;
+      fields.innerHTML =
+        materialQuantityFields({ material: product }) +
+        materialPricingFields({
+          materialMarginMode: mode,
+          materialMargin:
+            mode === "sale" && num(suggested) >= 100 ? "" : suggested,
+          extraMode: quote.materialExtraMode,
+        });
       submit.hidden = false;
     }
     function renderMaterialCatalog(selectedId = "") {
@@ -829,7 +866,9 @@
             : {}),
         },
         materialQuantity: num(field("materialQuantity").value),
-        materialMargin: 0,
+        materialMarginMode: VSCalculations.glassMarginMode(pricing(quote)),
+        materialMargin: field("materialMargin").value.trim(),
+        extraMode: field("extraMode").value,
       };
       if (product.unit === "barra") {
         line.materialQuantityUnit = field("materialQuantityUnit").value;
@@ -837,15 +876,18 @@
         line.materialBarLength = length === "" ? "" : num(length);
       }
       let error;
-      materialInputIssues(line, field, (input, message) => {
+      const issue = (input, message) => {
         error ||= { input, message };
-      });
+      };
+      materialInputIssues(line, field, issue);
+      materialMarginIssues(line, field("materialMargin"), issue);
       if (error) {
         notice.textContent = error.message;
         error.input.focus();
         return;
       }
-      draft.lines.push(line);
+      quote.materialExtraMode = line.extraMode;
+      quote.lines.push(line);
       dropEmptyGlass();
       sync();
       if (event.submitter?.value === "keep") {
@@ -897,7 +939,7 @@
             true,
           )
         : materialNumber("amount", "Coste de la partida (€ sin IVA)", l.amount);
-      return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.material}${l.material ? " · " + esc(l.material.supplier) : ""}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción para el cliente<textarea data-field="description" maxlength="300" rows="2">${esc(l.description || "")}</textarea></label>${costFields}${materialNumber("materialMargin", "Margen sobre coste de esta partida (%)", l.materialMargin ?? 0)}</div><div class="quote-material-result">Venta sin IVA: ${money(a.sale)}</div></div>`;
+      return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.material}${l.material ? " · " + esc(l.material.supplier) : ""}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción para el cliente<textarea data-field="description" maxlength="300" rows="2">${esc(l.description || "")}</textarea></label>${costFields}${materialPricingFields(l)}</div><div class="quote-material-result">${materialResult(a, l)}</div></div>`;
     }
     if (l.kind === "concept")
       return `<div class="quote-line quote-concept" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.concept}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción libre<textarea data-field="description" maxlength="300" rows="2" placeholder="Ej.: montaje, reparación, transporte…">${esc(l.description || "")}</textarea></label><label>Importe de la partida (€ sin IVA)<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(l.amount ?? "")}"></label></div><p>Importe por todo el concepto, sin medidas ni tarifa. Sin margen; se presenta por separado al cliente.</p></div>`;
@@ -922,7 +964,7 @@
       )}</select></label><label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>${weightFields(l)}${l.doubleGlazing ? pieceSurchargeFields(l) + (i === draft.lines.findIndex((line) => line.doubleGlazing) ? surchargeFields() : "") : supplementFields(l)}${edgeFields(l)}<div class="quote-fields quote-extras"><h4>Concepto adicional (opcional)</h4><label>Descripción del concepto adicional<input data-field="extraDescription" maxlength="160" placeholder="Ej.: montaje, transporte, herrajes" value="${esc(l.extraDescription || "")}"></label><label>Coste adicional (€ por toda esta línea)<input type="text" inputmode="decimal" data-price-input data-field="extraAmount" value="${esc(l.extraAmount ?? "")}"></label><label>Presentación al cliente<select data-field="extraMode"><option value="description" ${l.extraMode === "description" ? "selected" : ""}>Mostrar descripción debajo del vidrio, con el precio incluido</option><option value="included" ${!["description", "separate"].includes(l.extraMode) ? "selected" : ""}>Solo uso interno, con el precio incluido</option><option value="separate" ${l.extraMode === "separate" ? "selected" : ""}>Como concepto separado</option></select></label></div><div class="quote-result">${lineResult(a, l)}</div></div>`;
   }
   function lineResult(c, line) {
-    const sale = `<p class="quote-line-sale"><strong>Precio de esta partida sin IVA: ${money(c.glassSale)}</strong>${c.energySale ? `<br>Recargo energético separado sin IVA: ${money(c.energySale)}` : ""}${c.separate && c.extraSale ? `<br>Concepto separado sin IVA: ${money(c.extraSale)}` : ""}${c.energySale || c.extraSale ? `<br>Total de la partida sin IVA: ${money(c.sale)}` : ""}</p>`;
+    const sale = `<p class="quote-line-sale"><strong>Precio de esta partida sin IVA: ${money(c.glassSale)}</strong>${c.energySale ? `<br>Recargo energético separado sin IVA: ${money(c.energySale)}` : ""}${c.separate && c.extraSale ? `<br>Concepto separado sin IVA: ${money(c.extraSale)}` : ""}${c.includedMaterialSale ? `<br>Materiales incluidos: ${money(c.includedMaterialSale)}` : ""}${c.energySale || c.extraSale ? `<br>Total de la partida sin IVA: ${money(c.sale + (c.includedMaterialSale || 0))}` : ""}</p>`;
     return `${sale}${surchargeResult(c)}<div class="quote-line-metrics"><span>Peso vidrio: ${c.thickness ? c.weight.toFixed(2) + " kg" : "pendiente de espesor"}</span><span>Real: ${measures(c.w, c.h)} · ${c.real.toFixed(4)} m²</span><span>Aplicada: ${measures(c.aw, c.ah)} · ${c.area.toFixed(4)} m²</span><span>Canto: ${c.ml.toFixed(2)} ml × ${c.edgeParts} pieza(s) de vidrio · Unidades: ${c.qty} · Canto total: ${(c.ml * c.edgeParts * c.qty).toFixed(2)} ml</span><span>Coste de vidrio y cantos: ${money(c.total - c.energy - c.surcharge - c.supplementTotal)}</span><span>Importe del pulido: ${money(c.ml * c.edgeParts * c.qty * num(line?.edgePrice))} sin IVA</span>${pricing(draft).energyDisabled === true ? "" : c.thickness ? `<span>Recargo energético: ${money(c.energy)} sin IVA${pricing(draft).energyMode === "kg" ? ` (${c.weight.toFixed(2)} kg × ${VSUtils.energyMoney(num(pricing(draft).energy))}/kg)` : ""}</span>` : "<span>Recargo energético pendiente: indica el espesor del vidrio.</span>"}</div>`;
   }
   function totalResult(breakdown) {
@@ -1136,12 +1178,14 @@
         const lineMargin = field(
           line.kind === "material" ? "materialMargin" : "aluminumMargin",
         );
-        if (lineMargin && !lineMargin.value.trim())
+        if (line.kind === "material")
+          materialMarginIssues(line, lineMargin, issue);
+        else if (lineMargin && !lineMargin.value.trim())
           issue(
             lineMargin,
             "Introduce el margen de la partida (0 % si no aplicas margen).",
           );
-        limits(lineMargin, 10000);
+        if (line.kind === "aluminum") limits(lineMargin, 10000);
         return;
       }
       for (const key of ["w", "h"]) {
@@ -1313,7 +1357,7 @@
       const i = list.findIndex((q) => q.id === draft.id),
         copy = structuredClone(draft);
       for (const line of copy.lines) {
-        if (line.kind !== "material" || !line.material) continue;
+        if (line.kind !== "material") continue;
         for (const key of [
           "materialQuantity",
           "materialUnitPrice",
@@ -1657,6 +1701,12 @@
     }
     fromForm();
     const el = e.target.closest(".quote-line");
+    if (
+      el &&
+      e.target.dataset.field === "extraMode" &&
+      draft.lines[Number(el.dataset.line)].kind === "material"
+    )
+      draft.materialExtraMode = e.target.value;
     if (el && ["edgeMode", "edgeTariff"].includes(e.target.dataset.field)) {
       const l = draft.lines[Number(el.dataset.line)];
       if (l.edgeMode === "tariff") l.edgePrice = edgeTariff(l)?.edge ?? "";
@@ -1735,8 +1785,10 @@
         el.querySelector(".quote-aluminum-result").textContent =
           "Venta sin IVA: " + money(breakdown.lines[i].sale);
       else if (line.kind === "material")
-        el.querySelector(".quote-material-result").textContent =
-          "Venta sin IVA: " + money(breakdown.lines[i].sale);
+        el.querySelector(".quote-material-result").textContent = materialResult(
+          breakdown.lines[i],
+          line,
+        );
       else if (!isNonGlass(line))
         el.querySelector(".quote-result").innerHTML = lineResult(
           breakdown.lines[i],

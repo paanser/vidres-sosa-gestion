@@ -308,6 +308,11 @@ export function checked(values) {
       seguimiento: 40,
       observations: 3000,
     });
+    if (
+      q.materialExtraMode != null &&
+      !["included", "separate"].includes(q.materialExtraMode)
+    )
+      fail(400, "Presentación del material no válida");
     if (q.clientSource != null && q.clientSource !== "quote")
       fail(400, "Origen de cliente no válido");
     if (q.clientData != null) {
@@ -392,7 +397,29 @@ export function checked(values) {
           }
           number(calculations.materialCost(l));
         } else number(l.amount);
-        if (l.kind === "material") number(l.materialMargin ?? 0, 0, 10000);
+        if (l.kind === "material") {
+          if (
+            l.extraMode != null &&
+            !["description", "included", "separate"].includes(l.extraMode)
+          )
+            fail(400, "Presentación del material no válida");
+          if (
+            l.materialMarginMode != null &&
+            !["cost", "sale"].includes(l.materialMarginMode)
+          )
+            fail(400, "Tipo de margen del material no válido");
+          if (l.materialMargin != null && l.materialMargin !== "") {
+            number(l.materialMargin, 0, 10000);
+            if (
+              l.materialMarginMode === "sale" &&
+              Number(l.materialMargin) >= 100
+            )
+              fail(
+                400,
+                "El margen sobre venta del material debe ser inferior al 100 %",
+              );
+          }
+        }
         return;
       }
       if (l.kind != null) fail(400, "Tipo de línea no válido");

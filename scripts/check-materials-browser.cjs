@@ -484,11 +484,38 @@ module.exports = async (page) => {
     await barandaQuoteResult.textContent(),
     /Coste: 78,40.*Margen añadido: 19,60.*Venta sin IVA: 98,00/,
   );
-  await page.locator("#quote-save").click();
-  const savedBaranda = await page.waitForFunction(() =>
-    VSStorage.read(VSStorage.keys.presupuestos, []).find(
-      (quote) => quote.client === "Cliente margen de Baranda",
-    ),
+  const barandaClient = "Cliente margen de Baranda";
+  const savedBarandaResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/state") &&
+      response.request().method() === "PUT" &&
+      response
+        .request()
+        .postDataJSON()
+        .values["vs-quote-prototype-v1"]?.some(
+          (quote) => quote.client === barandaClient,
+        ),
+    { timeout: 10000 },
+  );
+  const [response] = await Promise.all([
+    savedBarandaResponse,
+    page.locator("#quote-save").press("Enter"),
+  ]).catch(async (error) => {
+    const feedback = await page
+      .locator(".vs-notices, .quote-validation-error")
+      .allTextContents();
+    throw Error(
+      `No se recibió el guardado de Baranda. ${feedback.filter(Boolean).join(" ")}`,
+      { cause: error },
+    );
+  });
+  assert.equal(response.status(), 200, await response.text());
+  const savedBaranda = await page.waitForFunction(
+    (client) =>
+      VSStorage.read(VSStorage.keys.presupuestos, []).find(
+        (quote) => quote.client === client,
+      ),
+    barandaClient,
   );
   const [barandaLine] = (await savedBaranda.jsonValue()).lines;
   assert.equal(barandaLine.materialSnapshot.price, 78.4);

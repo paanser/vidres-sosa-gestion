@@ -470,9 +470,8 @@
           if (index >= 0) records[index] = updated;
           else records.push(updated);
           if (editing) {
-            state[productKey] = products.map(normalizeProduct);
-            for (const product of state[productKey])
-              for (const offer of product.offers)
+            for (const product of products)
+              for (const offer of product.offers || [product])
                 if (
                   (record.id && offer.supplierId === record.id) ||
                   supplierKey(supplierName(offer)) === oldName

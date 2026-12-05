@@ -484,7 +484,7 @@
     const previousMeasures = document.querySelector("#quote-measures");
     document.querySelector("#content").innerHTML = `${toolbar()}
  <section class="panel quote-editor"><h2>Presupuesto · ${esc(draft.id || "Sin guardar")}</h2><p class="quote-intro">Completa el cliente y las piezas; después revisa los precios y el total.</p><section class="quote-form-section"><h3><span class="quote-step">1</span> Cliente y presupuesto</h3><div class="quote-fields">${clientPicker()}<label>Cliente · escribe para buscar<input id="quote-client" type="search" autocomplete="off" aria-controls="quote-client-matches" maxlength="100" value="${esc(draft.client)}"></label><div id="quote-client-matches" class="quote-client-matches" role="group" aria-label="Coincidencias de clientes"></div><datalist id="quote-clients">${(window.vidresClientNames?.() || []).map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist><label>Parte relacionado<select id="quote-job" data-search-select="Cliente, referencia o dirección"><option value="">Sin vincular</option>${jobs.map((j) => VSSelectSearch.jobOption(j, draft.job)).join("")}</select></label><label>Estado<select id="quote-status">${statuses.map((s) => `<option ${s === (draft.status || "Borrador") ? "selected" : ""}>${s}</option>`).join("")}</select></label></div>
- ${customerFields()}</section><section class="quote-form-section" aria-labelledby="quote-lines-title"><h3 id="quote-lines-title" tabindex="-1"><span class="quote-step">2</span> Partidas del presupuesto</h3>${firstGlass === -1 ? measures : ""}<div id="quote-lines">${draft.lines.map((line, i) => row(line, i, breakdown.lines[i], i === firstGlass ? measures : "")).join("")}</div><div class="quote-add-actions"><button type="button" class="quote-add-action" id="quote-add-aluminum">+ Añadir aluminio con dibujo</button><button type="button" class="quote-add-action" id="quote-add-concept">+ Añadir concepto libre / Mano de obra</button><button type="button" class="quote-add-action" id="quote-add-material">+ Añadir materiales</button></div></section><button type="button" class="quote-add-action" id="quote-add">+ Añadir otro vidrio</button><section class="quote-form-section"><h3><span class="quote-step">3</span> Precios y condiciones de cálculo</h3><div class="quote-margin"><label>Modo de precio del vidrio<select id="quote-price-mode" data-search-select="Margen, recargo o tarifa"><option value="markup" ${pricing(draft).priceMode !== "fixed" ? "selected" : ""}>Margen sobre coste del vidrio</option><option value="fixed" ${pricing(draft).priceMode === "fixed" ? "selected" : ""}>Tarifa de venta por m²</option></select></label><label>Tarifa de venta del vidrio (€/m²)<input id="quote-fixed-price" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).fixedPrice ?? "")}"></label><p>Perfil copiado del cliente al seleccionarlo; editable solo para esta oferta. La tarifa fija sustituye el precio de venta del vidrio, con cantos, extras y, si está activado, recargo energético aparte.</p><label>Margen sobre coste del vidrio (%)<input id="quote-margin" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).margin || "")}"></label><p>Este porcentaje se aplica solo al vidrio, sobre el coste del cristal, del canto pulido y de los recargos del vidrio. El aluminio y los materiales tienen su propio margen por partida. La mano de obra y los conceptos libres se cobran por el importe indicado. Los márgenes se muestran en la copia interna.</p>${pricing(draft).marginScope !== "glass" && num(pricing(draft).margin) ? "<p>Al editar este presupuesto anterior, el porcentaje se calculará sobre el coste del cristal, del canto pulido y de los recargos.</p>" : ""}</div>${minimumAreaFields()}${energyFields()}</section><div class="quote-total"><h3 class="quote-total-title">Resumen del presupuesto</h3><div class="quote-total-breakdown">${totalResult(breakdown)}</div></div>${documentFields()}<div class="quote-toolbar"><button type="button" class="primary" id="quote-save">Guardar presupuesto</button><button type="button" id="quote-whatsapp">Enviar por WhatsApp</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quote-pdf-internal">PDF interno · Vidres Sosa</button>${window.VSFacturaDirecta?.button(list.find((q) => q.id === draft.id)?.id) || ""}</div></section>
+ ${customerFields()}</section><section class="quote-form-section" aria-labelledby="quote-lines-title"><h3 id="quote-lines-title" tabindex="-1"><span class="quote-step">2</span> Partidas del presupuesto</h3>${firstGlass === -1 ? measures : ""}<div id="quote-lines">${draft.lines.map((line, i) => row(line, i, breakdown.lines[i], i === firstGlass ? measures : "")).join("")}</div><div class="quote-add-actions"><button type="button" class="quote-add-action" id="quote-add-aluminum">+ Añadir aluminio con dibujo</button><button type="button" class="quote-add-action" id="quote-add-concept">+ Añadir concepto libre / Mano de obra</button><button type="button" class="quote-add-action" id="quote-add-material">+ Añadir material</button></div></section><button type="button" class="quote-add-action" id="quote-add">+ Añadir vidrio</button><section class="quote-form-section"><h3><span class="quote-step">3</span> Precios y condiciones de cálculo</h3><div class="quote-margin"><label>Modo de precio del vidrio<select id="quote-price-mode" data-search-select="Margen, recargo o tarifa"><option value="markup" ${pricing(draft).priceMode !== "fixed" ? "selected" : ""}>Margen sobre coste del vidrio</option><option value="fixed" ${pricing(draft).priceMode === "fixed" ? "selected" : ""}>Tarifa de venta por m²</option></select></label><label>Tarifa de venta del vidrio (€/m²)<input id="quote-fixed-price" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).fixedPrice ?? "")}"></label><p>Perfil copiado del cliente al seleccionarlo; editable solo para esta oferta. La tarifa fija sustituye el precio de venta del vidrio, con cantos, extras y, si está activado, recargo energético aparte.</p><label>Margen sobre coste del vidrio (%)<input id="quote-margin" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).margin || "")}"></label><p>Este porcentaje se aplica solo al vidrio, sobre el coste del cristal, del canto pulido y de los recargos del vidrio. El aluminio y los materiales tienen su propio margen por partida. La mano de obra y los conceptos libres se cobran por el importe indicado. Los márgenes se muestran en la copia interna.</p>${pricing(draft).marginScope !== "glass" && num(pricing(draft).margin) ? "<p>Al editar este presupuesto anterior, el porcentaje se calculará sobre el coste del cristal, del canto pulido y de los recargos.</p>" : ""}</div>${minimumAreaFields()}${energyFields()}</section><div class="quote-total"><h3 class="quote-total-title">Resumen del presupuesto</h3><div class="quote-total-breakdown">${totalResult(breakdown)}</div></div>${documentFields()}<div class="quote-toolbar"><button type="button" class="primary" id="quote-save">Guardar presupuesto</button><button type="button" id="quote-whatsapp">Enviar por WhatsApp</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quote-pdf-internal">PDF interno · Vidres Sosa</button>${window.VSFacturaDirecta?.button(list.find((q) => q.id === draft.id)?.id) || ""}</div></section>
  ${savedPanel(list)}`;
     const panel = document.querySelector("#quote-measures");
     if (panel && previousMeasures?.dataset.job === draft.job) {
@@ -813,6 +813,15 @@
     const quote = draft;
     const form = dialog.querySelector("#quote-material-form");
     const picker = form.querySelector("[data-material-picker]");
+    const supplierFilter = form.querySelector("#quote-material-supplier");
+    const categoryFilter = form.querySelector("#quote-material-category");
+    const option = (value) =>
+      `<option value="${esc(value)}">${esc(value)}</option>`;
+    const filterOptions = (values) =>
+      [...new Set(values.filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "es"))
+        .map(option)
+        .join("");
     const offerHost = form.querySelector("[data-material-offer]");
     const fields = form.querySelector("[data-material-quantity]");
     const submit = form.querySelector("[data-material-submit]");
@@ -857,19 +866,57 @@
       submit.hidden = false;
     }
     function renderMaterialCatalog(selectedId = "") {
-      items = VSCatalog.products().sort((a, b) =>
-        a.name.localeCompare(b.name, "es"),
-      );
+      const catalog = VSCatalog.products();
+      for (const [select, empty, values] of [
+        [
+          supplierFilter,
+          "Todos los proveedores",
+          catalog.flatMap((item) => item.offers.map(VSCatalog.supplierLabel)),
+        ],
+        [
+          categoryFilter,
+          "Todas las categorías",
+          catalog.map((item) => item.category),
+        ],
+      ]) {
+        const previous = select.value;
+        select.innerHTML =
+          `<option value="">${empty}</option>` + filterOptions(values);
+        select.value = values.includes(previous) ? previous : "";
+      }
+      items = catalog
+        .filter(
+          (item) =>
+            !categoryFilter.value || item.category === categoryFilter.value,
+        )
+        .map((item) =>
+          supplierFilter.value
+            ? {
+                ...item,
+                offers: item.offers.filter(
+                  (offer) =>
+                    VSCatalog.supplierLabel(offer) === supplierFilter.value,
+                ),
+              }
+            : item,
+        )
+        .filter((item) => item.offers.length)
+        .sort((a, b) => a.name.localeCompare(b.name, "es"));
       product = items.find((item) => item.id === selectedId);
       picker.innerHTML = items.length
         ? `<label>Producto<select data-search-select="Buscar producto, categoría o proveedor" id="quote-material-product">
         <option value="" hidden>Selecciona un producto</option>
         ${items.map((item) => `<option value="${esc(item.id)}" data-search-detail="${esc([item.category, ...new Set(item.offers.map(VSCatalog.supplierLabel))].join(" · "))}" data-search-text="${esc(item.reference)}" ${item.id === selectedId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}
       </select></label>`
-        : '<p class="muted">El catálogo está vacío. Crea un producto para añadirlo al presupuesto.</p>';
+        : `<p class="muted">${catalog.length ? "No hay materiales para estos filtros." : "El catálogo está vacío. Crea un producto para añadirlo al presupuesto."}</p>`;
       VSSelectSearch.init(picker);
       renderOffer();
     }
+    supplierFilter.value = categoryFilter.value = "";
+    supplierFilter.onchange = categoryFilter.onchange = () => {
+      notice.textContent = "";
+      renderMaterialCatalog();
+    };
     picker.onchange = (event) => {
       product = items.find((item) => item.id === event.target.value);
       renderOffer();
@@ -939,6 +986,7 @@
       onSave(item) {
         if (draft !== quote || !dialog.open) return;
         create.closest("details").open = false;
+        supplierFilter.value = categoryFilter.value = "";
         renderMaterialCatalog(item.id);
         field("materialQuantity").focus();
       },

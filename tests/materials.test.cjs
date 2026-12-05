@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { quoteDetails, round2 } = require("../calculations.js");
 const {
+  normalizeProduct,
   defaultOffer,
   cheapest,
   discountedPrice,
@@ -21,7 +22,7 @@ const legacy = {
   reference: "U-40",
 };
 
-test("el estado D1 lee y reescribe los registros antiguos manteniendo la referencia del producto", async () => {
+test("el estado D1 conserva el formato original y valida las ofertas al editar un producto", async () => {
   const { KEYS, checked, state, stateStatements } =
     await import("../worker/data.js");
   const { DB } = setup();
@@ -29,7 +30,11 @@ test("el estado D1 lee y reescribe los registros antiguos manteniendo la referen
     .prepare("INSERT INTO records(collection,id,ordinal,data) VALUES (?,?,0,?)")
     .run(KEYS.preciosMateriales, legacy.id, JSON.stringify(legacy));
   const { values } = await state(DB);
-  const [product] = values[KEYS.preciosMateriales];
+  assert.deepEqual(values[KEYS.preciosMateriales], [legacy]);
+  await DB.batch(stateStatements(DB, checked(values)));
+  assert.deepEqual((await state(DB)).values[KEYS.preciosMateriales], [legacy]);
+  const product = normalizeProduct(legacy);
+  values[KEYS.preciosMateriales] = [product];
   assert.deepEqual(product, {
     id: legacy.id,
     name: legacy.name,

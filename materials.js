@@ -144,9 +144,19 @@
   }
   const updateProducts = (change) =>
     VSStorage.updateValues((state) => {
-      const items = (state[key] || []).map(normalizeProduct);
+      const existing = new Map(
+        (state[key] || []).map((item) => [item.id, item]),
+      );
+      const items = [...existing.values()].map(normalizeProduct);
+      const before = new Map(
+        items.map((item) => [item.id, JSON.stringify(item)]),
+      );
       change(items, state);
-      state[key] = items;
+      state[key] = items.map((item) =>
+        before.get(item.id) === JSON.stringify(item)
+          ? existing.get(item.id)
+          : item,
+      );
     });
   function productFields(prefix, product = { unit: "ud" }) {
     return `<label>Nombre del producto${textInput("name", 200, product.name, true)}</label>

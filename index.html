@@ -611,10 +611,14 @@
     </dialog>
     <dialog id="quote-material-catalog" aria-labelledby="quote-material-title">
       <div class="select-search-header">
-        <h2 id="quote-material-title">Añadir materiales</h2>
+        <h2 id="quote-material-title">Añadir material</h2>
         <button type="button" data-material-close>Cerrar</button>
       </div>
       <form id="quote-material-form" class="material-form">
+        <div class="quote-fields">
+          <label>Proveedor<select id="quote-material-supplier"></select></label>
+          <label>Categoría<select id="quote-material-category"></select></label>
+        </div>
         <div data-material-picker></div>
         <div data-material-offer></div>
         <div class="quote-fields" data-material-quantity></div>

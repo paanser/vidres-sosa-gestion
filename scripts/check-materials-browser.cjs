@@ -188,6 +188,39 @@ module.exports = async (page) => {
     await searchDialog.getByRole("searchbox").fill(search);
     await searchDialog.getByRole("button", { name }).click();
   };
+  const supplierFilter = dialog.locator("#quote-material-supplier");
+  const categoryFilter = dialog.locator("#quote-material-category");
+  await supplierFilter.selectOption("Proveedor Norte");
+  await selectMaterial("silicona", names[0]);
+  assert.equal(await dialog.locator("#quote-material-offer option").count(), 1);
+  assert.match(
+    await dialog.locator("#quote-material-offer option").textContent(),
+    /Proveedor Norte/,
+  );
+  const category = await page.evaluate(
+    (name) => VSCatalog.products().find((item) => item.name === name).category,
+    names[0],
+  );
+  await categoryFilter.selectOption(category);
+  assert.match(
+    await dialog.locator("#quote-material-product").textContent(),
+    /Silicona neutra/,
+  );
+  await dialog.locator("[data-material-picker] button").click();
+  const quoteSearch = page
+    .locator(".select-search-dialog[open]")
+    .getByRole("searchbox");
+  await quoteSearch.fill("Reuglass");
+  assert.equal(
+    await page
+      .locator(".select-search-dialog[open] .select-search-results li")
+      .count(),
+    0,
+  );
+  await quoteSearch.press("Escape");
+  await supplierFilter.selectOption("");
+  await categoryFilter.selectOption("");
+
   const quantity = dialog.locator('[data-field="materialQuantity"]');
   const mode = dialog.locator('[data-field="extraMode"]');
   const margin = dialog.locator('[data-field="materialMargin"]');

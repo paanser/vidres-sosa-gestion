@@ -29,9 +29,6 @@
         key,
         ["configuracion", "numeracion"].includes(name) ? {} : [],
       );
-    result.preciosMateriales = result.preciosMateriales.map(
-      VSMaterialCatalog.normalizeProduct,
-    );
     result.photos = await VSFiles.all("photos");
     result.documents = await VSFiles.all("documents");
     return result;
@@ -42,9 +39,6 @@
       values[key] =
         data[name] ??
         (["configuracion", "numeracion"].includes(name) ? {} : []);
-    values[keys.preciosMateriales] = values[keys.preciosMateriales].map(
-      VSMaterialCatalog.normalizeProduct,
-    );
     values[VSStorage.keys.mediciones] = data.mediciones || [];
     return values;
   }

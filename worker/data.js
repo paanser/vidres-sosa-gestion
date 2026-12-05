@@ -1,3 +1,4 @@
+import materials from "../material-catalog.js";
 import { validateOperations } from "./operations.js";
 import {
   fail,
@@ -18,6 +19,7 @@ export const KEYS = {
   notas: "vidres-notas-v1",
   plantillas: "vidres-plantillas-v1",
   catalogo: "vs-pdf-catalog-v1",
+  preciosMateriales: "vs-material-prices-v1",
 };
 const object = (v) => v && typeof v === "object" && !Array.isArray(v);
 const id = (v) => text(v, 150, 1);
@@ -121,6 +123,44 @@ export function validateValues(values) {
     }
     result[key] = value;
   }
+  result[KEYS.preciosMateriales] = result[KEYS.preciosMateriales].map(
+    (record) => {
+      if (record.offers != null && !Array.isArray(record.offers))
+        fail(400, "Ofertas de material no válidas");
+      const product = materials.normalizeProduct(record);
+      for (const [field, length] of [
+        ["name", 200],
+        ["category", 100],
+        ["unit", 30],
+      ])
+        if (!text(product[field], length, 1).trim())
+          fail(400, "Producto no válido");
+      strings(product, { reference: 200 });
+      if (product.barLength != null && product.barLength !== "")
+        number(product.barLength, 0.000001, 1000000);
+      if (!product.offers.length || product.offers.length > 200)
+        fail(400, "Ofertas de material no válidas");
+      const ids = new Set();
+      for (const offer of product.offers) {
+        if (!object(offer) || ids.has(id(offer.id)))
+          fail(400, "Oferta de material no válida");
+        ids.add(offer.id);
+        number(offer.price);
+        strings(offer, {
+          supplier: 200,
+          supplierId: 150,
+          date: 100,
+          reference: 200,
+        });
+      }
+      if (
+        product.preferredOfferId != null &&
+        !ids.has(product.preferredOfferId)
+      )
+        fail(400, "Oferta preferida no válida");
+      return product;
+    },
+  );
   const jobs = new Set(result[KEYS.trabajos].map((j) => j.id));
   const legacyStatuses = {
     Instalado: "Instalado pendiente de cobro",
@@ -493,6 +533,9 @@ export async function state(db) {
       if (Array.isArray(values[r.collection])) values[r.collection].push(v);
       else values[r.collection] = v;
     }
+  values[KEYS.preciosMateriales] = values[KEYS.preciosMateriales].map(
+    materials.normalizeProduct,
+  );
   return { revision: results[0].revision, values };
 }
 export function stateStatements(db, values) {

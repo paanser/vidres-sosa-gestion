@@ -32,6 +32,7 @@ function loadAsset(element, start, label) {
     "storage",
     "calculations",
     "files",
+    "material-catalog",
     "backup",
     "migration",
     "users",

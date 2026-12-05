@@ -10,6 +10,7 @@
     notas: "vidres-notas-v1",
     plantillas: "vidres-plantillas-v1",
     catalogo: "vs-pdf-catalog-v1",
+    preciosMateriales: "vs-material-prices-v1",
   };
   const stamp = "vidres-last-backup-v1",
     start = "vidres-backup-start-v1";
@@ -27,6 +28,9 @@
         key,
         ["configuracion", "numeracion"].includes(name) ? {} : [],
       );
+    result.preciosMateriales = result.preciosMateriales.map(
+      VSMaterialCatalog.normalizeProduct,
+    );
     result.photos = await VSFiles.all("photos");
     result.documents = await VSFiles.all("documents");
     return result;
@@ -37,6 +41,9 @@
       values[key] =
         data[name] ??
         (["configuracion", "numeracion"].includes(name) ? {} : []);
+    values[keys.preciosMateriales] = values[keys.preciosMateriales].map(
+      VSMaterialCatalog.normalizeProduct,
+    );
     values[VSStorage.keys.mediciones] = data.mediciones || [];
     return values;
   }
@@ -145,6 +152,15 @@
       !unique(data.trabajos)
     )
       throw Error("Trabajos o formato de copia no válidos");
+    if (
+      data.preciosMateriales !== undefined &&
+      (!Array.isArray(data.preciosMateriales) ||
+        data.preciosMateriales.some(
+          (p) => !text(p, "id") || !text(p, "name"),
+        ) ||
+        !unique(data.preciosMateriales))
+    )
+      throw Error("Catálogo de materiales no válido");
     const ids = new Set(data.trabajos.map((j) => j.id));
     if (
       data.clientes !== undefined &&

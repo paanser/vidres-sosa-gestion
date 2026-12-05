@@ -17,6 +17,7 @@ const ASSETS = [
   "storage.js",
   "calculations.js",
   "files.js",
+  "material-catalog.js",
   "backup.js",
   "tariffs.js",
   "tools.js",

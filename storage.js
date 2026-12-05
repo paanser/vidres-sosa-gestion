@@ -10,6 +10,7 @@
     notas: "vidres-notas-v1",
     plantillas: "vidres-plantillas-v1",
     catalogo: "vs-pdf-catalog-v1",
+    preciosMateriales: "vs-material-prices-v1",
     mediciones: "vidres-mediciones-servidor-v1",
   };
   const business = new Set(Object.values(keys));

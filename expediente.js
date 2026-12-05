@@ -773,7 +773,7 @@
           <h3>Medidas en papel</h3>
           <div class="exp-measure-actions">
             <button type="button" class="primary" data-exp-photo-picker="exp-measure-camera">
-              Foto de medidas
+              <span aria-hidden="true">📷</span> Foto de medidas
             </button>
             <input id="exp-measure-camera" type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden>
             <button type="button" data-exp-photo-picker="exp-measure-gallery">Elegir de la galería</button>
@@ -785,7 +785,9 @@
         <section class="exp-section exp-measure-section">
           <h3>Mediciones del expediente</h3>
           <div class="exp-measure-actions">
-            <button type="button" class="primary" data-exp-draw-measure>Dibujar medidas</button>
+            <button type="button" class="primary" data-exp-draw-measure>
+              <span aria-hidden="true">✎</span> Dibujar medidas
+            </button>
             <button type="button" data-exp-add-measure>Añadir medida</button>
             <button type="button" data-exp-quote-measures ${measures.length ? "" : "disabled"}>Crear presupuesto desde medidas</button>
           </div>` +

@@ -1863,9 +1863,10 @@ textarea:focus {
   flex: 0 0 auto;
   width: auto;
   gap: var(--vs-space-4);
-  padding: 7px var(--vs-space-16);
-  background: #15382c;
+  padding: 4px 12px calc(4px + env(safe-area-inset-bottom));
+  background: var(--vs-surface);
   border: 0;
+  border-top: 1px solid var(--vs-border);
   overflow-x: auto;
 }
 #expediente .exp-tabs button {
@@ -1873,30 +1874,62 @@ textarea:focus {
   flex: 1 0 auto;
   align-items: center;
   justify-content: center;
+  gap: var(--vs-space-8);
   min-width: 44px;
   min-height: 44px;
-  padding: 5px var(--vs-space-4);
+  padding: 4px 6px;
   background: transparent;
   border: 0;
   border-radius: var(--vs-radius-8);
-  color: #dfebe3;
+  color: #355749;
   font-size: max(var(--vs-font-12), calc(13px * var(--vs-reading-scale)));
   font-weight: 650;
   line-height: 1.2;
   text-align: center;
   white-space: nowrap;
 }
-.exp-tab-short {
-  display: none;
+#expediente .exp-tabs svg {
+  flex: none;
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-#expediente .exp-tabs button:hover,
+#expediente .exp-tabs button:hover {
+  background: var(--vs-surface-subtle);
+  color: var(--vs-green);
+}
 #expediente .exp-tabs button.selected {
-  background: #2f654e;
-  color: var(--vs-on-accent);
+  background: #e6f2e9;
+  color: var(--vs-green);
+  box-shadow: inset 0 0 0 1px #bcdac7;
 }
 #expediente .exp-tabs button:focus-visible {
-  outline: 2px solid var(--vs-surface);
+  outline: 2px solid var(--vs-green);
   outline-offset: -3px;
+}
+@media (max-width: 860px) {
+  #expediente .exp-tabs {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(44px, 1fr));
+    gap: 0;
+    padding-inline: max(5px, env(safe-area-inset-left))
+      max(5px, env(safe-area-inset-right));
+  }
+  #expediente .exp-tabs button {
+    padding: 0;
+  }
+  .exp-tab-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 .exp-body {
   overflow-y: auto;
@@ -1979,8 +2012,8 @@ textarea:focus {
   line-height: 1.2;
 }
 .exp-measure-actions .primary {
-  border-color: var(--vs-success);
-  background: var(--vs-success);
+  border-color: var(--vs-green);
+  background: var(--vs-green);
   color: var(--vs-on-accent);
 }
 .exp-measure-actions button:disabled {
@@ -2079,18 +2112,6 @@ textarea:focus {
   .exp-header-actions {
     grid-column: 1 / -1;
     grid-row: 2;
-  }
-  #expediente .exp-tabs {
-    padding: 5px env(safe-area-inset-right)
-      calc(5px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
-    gap: 0;
-  }
-  #expediente .exp-tabs button {
-    font-size: max(
-      var(--vs-font-12),
-      calc(var(--vs-font-12) * var(--vs-reading-scale))
-    );
-    padding-inline: 1px;
   }
   .exp-body {
     padding: 14px;
@@ -2250,23 +2271,6 @@ body {
 #content h3,
 .exp-header h2 {
   font-size: calc(19px * var(--vs-reading-scale));
-}
-@media (max-width: 480px) {
-  #expediente .exp-tabs button {
-    min-width: max-content;
-    padding-inline: 0;
-    font-size: max(12px, calc(11px * var(--vs-reading-scale)));
-  }
-  .exp-tab-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .exp-tab-short {
-    display: inline;
-  }
 }
 .exp-doc-list,
 .exp-quote-list {

@@ -1088,7 +1088,17 @@ async function checkMobileFields(page) {
   const bottomBar = await expTabs.boundingBox();
   assert.equal(Math.round(bottomBar.y + bottomBar.height), 600);
   assert.equal(await expTabs.getByRole("tab").count(), 7);
-  assert.equal(await expTabs.locator("button svg").count(), 0);
+  assert.equal(await expTabs.locator("button svg").count(), 7);
+  const tabBounds = await expTabs.getByRole("tab").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { top, width, height } = button.getBoundingClientRect();
+      return { top, width, height };
+    }),
+  );
+  assert.equal(new Set(tabBounds.map(({ top }) => top)).size, 1);
+  assert.ok(
+    tabBounds.every(({ width, height }) => width >= 44 && height >= 44),
+  );
   assert.equal(
     await expTabs.evaluate((nav) => nav.scrollWidth === nav.clientWidth),
     true,

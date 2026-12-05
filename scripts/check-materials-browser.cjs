@@ -465,6 +465,10 @@ module.exports = async (page) => {
 
   await page.locator('#nav [data-page="presupuestos"]').click();
   await page.locator("#quote-new").click();
+  await page
+    .locator(".quote-editor")
+    .getByRole("heading", { name: "Presupuesto · Sin guardar", exact: true })
+    .waitFor();
   await page.locator("#quote-client").fill("Cliente margen de Baranda");
   await page.locator("#quote-add-material").click();
   await selectMaterial("Baranda", "Baranda con descuento");

@@ -232,34 +232,26 @@ module.exports = async (page) => {
   await page.locator('[data-remove="0"]').click();
   assert.equal(await page.locator(".quote-line").count(), 0);
   await page.evaluate(async () => {
-    const key = VSStorage.keys.preciosMateriales;
-    await VSStorage.write(key, [
-      ...VSStorage.read(key, []),
-      {
-        id: "herrajes-prueba",
-        name: "Herrajes de aluminio",
-        supplier: "Prueba",
-        unit: "unidad",
-        price: 20,
-      },
-    ]);
+    const key = VSStorage.keys.presupuestos;
+    const quotes = VSStorage.read(key, []);
+    quotes.push({
+      id: "MATERIAL-LEGACY",
+      client: "Cliente materiales ficticio",
+      date: "2026-01-01",
+      status: "Borrador",
+      lines: [
+        { kind: "material", description: "Herrajes de aluminio", amount: 80 },
+      ],
+    });
+    await VSStorage.write(key, quotes);
+    await vidresQuoteOpenSaved("MATERIAL-LEGACY");
   });
-  const catalog = page.locator("#quote-material-catalog");
-  await page.locator("#quote-add-material").click();
-  await catalog.locator(".select-search-trigger").click();
-  await page
-    .locator(".select-search-dialog")
-    .getByRole("button", { name: "Herrajes de aluminio", exact: true })
-    .click();
-  await catalog.locator('[name="quantity"]').fill("4");
-  await catalog.getByRole("button", { name: "Añadir partida" }).click();
   await page.locator("#quote-add-concept").click();
   await page.locator("#quote-save").click();
   const materials = page.locator('[data-line="0"]');
   const labor = page.locator('[data-line="1"]');
+  assert.equal(await materials.locator(".quote-validation-error").count(), 0);
   assert.equal(await labor.locator(".quote-validation-error").count(), 2);
-  assert.equal(await materials.locator('[data-field="amount"]').count(), 0);
-  await materials.locator("textarea").fill("Herrajes de aluminio");
   await materials.locator('[data-field="materialMargin"]').fill("25");
   assert.match(
     await materials.locator(".quote-material-result").textContent(),

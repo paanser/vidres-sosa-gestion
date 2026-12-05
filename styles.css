@@ -4060,7 +4060,7 @@ input[data-measure] {
   color: var(--vs-error);
 }
 
-/* Navegación: cuatro destinos y ajustes en la cabecera. */
+/* Navegación principal y ajustes en la cabecera. */
 #nav button {
   display: flex;
   align-items: center;
@@ -4078,7 +4078,8 @@ input[data-measure] {
     flex-direction: column;
     justify-content: center;
     gap: 5px;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-size: var(--vs-font-12);
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -6245,4 +6246,85 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   .supplier-catalog-filters label + label {
     margin-top: 0;
   }
+}
+
+.materials-page,
+.material-group,
+.material-form,
+.material-card,
+.material-offers {
+  display: grid;
+  gap: var(--vs-space-12);
+}
+
+.material-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+  gap: var(--vs-space-12);
+}
+
+.material-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-12);
+  background: var(--vs-surface);
+  padding: var(--vs-space-12);
+}
+
+.material-card :is(h3, p),
+.material-group > h3 {
+  margin: 0;
+}
+
+.material-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.material-actions button[aria-pressed="true"],
+.material-badge {
+  background: var(--vs-text);
+  color: var(--vs-surface);
+}
+
+.material-badge {
+  display: inline-block;
+  border-radius: 12px;
+  padding: 2px 8px;
+  font-size: 0.875rem;
+}
+
+.material-form,
+.material-offers {
+  margin-block: 10px 0;
+}
+
+.material-offers {
+  list-style: none;
+  padding: 0;
+}
+
+.material-offers li {
+  border-top: 1px solid var(--vs-border);
+  padding-top: 8px;
+}
+
+.material-offers li > button {
+  display: block;
+  margin-block: 6px;
+}
+
+#quote-material-catalog {
+  width: min(680px, calc(100% - 24px));
+}
+
+#quote-material-catalog [data-material-submit][hidden] {
+  display: none;
+}
+
+#quote-material-catalog select {
+  max-width: 100%;
 }

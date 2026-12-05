@@ -100,15 +100,13 @@ al PDF anterior para evitar enviar un documento desactualizado.
 
 ## Proveedores y productos
 
-En **Proveedores** puedes crear fichas de contacto y añadir productos desde
-cada ficha. Los productos se agrupan por familia y se pueden buscar por
-nombre, referencia o proveedor. Las fichas también están disponibles al
-preparar un pedido.
+En **Proveedores** puedes crear fichas de contacto y elegir esos proveedores al preparar pedidos. En la vista **Por proveedores**, cada ficha muestra sus productos y da acceso al alta con el proveedor preseleccionado. **Tarifas de vidrio** abre la consulta de Reuglass, el alta de tarifas y la importación CSV.
 
-En **Productos → Tarifas de vidrio** puedes añadir precios de vidrio escritos
-a mano, importar un CSV y consultar Reuglass. Los materiales se seleccionan
-como partidas en los presupuestos. Las tarifas de vidrio aparecen en su
-selector de vidrio.
+En **Proveedores**, usa **Guardar y añadir otro** para registrar varios productos sin volver a elegir categoría y proveedor. Desde cada ficha puedes guardar otras ofertas, comparar precios y marcar la preferida. En **Categorías y margen sugerido** puedes añadir o renombrar categorías y configurar un margen general opcional. Al abrir el catálogo o importar una copia antigua, cada registro con un solo proveedor pasa a ser un producto con una oferta.
+
+En el editor de presupuestos, **Añadir materiales** busca por producto, categoría o proveedor. Selecciona la oferta, indica la cantidad y revisa el margen y la presentación. Las barras introducidas en metros se prorratean según su largo. Puedes añadir varios materiales seguidos y ajustar las cantidades o los precios en la propia partida. El presupuesto guarda los datos de la oferta elegida.
+
+Los materiales incluidos se reparten entre las partidas de vidrio según sus m² facturables. Si aún no hay superficie de vidrio, se muestran por separado. La copia interna siempre detalla el coste, el margen y la venta de cada material.
 
 ## Gestión de pedidos, agenda, cobros y montaje
 

@@ -45,7 +45,7 @@ jobs:
       - name: Preparar archivos públicos
         run: |
           mkdir public
-          cp index.html styles.css manifest.json version.json loader.js auth.js users.js migration.js ui.js utils.js storage.js calculations.js files.js backup.js tariffs.js tools.js brand-logo.js quote-pdf.js milestones.js facturadirecta.js quote-documents.js quote-list.js quotes.js sketch.js job-measures.js app-home.js app-measurements.js app.js ai-config.js voice.js enhancements.js job-sheet-pdf.js expediente.js operations-model.js operations.js pwa.js sw.js public/
+          cp index.html styles.css manifest.json version.json loader.js auth.js users.js migration.js ui.js utils.js storage.js calculations.js files.js backup.js material-catalog.js materials.js tariffs.js tools.js brand-logo.js quote-pdf.js milestones.js facturadirecta.js quote-documents.js quote-list.js quotes.js sketch.js job-measures.js app-home.js app-measurements.js app.js ai-config.js voice.js enhancements.js job-sheet-pdf.js expediente.js operations-model.js operations.js pwa.js sw.js public/
           mkdir public/vendor
           cp vendor/jspdf.umd.min.js vendor/jspdf.plugin.autotable.min.js vendor/jspdf-LICENSE.txt vendor/jspdf-autotable-LICENSE.txt vendor/inter-latin-variable.woff2 vendor/inter-LICENSE.txt vendor/README.md public/vendor/
           cp -R icons public/icons
@@ -70,7 +70,7 @@ jobs:
           const revision = process.env.GITHUB_SHA;
           const branchVersion = JSON.parse(execFileSync("git", ["show", "HEAD:version.json"], {encoding: "utf8"})).version;
           const startupAssets = ["auth.js", "pwa.js", "loader.js"];
-          const entryAssets = [...startupAssets, "facturadirecta.js"];
+          const entryAssets = [...startupAssets, "facturadirecta.js", "material-catalog.js", "materials.js", "quotes.js"];
           let published = false;
           for (let attempt = 0; attempt < 12; attempt++) {
             const response = await fetch(base + "version.json?v=" + revision, { cache: "no-store", signal: AbortSignal.timeout(15000) });

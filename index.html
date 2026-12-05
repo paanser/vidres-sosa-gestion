@@ -609,11 +609,27 @@
       </button>
       <img alt="Foto de medidas ampliada" />
     </dialog>
-    <dialog
-      id="quote-material-catalog"
-      aria-labelledby="quote-material-catalog-title"
-    >
-      <form></form>
+    <dialog id="quote-material-catalog" aria-labelledby="quote-material-title">
+      <div class="select-search-header">
+        <h2 id="quote-material-title">Añadir materiales</h2>
+        <button type="button" data-material-close>Cerrar</button>
+      </div>
+      <form id="quote-material-form" class="material-form">
+        <div data-material-picker></div>
+        <div data-material-offer></div>
+        <div class="quote-fields" data-material-quantity></div>
+        <div class="material-actions" data-material-submit hidden>
+          <button type="submit" class="primary" value="keep">
+            Añadir y seguir
+          </button>
+          <button type="submit">Añadir y cerrar</button>
+        </div>
+      </form>
+      <p data-material-notice role="status"></p>
+      <details>
+        <summary>Crear producto en el catálogo</summary>
+        <div data-material-create></div>
+      </details>
     </dialog>
     <dialog id="quote-message-dialog" aria-labelledby="quote-message-title">
       <form id="quote-message-form">

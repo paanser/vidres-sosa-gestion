@@ -1,3 +1,5 @@
+import calculations from "../calculations.js";
+import materials from "../material-catalog.js";
 import { validateOperations } from "./operations.js";
 import {
   fail,
@@ -82,6 +84,17 @@ export function validateValues(values) {
             fail(400, "Numeración no válida");
         }
       if (name === "configuracion") {
+        if (value.materialCategories != null) {
+          if (
+            !Array.isArray(value.materialCategories) ||
+            value.materialCategories.length > 500
+          )
+            fail(400, "Categorías de materiales no válidas");
+          for (const category of value.materialCategories)
+            text(category, 100, 1);
+        }
+        if (value.materialMargin != null && value.materialMargin !== "")
+          number(value.materialMargin, 0, 10000);
         if (value.vat != null) number(value.vat, 0, 100);
         if (value.energy != null && value.energy !== "") number(value.energy);
         if (value.unit != null && !["mm", "cm", "m"].includes(value.unit))
@@ -123,6 +136,44 @@ export function validateValues(values) {
     }
     result[key] = value;
   }
+  result[KEYS.preciosMateriales] = result[KEYS.preciosMateriales].map(
+    (record) => {
+      if (record.offers != null && !Array.isArray(record.offers))
+        fail(400, "Ofertas de material no válidas");
+      const product = materials.normalizeProduct(record);
+      for (const [field, length] of [
+        ["name", 200],
+        ["category", 100],
+        ["unit", 30],
+      ])
+        if (!text(product[field], length, 1).trim())
+          fail(400, "Producto no válido");
+      strings(product, { reference: 200 });
+      if (product.barLength != null && product.barLength !== "")
+        number(product.barLength, 0.000001, 1000000);
+      if (!product.offers.length || product.offers.length > 200)
+        fail(400, "Ofertas de material no válidas");
+      const ids = new Set();
+      for (const offer of product.offers) {
+        if (!object(offer) || ids.has(id(offer.id)))
+          fail(400, "Oferta de material no válida");
+        ids.add(offer.id);
+        number(offer.price);
+        strings(offer, {
+          supplier: 200,
+          supplierId: 150,
+          date: 100,
+          reference: 200,
+        });
+      }
+      if (
+        product.preferredOfferId != null &&
+        !ids.has(product.preferredOfferId)
+      )
+        fail(400, "Oferta preferida no válida");
+      return product;
+    },
+  );
   const jobs = new Set(result[KEYS.trabajos].map((j) => j.id));
   const legacyStatuses = {
     Instalado: "Instalado pendiente de cobro",
@@ -258,6 +309,11 @@ export function checked(values) {
       seguimiento: 40,
       observations: 3000,
     });
+    if (
+      q.materialExtraMode != null &&
+      !["included", "separate"].includes(q.materialExtraMode)
+    )
+      fail(400, "Presentación del material no válida");
     if (q.clientSource != null && q.clientSource !== "quote")
       fail(400, "Origen de cliente no válido");
     if (q.clientData != null) {
@@ -288,7 +344,11 @@ export function checked(values) {
         fail(400, "Opciones de PDF no válidas");
     }
     if (q.job && !jobs.has(q.job)) fail(400, "Presupuesto sin trabajo");
-    if (!Array.isArray(q.lines) || !q.lines.length || q.lines.length > 200)
+    if (
+      !Array.isArray(q.lines) ||
+      !q.lines.length ||
+      q.lines.filter((line) => line?.kind !== "material").length > 200
+    )
       fail(400, "Líneas no válidas");
     if (
       q.lines.reduce(
@@ -317,8 +377,54 @@ export function checked(values) {
       if (l.kind === "concept" || l.kind === "material") {
         text(l.description, 300, 1);
         if (!l.description.trim()) fail(400, "Descripción no válida");
-        number(l.amount);
-        if (l.kind === "material") number(l.materialMargin ?? 0, 0, 10000);
+        if (l.kind === "material" && l.materialSnapshot != null) {
+          const material = l.materialSnapshot;
+          if (!object(material)) fail(400, "Material no válido");
+          id(material.productId);
+          id(material.offerId);
+          text(material.name, 200, 1);
+          text(material.supplier, 200, 1);
+          text(material.unit, 30, 1);
+          number(material.price);
+          if (material.barLength != null)
+            number(material.barLength, 0.000001, 1000000);
+          number(l.materialQuantity, 0.000001, 1000000);
+          if (l.materialUnitPrice != null) number(l.materialUnitPrice);
+          if (material.unit === "barra") {
+            if (!["m", "barra"].includes(l.materialQuantityUnit))
+              fail(400, "Unidad de material no válida");
+            const length = l.materialBarLength ?? material.barLength;
+            if (
+              l.materialQuantityUnit === "m" ||
+              (length != null && length !== "")
+            )
+              number(length, 0.000001, 1000000);
+          }
+          number(calculations.materialCost(l));
+        } else number(l.amount);
+        if (l.kind === "material") {
+          if (
+            l.extraMode != null &&
+            !["description", "included", "separate"].includes(l.extraMode)
+          )
+            fail(400, "Presentación del material no válida");
+          if (
+            l.materialMarginMode != null &&
+            !["cost", "sale"].includes(l.materialMarginMode)
+          )
+            fail(400, "Tipo de margen del material no válido");
+          if (l.materialMargin != null && l.materialMargin !== "") {
+            number(l.materialMargin, 0, 10000);
+            if (
+              l.materialMarginMode === "sale" &&
+              Number(l.materialMargin) >= 100
+            )
+              fail(
+                400,
+                "El margen sobre venta del material debe ser inferior al 100 %",
+              );
+          }
+        }
         return;
       }
       if (l.kind != null) fail(400, "Tipo de línea no válido");
@@ -469,25 +575,6 @@ export function checked(values) {
       notes: 1000,
     });
   }
-  for (const material of out[KEYS.preciosMateriales]) {
-    text(material.name, 160, 1);
-    text(material.supplier, 120, 1);
-    strings(material, { reference: 100 });
-    if (!["barra", "cartucho", "unidad"].includes(material.unit))
-      fail(400, "Unidad de compra no válida");
-    number(material.price, 0, 1e9);
-    if (material.unit === "barra") number(material.length, 0.001, 1000);
-    if (material.date != null && material.date !== "") {
-      text(material.date, 10, 10);
-      const date = new Date(material.date + "T00:00:00Z");
-      if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(material.date) ||
-        !Number.isFinite(date.getTime()) ||
-        date.toISOString().slice(0, 10) !== material.date
-      )
-        fail(400, "Fecha de compra no válida");
-    }
-  }
   for (const n of out[KEYS.notas]) {
     text(n.texto, 1000, 1);
     strings(n, { cliente: 100, aviso: 40, hora: 5, creada: 40, parte: 150 });
@@ -525,6 +612,9 @@ export async function state(db) {
       if (Array.isArray(values[r.collection])) values[r.collection].push(v);
       else values[r.collection] = v;
     }
+  values[KEYS.preciosMateriales] = values[KEYS.preciosMateriales].map(
+    materials.normalizeProduct,
+  );
   return { revision: results[0].revision, values };
 }
 export function stateStatements(db, values) {
@@ -575,12 +665,25 @@ export function stateStatements(db, values) {
   );
   return statements;
 }
+function preserveMaterialCatalog(input, values, previous) {
+  const key = KEYS.preciosMateriales;
+  if (Object.hasOwn(input, key)) return;
+  values[key] = previous[key];
+  const config = values[KEYS.configuracion];
+  for (const field of ["materialCategories", "materialMargin"])
+    if (
+      config[field] === undefined &&
+      previous[KEYS.configuracion][field] !== undefined
+    )
+      config[field] = previous[KEYS.configuracion][field];
+}
 export async function saveState(req, db, auth, onNewJobs) {
   const b = await readJSON(req, 8_000_000);
   if (!Number.isSafeInteger(b.revision) || b.revision < 0)
     fail(400, "Revisión no válida");
   const values = checked(b.values),
     old = await state(db);
+  preserveMaterialCatalog(b.values, values, old.values);
   // Do not reuse identifiers of deleted quotations; serialize reservation with the data write.
   for (const [year, n] of Object.entries(old.values[KEYS.numeracion]))
     values[KEYS.numeracion][year] = Math.max(
@@ -868,6 +971,7 @@ export async function importsRoute(req, db, auth, path) {
   const jobs = new Set(values[KEYS.trabajos].map((j) => j.id));
   if (files.some((f) => !jobs.has(f.job_id))) fail(400, "Archivo sin trabajo");
   const old = await state(db);
+  preserveMaterialCatalog(b.values, values, old.values);
   for (const [year, n] of Object.entries(old.values[KEYS.numeracion]))
     values[KEYS.numeracion][year] = Math.max(
       n,

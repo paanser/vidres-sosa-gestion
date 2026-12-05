@@ -21,8 +21,19 @@ export function quoteInvoice(quote, tariffs = []) {
   const result = calculations.quoteDetails(quote);
   const lines = quote.lines.flatMap((line, index) => {
     const value = result.lines[index];
-    if (calculations.isNonGlass(line))
-      return [{ description: line.description, amount: cents(value.sale) }];
+    if (value.includedInGlass) return [];
+    if (calculations.isNonGlass(line)) {
+      const measure = calculations.materialMeasure(line);
+      return [
+        {
+          description: measure
+            ? `${line.description} · ${measure.unit}`
+            : line.description,
+          quantity: measure?.quantity,
+          amount: cents(value.sale),
+        },
+      ];
+    }
     const name = (
       line.glass ||
       tariffs.find((tariff) => tariff.id === line.tariff)?.name ||
@@ -62,10 +73,16 @@ export function quoteInvoice(quote, tariffs = []) {
       quote.pricing?.vat === "" || quote.pricing?.vat == null
         ? 21
         : utils.num(quote.pricing.vat),
-    lines: lines.map(({ amount, description }) => ({
+    lines: lines.map(({ amount, description, quantity = 1 }) => ({
       description,
-      quantity: 1,
-      unitPrice: euro(amount),
+      quantity,
+      // Conserva los céntimos de la partida al desglosar su precio unitario.
+      unitPrice:
+        quantity === 1
+          ? euro(amount)
+          : (amount / (100 * quantity))
+              .toFixed(12)
+              .replace(/(\.\d{2}.*?)0+$/, "$1"),
     })),
     totals: {
       base: euro(base),

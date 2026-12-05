@@ -21,6 +21,27 @@
           : "";
       const aluminumDescription = (l) =>
         `${drawingHtml(l)}<div class="quote-aluminum-description">${esc(l.description)}</div>`;
+      const formatQuantity = new Intl.NumberFormat("es-ES", {
+        maximumFractionDigits: 8,
+      });
+      function nonGlassDescription(line) {
+        const measure = VSCalculations.materialMeasure(line);
+        return measure
+          ? `${line.description} · ${formatQuantity.format(measure.quantity)} ${measure.unit}`
+          : line.description;
+      }
+      function materialInternal(line, result) {
+        return (
+          esc(nonGlassDescription(line)) +
+          (line.materialSnapshot
+            ? `<br>Proveedor: ${esc(line.materialSnapshot.supplier)}`
+            : "") +
+          (num(line.materialMargin)
+            ? `<br>Margen ${formatQuantity.format(num(line.materialMargin))} % sobre ${line.materialMarginMode === "sale" ? "venta" : "coste"}`
+            : "") +
+          (result.includedInGlass ? "<br>Incluido en el precio del vidrio" : "")
+        );
+      }
       const formatArea = (area) =>
         area.toLocaleString("es-ES", {
           minimumFractionDigits: 4,
@@ -137,9 +158,11 @@
                 const label =
                   line.kind === "aluminum"
                     ? aluminumDescription(line)
-                    : isNonGlass(line)
-                      ? esc(line.description)
-                      : `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
+                    : line.kind === "material"
+                      ? materialInternal(line, a)
+                      : isNonGlass(line)
+                        ? esc(line.description)
+                        : `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
                 return `<tr><td>${label}</td><td>${money(a.cost)}</td><td>${money(a.margin)}</td><td>${money(a.sale)}</td></tr>`;
               })
               .join("")
@@ -165,8 +188,9 @@
           customerRows = quote.lines
             .map((line, i) => {
               const a = breakdown.lines[i];
+              if (a.includedInGlass) return "";
               if (isNonGlass(line))
-                return `<tr><td>${line.kind === "aluminum" ? aluminumDescription(line) : esc(line.description)}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
+                return `<tr><td>${line.kind === "aluminum" ? aluminumDescription(line) : esc(nonGlassDescription(line))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
               const values = {
                 dimensions: `${number(a.h * 10, 1)} × ${number(a.w * 10, 1)}`,
                 quantity: a.qty,
@@ -222,11 +246,13 @@
           detail = q.lines
             .map((line, i) => {
               const result = breakdown.lines[i];
+              if (result.includedInGlass) return "";
               if (isNonGlass(line))
-                return `• ${line.description}: ${money(result.sale)}`;
+                return `• ${nonGlassDescription(line)}: ${money(result.sale)}`;
               const extra = VSCalculations.customerExtra(line, result);
               return `• ${glassName(line) || "Vidrio"} ${measures(result.w, result.h)} (${result.qty} ud.): ${money(result.glassSale)}${extra ? `\n• ${extra.description}${extra.amount == null ? "" : `: ${money(extra.amount)}`}` : ""}${result.energySale ? `\n• Recargo energético: ${money(result.energySale)}` : ""}`;
             })
+            .filter(Boolean)
             .join("\n"),
           template =
             c.whatsappTemplate ||

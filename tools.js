@@ -394,46 +394,13 @@
   }
 
   const supplierKey = (name) => name.trim().toLocaleLowerCase("es");
-  const catalogSort = (a, b) =>
-    a.localeCompare(b, "es", { sensitivity: "base" });
-  const catalogSearchText = (value) =>
-    value
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "")
-      .toLocaleLowerCase("es");
-  const supplierRecords = () => VSStorage.read(VSStorage.keys.proveedores, []);
-  const materials = () => VSStorage.read(VSStorage.keys.preciosMateriales, []);
-  function catalogSuppliers(
-    products = materials(),
-    records = supplierRecords(),
-  ) {
-    const suppliers = new Map(
-      records.map((record) => [
-        supplierKey(record.name),
-        { ...record, count: 0 },
-      ]),
-    );
-    for (const { supplier } of products) {
-      const key = supplierKey(supplier);
-      if (!key) continue;
-      if (!suppliers.has(key))
-        suppliers.set(key, { name: supplier.trim(), count: 0 });
-      suppliers.get(key).count++;
-    }
-    return suppliers;
-  }
-  window.VSCatalog = {
-    suppliers: () =>
-      [...catalogSuppliers().values()].sort((a, b) =>
-        catalogSort(a.name, b.name),
-      ),
-  };
+  const { normalizeProduct, supplierName } = VSMaterialCatalog;
   const supplierEditor = document.createElement("dialog");
   supplierEditor.id = "supplier-editor";
   supplierEditor.setAttribute("aria-labelledby", "supplier-editor-title");
   document.body.append(supplierEditor);
 
-  function openSupplierEditor(host, record) {
+  function openSupplierEditor(record, onSaved) {
     const editing = Boolean(record);
     const key = VSStorage.keys.proveedores;
     const productKey = VSStorage.keys.preciosMateriales;
@@ -464,12 +431,7 @@
       try {
         await VSStorage.updateValues(change);
         supplierEditor.close();
-        if (catalogSupplier === oldName && editing) catalogSupplier = nextName;
-        catalogQuery = "";
-        if (host.isConnected) {
-          renderSupplierCatalog(host);
-          host.querySelector("h2").focus();
-        }
+        onSaved(nextName);
         VSUI.notice(message);
       } catch (e) {
         error.textContent = e.message;
@@ -498,17 +460,27 @@
           const products = state[productKey] || [];
           if (
             nextName !== oldName &&
-            catalogSuppliers(products, records).has(nextName)
+            VSCatalog.suppliers(products.map(normalizeProduct), records).some(
+              (supplier) => supplierKey(supplier.name) === nextName,
+            )
           )
             throw Error("Ya hay un proveedor con ese nombre.");
           const index = records.findIndex((entry) => entry.id === updated.id);
           if (record?.id && index < 0) throw Error("La ficha ya no existe.");
           if (index >= 0) records[index] = updated;
           else records.push(updated);
-          if (editing)
-            for (const product of products)
-              if (supplierKey(product.supplier) === oldName)
-                product.supplier = updated.name;
+          if (editing) {
+            state[productKey] = products.map(normalizeProduct);
+            for (const product of state[productKey])
+              for (const offer of product.offers)
+                if (
+                  (record.id && offer.supplierId === record.id) ||
+                  supplierKey(supplierName(offer)) === oldName
+                ) {
+                  offer.supplier = updated.name;
+                  offer.supplierId = updated.id;
+                }
+          }
         },
         "Proveedor guardado.",
         nextName,
@@ -519,8 +491,14 @@
       remove.onclick = async () => {
         if (form.inert) return;
         const hasProducts = (products) =>
-          products.some((product) => supplierKey(product.supplier) === oldName);
-        if (hasProducts(materials())) {
+          products.some((product) =>
+            normalizeProduct(product).offers.some(
+              (offer) =>
+                (record.id && offer.supplierId === record.id) ||
+                supplierKey(supplierName(offer)) === oldName,
+            ),
+          );
+        if (hasProducts(VSCatalog.products())) {
           error.textContent =
             "Reasigna sus productos antes de eliminar el proveedor.";
           return;
@@ -550,157 +528,6 @@
   supplierEditor.addEventListener("cancel", (event) => {
     if (supplierEditor.querySelector("form")?.inert) event.preventDefault();
   });
-
-  let catalogView = "suppliers",
-    catalogSupplier = "",
-    productSupplier = "",
-    catalogQuery = "";
-
-  function renderSupplierCatalog(host) {
-    const products = materials();
-    const suppliers = catalogSuppliers(products);
-    const supplier = suppliers.get(catalogSupplier);
-    if (!supplier) catalogSupplier = "";
-    if (!suppliers.has(productSupplier)) productSupplier = "";
-    const showSuppliers = catalogView === "suppliers" && !supplier;
-    const visibleProducts = products
-      .filter(
-        (product) =>
-          !supplier || supplierKey(product.supplier) === catalogSupplier,
-      )
-      .sort(
-        (a, b) =>
-          catalogSort(a.name, b.name) || catalogSort(a.supplier, b.supplier),
-      );
-    const title = supplier
-      ? supplier.name
-      : showSuppliers
-        ? "Lista de proveedores"
-        : "Lista de productos";
-    const list = (items) =>
-      `<ul class="supplier-catalog-list">${items.join("")}</ul>`;
-    const productRow = ({
-      id,
-      name,
-      supplier,
-      price,
-      unit,
-      length,
-      reference,
-    }) =>
-      `<li><button type="button" data-edit-material="${esc(id)}">
-        <span><strong>${esc(name)}</strong><small>${reference ? `Ref. ${esc(reference)} · ` : ""}${esc(supplier)}${unit === "barra" ? ` · ${Number(length).toLocaleString("es-ES", { maximumFractionDigits: 3 })} m` : ""}</small></span>
-        <span class="supplier-catalog-price">${euro(price)}<small>por ${esc(unit)}</small></span>
-      </button></li>`;
-    host.innerHTML = `
-      <div class="supplier-catalog-nav" role="group" aria-label="Vistas del catálogo">
-        <button type="button" data-catalog-view="suppliers" aria-pressed="${catalogView === "suppliers"}">Proveedores <small>${suppliers.size}</small></button>
-        <button type="button" data-catalog-view="products" aria-pressed="${catalogView === "products"}">Productos <small>${products.length}</small></button>
-      </div>
-      <section class="panel" aria-labelledby="supplier-catalog-title">
-        ${supplier ? '<button type="button" class="supplier-catalog-back" data-catalog-view="suppliers">← Volver a proveedores</button>' : ""}
-        <div class="supplier-catalog-heading">
-          <h2 id="supplier-catalog-title" tabindex="-1">${esc(title)}</h2>
-          <div class="supplier-catalog-actions">
-            ${supplier ? '<button type="button" data-supplier-edit>Editar ficha</button>' : ""}
-            ${showSuppliers ? '<button type="button" class="primary" data-supplier-new>+ Nuevo proveedor</button>' : ""}
-            ${!showSuppliers && !supplier ? '<button type="button" data-tool-go="ajustes-tarifas">Tarifas de vidrio</button>' : ""}
-            <button type="button" ${showSuppliers ? "" : 'class="primary"'} id="settings-material-prices">${showSuppliers ? "Gestionar materiales" : "Añadir producto"}</button>
-          </div>
-        </div>
-        ${supplier && (supplier.contact || supplier.phone || supplier.email) ? `<p class="supplier-contact">${[supplier.contact, supplier.phone, supplier.email].filter(Boolean).map(esc).join(" · ")}</p>` : ""}
-        ${!showSuppliers && visibleProducts.length ? '<p class="muted">Precios de compra sin IVA</p>' : ""}
-        <div class="supplier-catalog-filters">
-          <label class="supplier-catalog-search">${showSuppliers ? "Buscar proveedor" : "Buscar producto"}
-            <input type="search" value="${esc(catalogQuery)}" placeholder="${showSuppliers ? "Empresa, contacto o CIF/NIF" : "Nombre, referencia o familia"}">
-          </label>
-          ${
-            !showSuppliers && !supplier && suppliers.size
-              ? `<label class="supplier-catalog-search">Proveedor<select data-product-supplier><option value="">Todos los proveedores</option>${[
-                  ...suppliers.entries(),
-                ]
-                  .sort(([, a], [, b]) => catalogSort(a.name, b.name))
-                  .map(
-                    ([key, { name }]) =>
-                      `<option value="${esc(key)}" ${key === productSupplier ? "selected" : ""}>${esc(name)}</option>`,
-                  )
-                  .join("")}</select></label>`
-              : ""
-          }
-        </div>
-        <div class="supplier-catalog-results" aria-live="polite"></div>
-      </section>`;
-    const search = host.querySelector("input");
-    const results = host.querySelector(".supplier-catalog-results");
-    const renderResults = () => {
-      const terms = catalogSearchText(catalogQuery)
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean);
-      const matches = (value) =>
-        terms.every((term) => catalogSearchText(value).includes(term));
-      if (showSuppliers) {
-        const entries = [...suppliers.entries()]
-          .filter(([, { name, contact, phone, email, taxId }]) =>
-            matches(
-              [name, contact, phone, email, taxId].filter(Boolean).join(" "),
-            ),
-          )
-          .sort(([, a], [, b]) => catalogSort(a.name, b.name))
-          .map(
-            ([key, { name, count }]) =>
-              `<li><button type="button" data-catalog-supplier="${esc(key)}">
-              <span><strong>${esc(name)}</strong><small>${count} ${count === 1 ? "producto" : "productos"}</small></span>
-              <span aria-hidden="true">›</span>
-            </button></li>`,
-          );
-        results.innerHTML = entries.length
-          ? list(entries)
-          : `<p class="muted">${suppliers.size ? "No se encontraron proveedores." : "Añade un proveedor para guardar sus datos de contacto y asociarle productos."}</p>`;
-        return;
-      }
-      const groups = new Map(
-        [...VSUtils.materialCategories, "Sin clasificar"].map((category) => [
-          category,
-          [],
-        ]),
-      );
-      for (const product of visibleProducts) {
-        if (
-          !supplier &&
-          productSupplier &&
-          supplierKey(product.supplier) !== productSupplier
-        )
-          continue;
-        const category = groups.has(product.category)
-          ? product.category
-          : "Sin clasificar";
-        if (
-          matches(
-            `${product.name} ${product.reference || ""} ${product.supplier} ${category}`,
-          )
-        )
-          groups.get(category).push(productRow(product));
-      }
-      const sections = [...groups].filter(([, rows]) => rows.length);
-      results.innerHTML = sections.length
-        ? sections
-            .map(([category, rows]) => `<h3>${esc(category)}</h3>${list(rows)}`)
-            .join("")
-        : `<p class="muted">${visibleProducts.length ? "No se encontraron productos." : "Todavía no hay productos registrados."}</p>`;
-    };
-    search.addEventListener("input", () => {
-      catalogQuery = search.value;
-      renderResults();
-    });
-    host
-      .querySelector("[data-product-supplier]")
-      ?.addEventListener("change", (event) => {
-        productSupplier = event.target.value;
-        renderResults();
-      });
-    renderResults();
-  }
 
   async function saveGlassTariff(event) {
     event.preventDefault();
@@ -756,8 +583,7 @@
       return;
     }
     if (page === "proveedores") {
-      root.innerHTML = '<div id="supplier-catalog"></div>';
-      renderSupplierCatalog(root.firstElementChild);
+      VSCatalog.render(root, openSupplierEditor);
       return;
     }
     if (page === "herramientas" || page === "consultor" || page === "ajustes") {
@@ -790,47 +616,6 @@
   window.vidresToolsClick = async (e, navigate) => {
     const t = e.target.closest("button");
     if (!t) return false;
-    const host = t.closest("#supplier-catalog");
-    if (host && t.hasAttribute("data-supplier-new")) {
-      openSupplierEditor(host);
-      return true;
-    }
-    if (host && t.hasAttribute("data-supplier-edit")) {
-      const supplier = catalogSuppliers().get(catalogSupplier);
-      if (supplier) openSupplierEditor(host, supplier);
-      return true;
-    }
-    if (host && (t.dataset.catalogView || t.dataset.catalogSupplier)) {
-      catalogView = t.dataset.catalogView || "suppliers";
-      catalogSupplier = t.dataset.catalogSupplier || "";
-      catalogQuery = "";
-      renderSupplierCatalog(host);
-      host.querySelector("h2").focus();
-      return true;
-    }
-    if (
-      host &&
-      (t.id === "settings-material-prices" || t.dataset.editMaterial)
-    ) {
-      const id = t.dataset.editMaterial;
-      const supplier = catalogSuppliers().get(
-        catalogSupplier || productSupplier,
-      )?.name;
-      window.vidresOpenMaterialPrices(id, supplier);
-      document.querySelector("#quote-material-catalog").addEventListener(
-        "close",
-        () => {
-          if (!host.isConnected) return;
-          renderSupplierCatalog(host);
-          const product =
-            id &&
-            host.querySelector(`[data-edit-material="${CSS.escape(id)}"]`);
-          (product || host.querySelector("#settings-material-prices")).focus();
-        },
-        { once: true },
-      );
-      return true;
-    }
     if (t.id === "cfg-logo-remove") {
       document.querySelector('[data-company="logo"]').value = "";
       document.querySelector("#cfg-logo-file").value = "";

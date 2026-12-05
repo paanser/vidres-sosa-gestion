@@ -62,7 +62,7 @@
       <dl>${field(isEstimate ? "Fecha del presupuesto" : "Fecha de factura", invoice.date && `${invoice.date.slice(6)}/${invoice.date.slice(4, 6)}/${invoice.date.slice(0, 4)}`)}
         ${field("Moneda", "EUR")}
         ${field("Etiqueta en FacturaDirecta", invoice.sourceReference)}</dl>
-      <ul class="facturadirecta-lines">${invoice.lines.map((line) => `<li><span>${esc(line.description)}</span><strong>${money(line.unitPrice)}</strong></li>`).join("")}</ul>
+      <ul class="facturadirecta-lines">${invoice.lines.map((line) => `<li><span>${line.quantity === 1 ? "" : `${Number(line.quantity).toLocaleString("es-ES", { maximumFractionDigits: 8 })} × `}${esc(line.description)}</span><strong>${money(Number(line.quantity) * Number(line.unitPrice))}</strong></li>`).join("")}</ul>
       <dl class="facturadirecta-totals">
         ${field("Base imponible", money(invoice.totals.base))}
         ${field(`IVA ${esc(invoice.vatRate)} %`, money(invoice.totals.vat))}

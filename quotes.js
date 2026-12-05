@@ -10,8 +10,7 @@
     uploadingDrawing = false;
   const quotes = () => VSStorage.read(Q, []),
     tariffs = () => window.vidresTariffs.catalog(VSStorage.read(T, [])),
-    config = () => VSStorage.read(C, {}),
-    materialPrices = () => VSStorage.read(VSStorage.keys.preciosMateriales, []);
+    config = () => VSStorage.read(C, {});
   const pricing = (q) =>
     q?.pricing || { vat: 21, energyMode: "kg", energy: "" };
   const { isNonGlass } = VSCalculations;
@@ -460,236 +459,6 @@
   const isAwaitingReply = (quote) => quote.status === "Enviado";
   window.vidresQuotesAwaitingReply = () =>
     quotes().filter(isAwaitingReply).length;
-  const materialDialog = document.querySelector("#quote-material-catalog");
-  const materialForm = materialDialog.querySelector("form");
-  const materialUnits = {
-    barra: "barras",
-    cartucho: "cartuchos",
-    unidad: "unidades",
-  };
-  const displayLength = (length) =>
-    Number(length).toLocaleString("es-ES", { maximumFractionDigits: 3 });
-
-  function renderMaterialCatalog(insert, selected = "", supplier = "") {
-    const prices = materialPrices().sort(
-      (a, b) =>
-        a.supplier.localeCompare(b.supplier, "es", { sensitivity: "base" }) ||
-        a.name.localeCompare(b.name, "es"),
-    );
-    const suppliers = new Map();
-    for (const entry of prices) {
-      const key = entry.supplier.trim().toLocaleLowerCase("es");
-      if (!suppliers.has(key))
-        suppliers.set(key, { name: entry.supplier, options: [] });
-      const length =
-        entry.unit === "barra" ? ` · ${displayLength(entry.length)} m` : "";
-      const price = insert ? "" : ` · ${money(entry.price)}/${entry.unit}`;
-      suppliers
-        .get(key)
-        .options.push(
-          `<option value="${esc(entry.id)}" data-search-text="${esc(entry.reference)}" ${entry.id === selected ? "selected" : ""}>${esc(entry.name)}${length}${price}</option>`,
-        );
-    }
-    const options = [...suppliers.values()]
-      .map(
-        ({ name, options }) =>
-          `<optgroup label="${esc(name)}">${options.join("")}</optgroup>`,
-      )
-      .join("");
-    const entry = prices.find((price) => price.id === selected);
-    const fields = insert
-      ? `<p data-material-purchase-date class="muted" hidden></p>
-         <label>Cantidad (barras, cartuchos o unidades)<input name="quantity" type="number" min="1" max="1000000" step="1" value="1" required></label>`
-      : `<label>Material<input name="name" maxlength="160" value="${esc(entry?.name)}" required></label>
-         <label>Proveedor<input name="supplier" list="material-suppliers" maxlength="120" value="${esc(entry?.supplier ?? supplier)}" required></label>
-         <datalist id="material-suppliers">${VSCatalog.suppliers()
-           .map((entry) => `<option value="${esc(entry.name)}"></option>`)
-           .join("")}</datalist>
-         <label>Referencia (opcional)<input name="reference" maxlength="100" value="${esc(entry?.reference)}"></label>
-         <label>Familia<select name="category"><option value="">Sin clasificar</option>${VSUtils.materialCategories
-           .map(
-             (category) =>
-               `<option ${entry?.category === category ? "selected" : ""}>${esc(category)}</option>`,
-           )
-           .join("")}</select></label>
-         <label>Unidad de compra<select name="unit">${Object.keys(materialUnits)
-           .map(
-             (unit) =>
-               `<option value="${unit}" ${entry?.unit === unit ? "selected" : ""}>${unit}</option>`,
-           )
-           .join("")}</select></label>
-         <label data-material-length ${entry && entry.unit !== "barra" ? "hidden" : ""}>Largo de la barra (m)<input name="barLength" type="text" inputmode="decimal" value="${esc(entry?.length)}"></label>
-         <label>Último precio de compra (€ sin IVA, por unidad de compra)<input name="price" type="text" inputmode="decimal" value="${esc(entry?.price)}" required></label>
-         <label>Fecha de compra<input name="date" type="date" max="9999-12-31" value="${esc(entry?.date)}"></label>`;
-    materialForm.dataset.insert = String(insert);
-    materialForm.innerHTML = `<h2 id="quote-material-catalog-title">${insert ? "Añadir material al presupuesto" : "Precios de materiales"}</h2>
-      <label>${insert ? "Material del inventario" : "Añadir o actualizar un material"}<select name="materialId" data-search-select="Buscar por material o proveedor" ${insert ? "required" : ""}>
-        <option value="" ${insert ? "disabled" : ""} ${selected ? "" : "selected"}>${insert ? "Selecciona un material" : "Nuevo material"}</option>${options}
-      </select></label>
-      ${insert && !prices.length ? '<p class="muted">Guarda primero un material en Proveedores → Gestionar materiales.</p>' : fields}
-      <p role="status" data-material-status hidden></p>
-      <div class="actions">
-        <button type="button" data-material-close>Cerrar</button>
-        ${!insert && entry ? '<button type="button" data-material-delete>Eliminar material</button>' : ""}
-        ${!insert || prices.length ? `<button type="submit" class="primary">${insert ? "Añadir partida" : "Guardar precio"}</button>` : ""}
-      </div>`;
-    VSSelectSearch.init(materialForm);
-  }
-
-  function openMaterialCatalog(insert, selected, supplier) {
-    renderMaterialCatalog(insert, selected, supplier);
-    materialDialog.showModal();
-  }
-
-  window.vidresOpenMaterialPrices = (selected, supplier) =>
-    openMaterialCatalog(false, selected, supplier);
-
-  materialForm.addEventListener("change", (event) => {
-    const fields = materialForm.elements;
-    if (event.target === fields.materialId) {
-      if (materialForm.dataset.insert === "true") {
-        const date = materialForm.querySelector(
-          "[data-material-purchase-date]",
-        );
-        const entry = materialPrices().find(
-          (price) => price.id === fields.materialId.value,
-        );
-        if (!date) return;
-        date.hidden = !entry;
-        date.textContent = entry?.date
-          ? `Última compra: ${entry.date.split("-").reverse().join("/")}`
-          : "Fecha de última compra sin registrar";
-      } else {
-        renderMaterialCatalog(false, fields.materialId.value);
-        materialForm.querySelector(".select-search-trigger").focus();
-      }
-    } else if (event.target === fields.unit) {
-      fields.barLength.closest("label").hidden = fields.unit.value !== "barra";
-    }
-  });
-  materialForm.addEventListener("click", async (event) => {
-    if (event.target.closest("[data-material-close]")) materialDialog.close();
-    if (!event.target.closest("[data-material-delete]") || materialForm.inert)
-      return;
-    const id = materialForm.elements.materialId.value;
-    materialForm.inert = true;
-    try {
-      if (!(await VSUI.confirm("¿Eliminar este material del catálogo?")))
-        return;
-      const key = VSStorage.keys.preciosMateriales;
-      await VSStorage.updateValues((state) => {
-        state[key] = (state[key] || []).filter((entry) => entry.id !== id);
-      });
-      renderMaterialCatalog(false);
-      materialForm.querySelector("[data-material-status]").textContent =
-        "Material eliminado.";
-    } catch (error) {
-      materialForm.querySelector("[data-material-status]").textContent =
-        error.message;
-    } finally {
-      materialForm.inert = false;
-      const status = materialForm.querySelector("[data-material-status]");
-      status.hidden = !status.textContent;
-      materialForm.querySelector(".select-search-trigger").focus();
-    }
-  });
-  materialDialog.addEventListener("cancel", (event) => {
-    if (materialForm.inert) event.preventDefault();
-  });
-  materialForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (materialForm.inert) return;
-    const fields = materialForm.elements;
-    const prices = materialPrices();
-    const existing = prices.find(
-      (price) => price.id === fields.materialId.value,
-    );
-    const status = materialForm.querySelector("[data-material-status]");
-    materialForm.inert = true;
-    try {
-      if (materialForm.dataset.insert === "true") {
-        if (!existing) throw Error("Selecciona un material del inventario.");
-        const quantity = Number(fields.quantity.value);
-        const length =
-          existing.unit === "barra"
-            ? ` de ${displayLength(existing.length)} m`
-            : "";
-        const unit =
-          quantity === 1 ? existing.unit : materialUnits[existing.unit];
-        const amount = quantity * existing.price;
-        if (!Number.isSafeInteger(quantity) || quantity < 1 || amount > 1e12)
-          throw Error("Revisa la cantidad y el coste total de la partida.");
-        fromForm();
-        draft.lines.push({
-          kind: "material",
-          description: `${existing.name} · ${quantity} ${unit}${length}`,
-          amount: Number(amount.toFixed(2)),
-          materialMargin: 0,
-        });
-        dropEmptyGlass();
-        materialDialog.close();
-        sync();
-        document
-          .querySelector(
-            "#quote-lines .quote-line:last-child [data-field='description']",
-          )
-          ?.focus();
-      } else {
-        const name = fields.name.value.trim();
-        const supplier = fields.supplier.value.trim();
-        const unit = fields.unit.value;
-        const price = num(fields.price.value);
-        const length = num(fields.barLength.value);
-        if (!name || !supplier)
-          throw Error("Indica el material y el proveedor.");
-        if (
-          !fields.price.value.trim() ||
-          VSUtils.priceError(fields.price.value) ||
-          price > 1e9
-        )
-          throw Error("Indica un precio de compra válido.");
-        if (
-          unit === "barra" &&
-          (VSUtils.priceError(fields.barLength.value) ||
-            length < 0.001 ||
-            length > 1000)
-        )
-          throw Error("Indica un largo de barra válido en metros.");
-        const reference = fields.reference.value.trim();
-        const entry = {
-          id: existing?.id || crypto.randomUUID(),
-          name,
-          supplier,
-          unit,
-          price,
-          date: fields.date.value,
-          ...(reference ? { reference } : {}),
-          ...(fields.category.value ? { category: fields.category.value } : {}),
-          ...(unit === "barra" ? { length } : {}),
-        };
-        await VSStorage.updateValues((state) => {
-          const key = VSStorage.keys.preciosMateriales;
-          const list = (state[key] ??= []);
-          const index = list.findIndex((price) => price.id === entry.id);
-          if (existing && index < 0) throw Error("El producto ya no existe.");
-          if (index >= 0) list[index] = entry;
-          else list.push(entry);
-        });
-        renderMaterialCatalog(false, entry.id);
-        materialForm.querySelector("[data-material-status]").hidden = false;
-        materialForm.querySelector("[data-material-status]").textContent =
-          "Precio guardado.";
-      }
-    } catch (error) {
-      status.hidden = false;
-      status.textContent = error.message;
-    } finally {
-      materialForm.inert = false;
-      if (materialDialog.open)
-        materialForm.querySelector(".select-search-trigger").focus();
-    }
-  });
-
   function toolbar() {
     return `<div class="quote-toolbar"><button type="button" class="quick-quote-button" id="quote-quick">⚡ Presupuesto rápido</button><button type="button" class="primary" id="quote-new">+ Nuevo presupuesto</button><button type="button" id="quote-settings">Tarifas de vidrio</button>${editorOpen ? '<button type="button" id="quote-close">← Volver a presupuestos</button>' : ""}</div>`;
   }
@@ -715,7 +484,7 @@
     const previousMeasures = document.querySelector("#quote-measures");
     document.querySelector("#content").innerHTML = `${toolbar()}
  <section class="panel quote-editor"><h2>Presupuesto · ${esc(draft.id || "Sin guardar")}</h2><p class="quote-intro">Completa el cliente y las piezas; después revisa los precios y el total.</p><section class="quote-form-section"><h3><span class="quote-step">1</span> Cliente y presupuesto</h3><div class="quote-fields">${clientPicker()}<label>Cliente · escribe para buscar<input id="quote-client" type="search" autocomplete="off" aria-controls="quote-client-matches" maxlength="100" value="${esc(draft.client)}"></label><div id="quote-client-matches" class="quote-client-matches" role="group" aria-label="Coincidencias de clientes"></div><datalist id="quote-clients">${(window.vidresClientNames?.() || []).map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist><label>Parte relacionado<select id="quote-job" data-search-select="Cliente, referencia o dirección"><option value="">Sin vincular</option>${jobs.map((j) => VSSelectSearch.jobOption(j, draft.job)).join("")}</select></label><label>Estado<select id="quote-status">${statuses.map((s) => `<option ${s === (draft.status || "Borrador") ? "selected" : ""}>${s}</option>`).join("")}</select></label></div>
- ${customerFields()}</section><section class="quote-form-section" aria-labelledby="quote-lines-title"><h3 id="quote-lines-title" tabindex="-1"><span class="quote-step">2</span> Partidas del presupuesto</h3>${firstGlass === -1 ? measures : ""}<div id="quote-lines">${draft.lines.map((line, i) => row(line, i, i === firstGlass ? measures : "")).join("")}</div><div class="quote-add-actions"><button type="button" class="quote-add-action" id="quote-add-aluminum">+ Añadir aluminio con dibujo</button><button type="button" class="quote-add-action" id="quote-add-concept">+ Añadir concepto libre / Mano de obra</button><button type="button" class="quote-add-action" id="quote-add-material">+ Añadir materiales</button></div></section><button type="button" class="quote-add-action" id="quote-add">+ Añadir otro vidrio</button><section class="quote-form-section"><h3><span class="quote-step">3</span> Precios y condiciones de cálculo</h3><div class="quote-margin"><label>Modo de precio del vidrio<select id="quote-price-mode" data-search-select="Margen, recargo o tarifa"><option value="markup" ${pricing(draft).priceMode !== "fixed" ? "selected" : ""}>Margen sobre coste del vidrio</option><option value="fixed" ${pricing(draft).priceMode === "fixed" ? "selected" : ""}>Tarifa de venta por m²</option></select></label><label>Tarifa de venta del vidrio (€/m²)<input id="quote-fixed-price" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).fixedPrice ?? "")}"></label><p>Perfil copiado del cliente al seleccionarlo; editable solo para esta oferta. La tarifa fija sustituye el precio de venta del vidrio, con cantos, extras y, si está activado, recargo energético aparte.</p><label>Margen sobre coste del vidrio (%)<input id="quote-margin" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).margin || "")}"></label><p>Este porcentaje se aplica solo al vidrio, sobre el coste del cristal, del canto pulido y de los recargos del vidrio. El aluminio y los materiales tienen su propio margen por partida. La mano de obra y los conceptos libres se cobran por el importe indicado. Los márgenes se muestran en la copia interna.</p>${pricing(draft).marginScope !== "glass" && num(pricing(draft).margin) ? "<p>Al editar este presupuesto anterior, el porcentaje se calculará sobre el coste del cristal, del canto pulido y de los recargos.</p>" : ""}</div>${minimumAreaFields()}${energyFields()}</section><div class="quote-total"><h3 class="quote-total-title">Resumen del presupuesto</h3><div class="quote-total-breakdown">${totalResult(breakdown)}</div></div>${documentFields()}<div class="quote-toolbar"><button type="button" class="primary" id="quote-save">Guardar presupuesto</button><button type="button" id="quote-whatsapp">Enviar por WhatsApp</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quote-pdf-internal">PDF interno · Vidres Sosa</button>${window.VSFacturaDirecta?.button(list.find((q) => q.id === draft.id)?.id) || ""}</div></section>
+ ${customerFields()}</section><section class="quote-form-section" aria-labelledby="quote-lines-title"><h3 id="quote-lines-title" tabindex="-1"><span class="quote-step">2</span> Partidas del presupuesto</h3>${firstGlass === -1 ? measures : ""}<div id="quote-lines">${draft.lines.map((line, i) => row(line, i, breakdown.lines[i], i === firstGlass ? measures : "")).join("")}</div><div class="quote-add-actions"><button type="button" class="quote-add-action" id="quote-add-aluminum">+ Añadir aluminio con dibujo</button><button type="button" class="quote-add-action" id="quote-add-concept">+ Añadir concepto libre / Mano de obra</button><button type="button" class="quote-add-action" id="quote-add-material">+ Añadir materiales</button></div></section><button type="button" class="quote-add-action" id="quote-add">+ Añadir otro vidrio</button><section class="quote-form-section"><h3><span class="quote-step">3</span> Precios y condiciones de cálculo</h3><div class="quote-margin"><label>Modo de precio del vidrio<select id="quote-price-mode" data-search-select="Margen, recargo o tarifa"><option value="markup" ${pricing(draft).priceMode !== "fixed" ? "selected" : ""}>Margen sobre coste del vidrio</option><option value="fixed" ${pricing(draft).priceMode === "fixed" ? "selected" : ""}>Tarifa de venta por m²</option></select></label><label>Tarifa de venta del vidrio (€/m²)<input id="quote-fixed-price" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).fixedPrice ?? "")}"></label><p>Perfil copiado del cliente al seleccionarlo; editable solo para esta oferta. La tarifa fija sustituye el precio de venta del vidrio, con cantos, extras y, si está activado, recargo energético aparte.</p><label>Margen sobre coste del vidrio (%)<input id="quote-margin" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).margin || "")}"></label><p>Este porcentaje se aplica solo al vidrio, sobre el coste del cristal, del canto pulido y de los recargos del vidrio. El aluminio y los materiales tienen su propio margen por partida. La mano de obra y los conceptos libres se cobran por el importe indicado. Los márgenes se muestran en la copia interna.</p>${pricing(draft).marginScope !== "glass" && num(pricing(draft).margin) ? "<p>Al editar este presupuesto anterior, el porcentaje se calculará sobre el coste del cristal, del canto pulido y de los recargos.</p>" : ""}</div>${minimumAreaFields()}${energyFields()}</section><div class="quote-total"><h3 class="quote-total-title">Resumen del presupuesto</h3><div class="quote-total-breakdown">${totalResult(breakdown)}</div></div>${documentFields()}<div class="quote-toolbar"><button type="button" class="primary" id="quote-save">Guardar presupuesto</button><button type="button" id="quote-whatsapp">Enviar por WhatsApp</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quote-pdf-internal">PDF interno · Vidres Sosa</button>${window.VSFacturaDirecta?.button(list.find((q) => q.id === draft.id)?.id) || ""}</div></section>
  ${savedPanel(list)}`;
     const panel = document.querySelector("#quote-measures");
     if (panel && previousMeasures?.dataset.job === draft.job) {
@@ -947,21 +716,241 @@
     <details class="quote-supplements"><summary>Recargos por medidas</summary><label><input type="checkbox" data-field="sizeSupplement" ${l.sizeSupplement !== false ? "checked" : ""}>Aplicar automáticamente</label><p>Todos los tipos de vidrio: 20 % si algún lado supera 2,40 m. En laminado, si algún lado supera 3,21 m, se aplica el 30 %. Se suma al recargo por metraje cuando corresponda.</p></details>
     <details class="quote-supplements"><summary>Recargos por metraje</summary><label><input type="checkbox" data-field="areaSupplement" ${l.areaSupplement !== false ? "checked" : ""}>Aplicar automáticamente</label><p>Superficie real por pieza: más de 4 m², 10 %; más de 6 m², 20 %. Doble: más de 4 m², 25 %; más de 5 m², 50 %; más de 8 m², 100 %. Se aplica el tramo mayor.</p></details>`;
   }
-  function row(l, i, measuresPanel) {
+  const materialDialog = document.querySelector("#quote-material-catalog");
+  function materialNumber(field, label, value = "", required = false) {
+    return `<label>${label}<input type="text" inputmode="decimal" data-price-input data-field="${field}" value="${esc(value)}" ${required ? "required" : ""}></label>`;
+  }
+  function materialPricingFields(line) {
+    const overSale = line.materialMarginMode === "sale";
+    return `${materialNumber("materialMargin", `Margen sobre ${overSale ? "venta" : "coste"} (%) · vacío sin margen`, line.materialMargin)}
+      <label>¿Incluir en el precio del vidrio o mostrar por separado?
+        <select data-field="extraMode">
+          <option value="separate">Mostrar por separado</option>
+          <option value="included" ${line.extraMode === "included" ? "selected" : ""}>Incluir en el precio del vidrio</option>
+        </select>
+      </label>`;
+  }
+  function materialResult(result, line) {
+    const summary = `Coste: ${money(result.cost)} · Margen añadido: ${money(result.margin)} · Venta sin IVA: ${money(result.sale)}`;
+    return (
+      summary +
+      (line.extraMode !== "included"
+        ? ""
+        : result.includedInGlass
+          ? " · Incluido en el precio del vidrio"
+          : " · Sin superficie de vidrio, se muestra por separado")
+    );
+  }
+  function materialQuantityFields(line) {
+    const { unit, barLength } = line.materialSnapshot;
+    const bar = unit === "barra";
+    return `${materialNumber("materialQuantity", bar ? "Cantidad" : `Cantidad (${esc(unit)})`, line.materialQuantity, true)}
+      ${
+        bar
+          ? `<label>Unidad de cantidad<select data-field="materialQuantityUnit">
+        <option value="barra">Barras</option>
+        <option value="m" ${line.materialQuantityUnit === "m" ? "selected" : ""}>Metros</option>
+      </select></label>${materialNumber("materialBarLength", "Largo de barra (m)", line.materialBarLength ?? barLength)}`
+          : ""
+      }`;
+  }
+  function materialMarginIssues(line, field, issue) {
+    const margin = num(field.value);
+    if (line.materialMarginMode === "sale" && margin >= 100)
+      issue(field, "El margen sobre venta debe ser inferior al 100 %.");
+    else if (margin > 10000)
+      issue(field, "Introduce un margen de hasta 10.000 %.");
+  }
+  function materialInputIssues(line, field, issue) {
+    const qty = num(line.materialQuantity);
+    if (qty < 0.000001 || qty > 1000000)
+      issue(
+        field("materialQuantity"),
+        "Introduce una cantidad entre 0,000001 y 1.000.000.",
+      );
+    if (line.materialSnapshot.unit === "barra") {
+      const length = num(
+        line.materialBarLength ?? line.materialSnapshot.barLength,
+      );
+      if (
+        (line.materialQuantityUnit === "m" ||
+          String(line.materialBarLength ?? "").trim()) &&
+        (length < 0.000001 || length > 1000000)
+      )
+        issue(
+          field("materialBarLength"),
+          "Introduce un largo de barra válido en metros.",
+        );
+    }
+    const price = field("materialUnitPrice");
+    if (price && (!price.value.trim() || num(price.value) > 1e12))
+      issue(price, "Introduce un precio unitario válido.");
+    if (VSCalculations.materialCost(line) > 1e12)
+      issue(
+        field("materialQuantity"),
+        "El coste de la partida supera el máximo permitido.",
+      );
+  }
+  function openMaterialCatalog() {
+    const dialog = materialDialog;
+    const quote = draft;
+    const form = dialog.querySelector("#quote-material-form");
+    const picker = form.querySelector("[data-material-picker]");
+    const offerHost = form.querySelector("[data-material-offer]");
+    const fields = form.querySelector("[data-material-quantity]");
+    const submit = form.querySelector("[data-material-submit]");
+    const notice = dialog.querySelector("[data-material-notice]");
+    const create = dialog.querySelector("[data-material-create]");
+    let items;
+    let product;
+    const field = (name) => fields.querySelector(`[data-field="${name}"]`);
+    function renderOffer() {
+      if (!product) {
+        offerHost.replaceChildren();
+        fields.replaceChildren();
+        submit.hidden = true;
+        return;
+      }
+      const preferred = VSCatalog.defaultOffer(product);
+      offerHost.innerHTML = `<label>Oferta del proveedor<select id="quote-material-offer">${product.offers
+        .map(
+          (offer) =>
+            `<option value="${esc(offer.id)}" ${offer.id === preferred.id ? "selected" : ""}>${esc(VSCatalog.supplierLabel(offer))} · ${esc(VSCatalog.priceLabel(product, offer))}${offer.date ? " · " + esc(offer.date) : ""}</option>`,
+        )
+        .join("")}</select></label>`;
+      const mode = VSCalculations.glassMarginMode(pricing(quote));
+      const suggested = config().materialMargin;
+      fields.innerHTML =
+        materialQuantityFields({ materialSnapshot: product }) +
+        materialPricingFields({
+          materialMarginMode: mode,
+          materialMargin:
+            mode === "sale" && num(suggested) >= 100 ? "" : suggested,
+          extraMode: quote.materialExtraMode,
+        });
+      submit.hidden = false;
+    }
+    function renderMaterialCatalog(selectedId = "") {
+      items = VSCatalog.products().sort((a, b) =>
+        a.name.localeCompare(b.name, "es"),
+      );
+      product = items.find((item) => item.id === selectedId);
+      picker.innerHTML = items.length
+        ? `<label>Producto<select data-search-select="Buscar producto, categoría o proveedor" id="quote-material-product">
+        <option value="" hidden>Selecciona un producto</option>
+        ${items.map((item) => `<option value="${esc(item.id)}" data-search-detail="${esc([item.category, ...new Set(item.offers.map(VSCatalog.supplierLabel))].join(" · "))}" data-search-text="${esc(item.reference)}" ${item.id === selectedId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}
+      </select></label>`
+        : '<p class="muted">El catálogo está vacío. Crea un producto para añadirlo al presupuesto.</p>';
+      VSSelectSearch.init(picker);
+      renderOffer();
+    }
+    picker.onchange = (event) => {
+      product = items.find((item) => item.id === event.target.value);
+      renderOffer();
+      notice.textContent = "";
+      field("materialQuantity")?.focus();
+    };
+    form.onsubmit = VSForms.guard((event) => {
+      if (!product || draft !== quote) return;
+      const offer = product.offers.find(
+        (item) => item.id === offerHost.querySelector("select").value,
+      );
+      const line = {
+        kind: "material",
+        description: product.name,
+        materialSnapshot: {
+          productId: product.id,
+          offerId: offer.id,
+          name: product.name,
+          supplier: VSCatalog.supplierLabel(offer),
+          price: num(offer.price),
+          unit: product.unit,
+          ...(num(product.barLength)
+            ? { barLength: num(product.barLength) }
+            : {}),
+        },
+        materialQuantity: num(field("materialQuantity").value),
+        materialMarginMode: VSCalculations.glassMarginMode(pricing(quote)),
+        materialMargin: field("materialMargin").value.trim(),
+        extraMode: field("extraMode").value,
+      };
+      if (product.unit === "barra") {
+        line.materialQuantityUnit = field("materialQuantityUnit").value;
+        const length = field("materialBarLength").value.trim();
+        line.materialBarLength = length === "" ? "" : num(length);
+      }
+      let error;
+      const issue = (input, message) => {
+        error ||= { input, message };
+      };
+      materialInputIssues(line, field, issue);
+      materialMarginIssues(line, field("materialMargin"), issue);
+      if (error) {
+        notice.textContent = error.message;
+        error.input.focus();
+        return;
+      }
+      quote.materialExtraMode = line.extraMode;
+      quote.lines.push(line);
+      dropEmptyGlass();
+      sync();
+      if (event.submitter?.value === "keep") {
+        notice.textContent = `${line.description} añadido al presupuesto.`;
+        renderMaterialCatalog();
+        picker.querySelector("button")?.focus();
+      } else dialog.close();
+    });
+    notice.textContent = "";
+    create.closest("details").open = false;
+    VSCatalog.bindQuickProduct(create, {
+      prefix: "quote-new-material",
+      onSave(item) {
+        if (draft !== quote || !dialog.open) return;
+        create.closest("details").open = false;
+        renderMaterialCatalog(item.id);
+        field("materialQuantity").focus();
+      },
+    });
+    renderMaterialCatalog();
+    dialog.showModal();
+    (
+      picker.querySelector("button") ||
+      create.closest("details").querySelector("summary")
+    ).focus();
+  }
+  materialDialog?.addEventListener("close", () => {
+    document.querySelector("#quote-add-material")?.focus();
+  });
+  materialDialog?.addEventListener("cancel", (event) => {
+    if (materialDialog.querySelector("[data-saving]")) event.preventDefault();
+  });
+  materialDialog
+    ?.querySelector("[data-material-close]")
+    .addEventListener("click", () => {
+      if (!materialDialog.querySelector("[data-saving]"))
+        materialDialog.close();
+    });
+  function row(l, i, a, measuresPanel) {
     if (l.kind === "aluminum") {
-      const a = details(draft).lines[i];
       return `<div class="quote-line quote-aluminum" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · Aluminio con dibujo</strong><button type="button" data-remove="${i}">Eliminar</button></div>
       <p>Sube solo el dibujo recortado, sin los precios ni datos de fábrica. Aparecerá en el PDF del cliente. Añade los vidrios como líneas de vidrio con sus medidas de corte.</p>
       ${drawingHtml(l)}<label>Dibujo recortado (JPG, PNG o WebP, máximo 8 MB)<input type="file" accept="image/jpeg,image/png,image/webp" data-aluminum-upload></label>${l.drawing ? `<button type="button" data-remove-drawing="${i}">Quitar dibujo</button>` : ""}
       <div class="quote-fields"><label>Descripción para el cliente<textarea data-field="description" maxlength="3000" rows="4" placeholder="Puerta de aluminio, dos hojas, acabado blanco…">${esc(l.description || "")}</textarea></label><label>Coste de fábrica (€ sin IVA, por toda la línea)<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(l.amount ?? "")}"></label><label>Incremento sobre coste de aluminio (%)<input type="number" min="0" max="10000" step="0.01" data-field="aluminumMargin" value="${esc(l.aluminumMargin ?? 0)}"></label></div><div class="quote-aluminum-result">Venta sin IVA: ${money(a.sale)}</div></div>`;
     }
     if (l.kind === "material") {
-      const a = details(draft).lines[i];
-      return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.material}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción para el cliente<textarea data-field="description" maxlength="300" rows="2" placeholder="Ej.: herrajes, perfiles de aluminio, juntas…">${esc(l.description || "")}</textarea></label><label>Margen sobre coste de esta partida (%)<input type="text" inputmode="decimal" data-price-input data-field="materialMargin" value="${esc(l.materialMargin ?? 0)}"></label></div><div class="quote-material-result">Venta sin IVA: ${money(a.sale)}</div></div>`;
+      const costFields = l.materialSnapshot
+        ? materialQuantityFields(l) +
+          materialNumber(
+            "materialUnitPrice",
+            `Precio de compra (€/${esc(l.materialSnapshot.unit)}, sin IVA)`,
+            l.materialUnitPrice ?? l.materialSnapshot.price,
+            true,
+          )
+        : materialNumber("amount", "Coste de la partida (€ sin IVA)", l.amount);
+      return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.material}${l.materialSnapshot ? " · " + esc(l.materialSnapshot.supplier) : ""}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción para el cliente<textarea data-field="description" maxlength="300" rows="2">${esc(l.description || "")}</textarea></label>${costFields}${materialPricingFields(l)}</div><div class="quote-material-result">${materialResult(a, l)}</div></div>`;
     }
     if (l.kind === "concept")
       return `<div class="quote-line quote-concept" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.concept}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción libre<textarea data-field="description" maxlength="300" rows="2" placeholder="Ej.: montaje, reparación, transporte…">${esc(l.description || "")}</textarea></label><label>Importe de la partida (€ sin IVA)<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(l.amount ?? "")}"></label></div><p>Importe por todo el concepto, sin medidas ni tarifa. Sin margen; se presenta por separado al cliente.</p></div>`;
-    const c = details(draft).lines[i];
     return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · Vidrio</strong><button type="button" data-remove="${i}">Eliminar</button></div>${measuresPanel}<fieldset class="quote-measure-inputs"><legend>Medidas y cantidad · datos para calcular</legend><p class="quote-field-hint">Introduce las medidas reales en ${unit()} y revisa la cantidad de piezas.</p><div class="quote-fields quote-dimensions">${[
       ["w", "Ancho real (" + unit() + ")", display(l.w)],
       ["h", "Alto real (" + unit() + ")", display(l.h)],
@@ -980,10 +969,10 @@
       )
       .join(
         "",
-      )}</select></label><label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>${weightFields(l)}${l.doubleGlazing ? pieceSurchargeFields(l) + (i === draft.lines.findIndex((line) => line.doubleGlazing) ? surchargeFields() : "") : supplementFields(l)}${edgeFields(l)}<div class="quote-fields quote-extras"><h4>Concepto adicional (opcional)</h4><label>Descripción del concepto adicional<input data-field="extraDescription" maxlength="160" placeholder="Ej.: montaje, transporte, herrajes" value="${esc(l.extraDescription || "")}"></label><label>Coste adicional (€ por toda esta línea)<input type="text" inputmode="decimal" data-price-input data-field="extraAmount" value="${esc(l.extraAmount ?? "")}"></label><label>Presentación al cliente<select data-field="extraMode"><option value="description" ${l.extraMode === "description" ? "selected" : ""}>Mostrar descripción debajo del vidrio, con el precio incluido</option><option value="included" ${!["description", "separate"].includes(l.extraMode) ? "selected" : ""}>Solo uso interno, con el precio incluido</option><option value="separate" ${l.extraMode === "separate" ? "selected" : ""}>Como concepto separado</option></select></label></div><div class="quote-result">${lineResult(c, l)}</div></div>`;
+      )}</select></label><label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>${weightFields(l)}${l.doubleGlazing ? pieceSurchargeFields(l) + (i === draft.lines.findIndex((line) => line.doubleGlazing) ? surchargeFields() : "") : supplementFields(l)}${edgeFields(l)}<div class="quote-fields quote-extras"><h4>Concepto adicional (opcional)</h4><label>Descripción del concepto adicional<input data-field="extraDescription" maxlength="160" placeholder="Ej.: montaje, transporte, herrajes" value="${esc(l.extraDescription || "")}"></label><label>Coste adicional (€ por toda esta línea)<input type="text" inputmode="decimal" data-price-input data-field="extraAmount" value="${esc(l.extraAmount ?? "")}"></label><label>Presentación al cliente<select data-field="extraMode"><option value="description" ${l.extraMode === "description" ? "selected" : ""}>Mostrar descripción debajo del vidrio, con el precio incluido</option><option value="included" ${!["description", "separate"].includes(l.extraMode) ? "selected" : ""}>Solo uso interno, con el precio incluido</option><option value="separate" ${l.extraMode === "separate" ? "selected" : ""}>Como concepto separado</option></select></label></div><div class="quote-result">${lineResult(a, l)}</div></div>`;
   }
   function lineResult(c, line) {
-    const sale = `<p class="quote-line-sale"><strong>Precio de esta partida sin IVA: ${money(c.glassSale)}</strong>${c.energySale ? `<br>Recargo energético separado sin IVA: ${money(c.energySale)}` : ""}${c.separate && c.extraSale ? `<br>Concepto separado sin IVA: ${money(c.extraSale)}` : ""}${c.energySale || c.extraSale ? `<br>Total de la partida sin IVA: ${money(c.sale)}` : ""}</p>`;
+    const sale = `<p class="quote-line-sale"><strong>Precio de esta partida sin IVA: ${money(c.glassSale)}</strong>${c.energySale ? `<br>Recargo energético separado sin IVA: ${money(c.energySale)}` : ""}${c.separate && c.extraSale ? `<br>Concepto separado sin IVA: ${money(c.extraSale)}` : ""}${c.includedMaterialSale ? `<br>Materiales incluidos: ${money(c.includedMaterialSale)}` : ""}${c.energySale || c.extraSale ? `<br>Total de la partida sin IVA: ${money(c.sale + (c.includedMaterialSale || 0))}` : ""}</p>`;
     return `${sale}${surchargeResult(c)}<div class="quote-line-metrics"><span>Peso vidrio: ${c.thickness ? c.weight.toFixed(2) + " kg" : "pendiente de espesor"}</span><span>Real: ${measures(c.w, c.h)} · ${c.real.toFixed(4)} m²</span><span>Aplicada: ${measures(c.aw, c.ah)} · ${c.area.toFixed(4)} m²</span><span>Canto: ${c.ml.toFixed(2)} ml × ${c.edgeParts} pieza(s) de vidrio · Unidades: ${c.qty} · Canto total: ${(c.ml * c.edgeParts * c.qty).toFixed(2)} ml</span><span>Coste de vidrio y cantos: ${money(c.total - c.energy - c.surcharge - c.supplementTotal)}</span><span>Importe del pulido: ${money(c.ml * c.edgeParts * c.qty * num(line?.edgePrice))} sin IVA</span>${pricing(draft).energyDisabled === true ? "" : c.thickness ? `<span>Recargo energético: ${money(c.energy)} sin IVA${pricing(draft).energyMode === "kg" ? ` (${c.weight.toFixed(2)} kg × ${VSUtils.energyMoney(num(pricing(draft).energy))}/kg)` : ""}</span>` : "<span>Recargo energético pendiente: indica el espesor del vidrio.</span>"}</div>`;
   }
   function totalResult(breakdown) {
@@ -1189,7 +1178,8 @@
             "Escribe la descripción para el cliente.",
           );
         const amountField = field("amount") || field("description");
-        if (!String(line.amount ?? "").trim())
+        if (line.materialSnapshot) materialInputIssues(line, field, issue);
+        else if (!String(line.amount ?? "").trim())
           issue(amountField, "Introduce el importe de la partida.");
         else if (needsSalePrice && !num(line.amount))
           issue(
@@ -1202,12 +1192,14 @@
         const lineMargin = field(
           line.kind === "material" ? "materialMargin" : "aluminumMargin",
         );
-        if (lineMargin && !lineMargin.value.trim())
+        if (line.kind === "material")
+          materialMarginIssues(line, lineMargin, issue);
+        else if (lineMargin && !lineMargin.value.trim())
           issue(
             lineMargin,
             "Introduce el margen de la partida (0 % si no aplicas margen).",
           );
-        limits(lineMargin, 10000);
+        if (line.kind === "aluminum") limits(lineMargin, 10000);
         return;
       }
       for (const key of ["w", "h"]) {
@@ -1378,6 +1370,16 @@
       }
       const i = list.findIndex((q) => q.id === draft.id),
         copy = structuredClone(draft);
+      for (const line of copy.lines) {
+        if (line.kind !== "material" || !line.materialSnapshot) continue;
+        for (const key of [
+          "materialQuantity",
+          "materialUnitPrice",
+          "materialBarLength",
+          "materialMargin",
+        ])
+          if (line[key] != null && line[key] !== "") line[key] = num(line[key]);
+      }
       if (old?.hitos) copy.hitos = structuredClone(old.hitos);
       if (i < 0) list.push(copy);
       else list[i] = copy;
@@ -1527,7 +1529,8 @@
         draft.pricing.energy = VSUtils.energyRate(config());
         sync();
       } else if (b.id === "quote-add-material") {
-        openMaterialCatalog(true);
+        fromForm();
+        openMaterialCatalog();
       } else if (b.id === "quote-settings") {
         fromForm();
         window.vidresNavigate("ajustes-tarifas");
@@ -1712,6 +1715,12 @@
     }
     fromForm();
     const el = e.target.closest(".quote-line");
+    if (
+      el &&
+      e.target.dataset.field === "extraMode" &&
+      draft.lines[Number(el.dataset.line)].kind === "material"
+    )
+      draft.materialExtraMode = e.target.value;
     if (el && ["edgeMode", "edgeTariff"].includes(e.target.dataset.field)) {
       const l = draft.lines[Number(el.dataset.line)];
       if (l.edgeMode === "tariff") l.edgePrice = edgeTariff(l)?.edge ?? "";
@@ -1790,8 +1799,10 @@
         el.querySelector(".quote-aluminum-result").textContent =
           "Venta sin IVA: " + money(breakdown.lines[i].sale);
       else if (line.kind === "material")
-        el.querySelector(".quote-material-result").textContent =
-          "Venta sin IVA: " + money(breakdown.lines[i].sale);
+        el.querySelector(".quote-material-result").textContent = materialResult(
+          breakdown.lines[i],
+          line,
+        );
       else if (!isNonGlass(line))
         el.querySelector(".quote-result").innerHTML = lineResult(
           breakdown.lines[i],

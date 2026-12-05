@@ -269,25 +269,98 @@
       iva = round2((base * rate) / 100);
     return { base, iva, total: round2(base + iva) };
   }
+  function materialMeasure(line) {
+    if (line.kind !== "material" || !line.materialSnapshot) return null;
+    return {
+      quantity: num(line.materialQuantity),
+      unit:
+        line.materialSnapshot.unit === "barra" &&
+        line.materialQuantityUnit === "m"
+          ? "m"
+          : line.materialSnapshot.unit,
+    };
+  }
+  function materialCost(line) {
+    const measure = materialMeasure(line);
+    if (!measure) return num(line.amount);
+    const length = num(
+      line.materialBarLength ?? line.materialSnapshot.barLength,
+    );
+    const meters =
+      line.materialSnapshot.unit === "barra" && measure.unit === "m";
+    const quantity = meters
+      ? length
+        ? measure.quantity / length
+        : 0
+      : measure.quantity;
+    return (
+      quantity * num(line.materialUnitPrice ?? line.materialSnapshot.price)
+    );
+  }
+  const marginFactor = (rate, mode) =>
+    mode === "sale"
+      ? rate < 100
+        ? 1 / (1 - rate / 100)
+        : NaN
+      : 1 + rate / 100;
+  const glassMarginMode = (config) =>
+    config.marginScope !== "glass" && config.marginMode === "sale"
+      ? "sale"
+      : "cost";
+
+  function includeMaterials(quote, results) {
+    const glass = [];
+    const materials = [];
+    quote.lines.forEach((line, index) => {
+      const result = results[index];
+      const area = result.area * result.qty;
+      if (!isNonGlass(line) && area > 0) glass.push({ result, area });
+      if (line.kind === "material" && line.extraMode === "included")
+        materials.push(result);
+    });
+    if (!glass.length || !materials.length) return;
+    const totalArea = glass.reduce((sum, line) => sum + line.area, 0);
+    const totalCents = materials.reduce(
+      (sum, material) => sum + Math.round(material.sale * 100),
+      0,
+    );
+    for (const material of materials) material.includedInGlass = true;
+    let areaSoFar = 0;
+    let allocated = 0;
+    glass.forEach(({ result, area }, index) => {
+      areaSoFar += area;
+      const cents =
+        index === glass.length - 1
+          ? totalCents
+          : Math.round(totalCents * (areaSoFar / totalArea));
+      result.includedMaterialSale = (cents - allocated) / 100;
+      result.glassSale = round2(result.glassSale + result.includedMaterialSale);
+      allocated = cents;
+    });
+  }
   // Los importes adicionales son por línea completa, no por pieza.
   // El margen del vidrio incluye el pulido y los recargos calculados.
   function quoteDetails(quote) {
     const config = quote.pricing || {},
       marginRate = num(config.margin),
-      factor =
-        config.marginScope !== "glass" && config.marginMode === "sale"
-          ? marginRate < 100
-            ? 1 / (1 - marginRate / 100)
-            : NaN
-          : 1 + marginRate / 100,
+      factor = marginFactor(marginRate, glassMarginMode(config)),
       lines = quote.lines.map((line) => {
         if (line.kind === "aluminum" || line.kind === "material") {
           const rate =
             line.kind === "aluminum"
               ? line.aluminumMargin
               : line.materialMargin;
-          const cost = round2(num(line.amount));
-          const sale = round2(cost * (1 + num(rate) / 100));
+          // Corrige el error de coma flotante al multiplicar cantidades por precios.
+          const round =
+            line.kind === "material" && line.materialSnapshot
+              ? (value) => round2(value + value * Number.EPSILON)
+              : round2;
+          const cost = round(materialCost(line));
+          const mode =
+            line.kind === "material" && line.materialMarginMode === "sale"
+              ? "sale"
+              : "cost";
+          const sale = round(cost * marginFactor(num(rate), mode));
           return {
             ...calc({}, {}),
             cost,
@@ -340,6 +413,7 @@
           separate,
         };
       });
+    includeMaterials(quote, lines);
     // Sin opciones nuevas se conserva el redondeo de presupuestos anteriores.
     const legacy =
         config.priceMode !== "fixed" &&
@@ -399,6 +473,9 @@
   }
   const api = {
     customerExtra,
+    materialMeasure,
+    materialCost,
+    glassMarginMode,
     isNonGlass,
     calc,
     surchargeRules,

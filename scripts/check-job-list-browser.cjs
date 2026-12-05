@@ -55,7 +55,8 @@ module.exports = async (page) => {
       .textContent(),
     "ORDER-2",
   );
-  await page.locator("#job-order").selectOption("creation:desc");
+  assert.equal(previousPreferences.order, null);
+  assert.equal(await page.locator("#job-order").inputValue(), "creation:desc");
   assert.deepEqual(await refs(), ["ORDER-3", "ORDER-2", "ORDER-10", "ORDER-4"]);
   await page.locator(".advanced-work-filters summary").click();
   await page.locator('[data-filter="createdFrom"]').fill("2026-11-11");
@@ -114,7 +115,7 @@ module.exports = async (page) => {
   );
   await page
     .locator("#job-order")
-    .selectOption(previousPreferences.order || "id:asc");
+    .selectOption(previousPreferences.order || "creation:desc");
   await page.locator("[data-jobs-clear]").click();
   await page.locator(".advanced-work-filters summary").click();
   await page.locator("#job-scope").selectOption("activos");
@@ -134,6 +135,6 @@ module.exports = async (page) => {
     window.vidresNavigate("inicio");
   }, previousPreferences);
   console.log(
-    "PASS orden personal, rango de creación inclusivo, responsable, vista compacta y tamaños móviles",
+    "PASS orden inicial por creación, orden personal, filtros y vista compacta en móvil",
   );
 };

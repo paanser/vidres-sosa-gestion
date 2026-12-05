@@ -260,9 +260,11 @@ el siguiente envío. No es necesario añadir el destinatario a los contactos.
 
 ### Orden y filtros de expedientes
 
-En Trabajos, «Ordenar por» permite ordenar por referencia, creación, cliente,
-responsable o fecha de cita, en ambos sentidos. El orden se recuerda para cada
-usuario en ese navegador y se conserva al cambiar entre tarjetas y lista compacta.
+En Trabajos, el orden inicial es por fecha de creación, con los más recientes
+primero. «Ordenar por» permite ordenar por referencia, creación, cliente,
+responsable o fecha de cita, en ambos sentidos. El orden elegido se recuerda para
+cada usuario en ese navegador y se conserva al cambiar entre tarjetas y lista
+compacta.
 «Más filtros» permite combinar responsable, estado, tipo de cliente y un rango
 inclusivo de fechas de creación. Los filtros se conservan al cambiar entre activos,
 finalizados, archivo y todos; «Limpiar filtros» los retira junto con la búsqueda y

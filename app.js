@@ -250,7 +250,7 @@ window.vidresAppReady = (async () => {
     "fecha:desc": "Cita: más lejanas primero",
   };
   const jobOrderKey = "vidres-job-order-v1:" + VSAuth.user.id;
-  let jobOrder = "id:asc";
+  let jobOrder = "creation:desc";
   let jobOrderNotice = "";
   try {
     const saved = localStorage.getItem(jobOrderKey);

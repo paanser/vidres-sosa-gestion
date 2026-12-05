@@ -37,6 +37,7 @@ function loadAsset(element, start, label) {
     "migration",
     "users",
     "tariffs",
+    "materials",
     "tools",
     "vendor/jspdf.umd.min",
     "vendor/jspdf.plugin.autotable.min",

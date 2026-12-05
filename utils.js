@@ -200,6 +200,17 @@
     parseDimension,
     dimensionToCm,
     isCompanyLogo,
+    materialCategories: Object.freeze([
+      "Aluminio",
+      "Perfiles",
+      "Guías y correderas",
+      "Siliconas",
+      "Herrajes",
+      "Juntas",
+      "Tornillos",
+      "Marcos",
+      "Otros",
+    ]),
   };
   if (typeof module !== "undefined") module.exports = api;
   else root.VSUtils = api;

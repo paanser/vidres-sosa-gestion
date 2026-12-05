@@ -82,6 +82,17 @@ export function validateValues(values) {
             fail(400, "Numeración no válida");
         }
       if (name === "configuracion") {
+        if (value.materialCategories != null) {
+          if (
+            !Array.isArray(value.materialCategories) ||
+            value.materialCategories.length > 500
+          )
+            fail(400, "Categorías de materiales no válidas");
+          for (const category of value.materialCategories)
+            text(category, 100, 1);
+        }
+        if (value.materialMargin != null && value.materialMargin !== "")
+          number(value.materialMargin, 0, 10000);
         if (value.vat != null) number(value.vat, 0, 100);
         if (value.energy != null && value.energy !== "") number(value.energy);
         if (value.unit != null && !["mm", "cm", "m"].includes(value.unit))

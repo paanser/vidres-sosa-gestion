@@ -774,6 +774,7 @@ window.vidresAppReady = (async () => {
       clientes: "Clientes",
       mediciones: "Mediciones",
       presupuestos: "Presupuestos",
+      proveedores: "Proveedores",
       herramientas: "Herramientas",
       consultor: "Consultor de tarifas",
       ajustes: "Ajustes",
@@ -963,6 +964,7 @@ window.vidresAppReady = (async () => {
       window.VSUsers.renderMigration();
       return;
     } else if (
+      page === "proveedores" ||
       page === "herramientas" ||
       page === "consultor" ||
       isSettingsPage(page)

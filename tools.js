@@ -354,6 +354,7 @@
   window.vidresToolsRender = (page) => {
     const root = document.querySelector("#content");
     if (!root) return;
+    if (page === "proveedores") return VSCatalog.render(root);
     // Plantillas ocultas temporalmente; se conservan los datos y su editor.
     if (page === "ajustes-plantillas") page = "ajustes";
     if (page === "herramientas" || page === "consultor" || page === "ajustes") {

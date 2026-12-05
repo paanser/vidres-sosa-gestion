@@ -20,6 +20,7 @@ const ASSETS = [
   "material-catalog.js",
   "backup.js",
   "tariffs.js",
+  "materials.js",
   "tools.js",
   "vendor/inter-latin-variable.woff2",
   "vendor/inter-LICENSE.txt",

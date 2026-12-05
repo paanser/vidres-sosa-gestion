@@ -213,18 +213,20 @@
   });
   const priceLabel = (product, offer) =>
     `${unitPriceFormat.format(num(offer.price))}/${product.unit}`;
-  function card(product, groupSupplier, prefix) {
+  function card(product, currentOffer, prefix, openOffers) {
     const best = cheapest(product);
     const flag = (offer) =>
       `${offer.id === best.id ? '<span class="material-badge">Más barata</span>' : ""}
        ${offer.id === product.preferredOfferId ? '<span class="material-badge">Preferida</span>' : ""}`;
     const description = (offer) =>
       `<strong>${esc(priceLabel(product, offer))}</strong> · ${esc(supplierLabel(offer))}<br><small>${esc(dateLabel(offer.date))}</small> ${flag(offer)}`;
-    const otherOffers = product.offers.filter((offer) => offer.id !== best.id);
+    const otherOffers = product.offers.filter(
+      (offer) => offer.id !== currentOffer.id,
+    );
     return `<article class="material-card" data-product="${esc(product.id)}">
-      <h3>${esc(product.name)}</h3>
+      <h3 tabindex="-1">${esc(product.name)}</h3>
       <p class="muted">${esc(product.category)} · ${esc(product.unit)}${product.reference ? " · " + esc(product.reference) : ""}</p>
-      <p class="material-best">${description(best)}</p>
+      <p class="material-best">${description(currentOffer)}${currentOffer.reference ? `<br><small>Ref. ${esc(currentOffer.reference)}</small>` : ""}</p>
       <details><summary>Editar producto</summary>
         <form data-edit-product class="material-form">
           <div class="quote-fields">${productFields(prefix, product)}${productOptions(product)}</div>
@@ -234,9 +236,9 @@
           </div>
         </form>
       </details>
-      <details data-material-offers ${groupSupplier && otherOffers.some((offer) => supplierLabel(offer) === groupSupplier) ? "open" : ""}>
+      <details data-material-offers ${openOffers ? "open" : ""}>
         <summary>Ofertas (${product.offers.length})${product.preferredOfferId && product.preferredOfferId !== best.id ? " · con oferta preferida" : ""}</summary>
-        <ul class="material-offers">${[best, ...otherOffers]
+        <ul class="material-offers">${[currentOffer, ...otherOffers]
           .map(
             (offer) =>
               `<li>${description(offer)}${offer.reference ? `<br><small>Ref. ${esc(offer.reference)}</small>` : ""}
@@ -258,280 +260,521 @@
     </article>`;
   }
   function render(root, openSupplierEditor) {
-    let category = "";
-    root.innerHTML = `<section class="panel materials-page">
-      <h2>Materiales</h2>
-      <div class="material-actions">
-        <button type="button" id="material-new-supplier">+ Nuevo proveedor</button>
-        <button type="button" data-tool-go="ajustes-tarifas">Tarifas de vidrio</button>
-      </div>
-      <details open><summary>Añadir producto</summary><div id="material-quick-form"></div></details>
-      <details><summary>Categorías y margen sugerido</summary>
-        <form id="material-settings" class="material-form">
-          <div class="quote-fields">
-            <label>Categoría a renombrar<select name="oldCategory"></select></label>
-            <label>Nombre de categoría${textInput("category", 100)}</label>
-            <label>Margen sugerido (%)${decimalInput("margin", config().materialMargin)}</label>
-          </div>
-          <button type="submit">Guardar ajustes</button>
-        </form>
-      </details>
-      <p id="material-status" role="status"></p>
-      <div id="material-categories" class="material-actions" aria-label="Filtrar por categoría"></div>
-      <div class="quote-fields">
-        <label>Vista<select id="material-view"><option value="category">Por categorías</option><option value="supplier">Por proveedores</option><option value="list">Lista</option></select></label>
-        <label>Proveedor<select id="material-supplier"></select></label>
-        <label>Buscar materiales<input type="search" id="material-search" placeholder="Producto, categoría o proveedor" autocomplete="off"></label>
-      </div>
-      <div id="material-results"></div>
-    </section>`;
-    const chips = root.querySelector("#material-categories");
-    const results = root.querySelector("#material-results");
-    const view = root.querySelector("#material-view");
-    const filter = root.querySelector("#material-supplier");
-    const search = root.querySelector("#material-search");
-    const settings = root.querySelector("#material-settings");
-    const status = root.querySelector("#material-status");
     const prefix = "catalog-material";
+    const pageSize = 8;
+    let activeSupplier = "";
+    let activeProduct = "";
+    let pageIndex = 0;
+    let directoryScroll = 0;
+    let catalogScroll = 0;
+    let items = [];
+    let directoryEntries = [];
+    let namesById = new Map();
+    let entry;
+    const catalogSupplierName = (offer) =>
+      namesById.get(offer.supplierId) || supplierName(offer) || "Sin proveedor";
+    const matches = (query, fields) => {
+      const haystack = searchKey(fields.filter(Boolean).join(" "));
+      return searchKey(query.trim())
+        .split(/\s+/)
+        .every((term) => haystack.includes(term));
+    };
+    const contact = (supplier) =>
+      [supplier.contact, supplier.phone, supplier.email]
+        .filter(Boolean)
+        .join(" · ");
+    const avatar = (name) =>
+      `<span class="supplier-avatar" aria-hidden="true">${esc(
+        name
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((part) => part[0])
+          .join("")
+          .toLocaleUpperCase("es"),
+      )}</span>`;
+    const productCount = (count) =>
+      `${count} ${count === 1 ? "producto" : "productos"}`;
+    const categoryOptions = (names) =>
+      names
+        .map((name) => `<option value="${esc(name)}">${esc(name)}</option>`)
+        .join("");
+
+    root.innerHTML = `<div class="materials-page">
+      <section id="supplier-directory" class="panel supplier-panel" aria-label="Directorio de proveedores">
+        <div class="supplier-catalog-heading">
+          <div class="supplier-directory-search">
+            <input id="supplier-search" aria-label="Buscar proveedor" type="search" placeholder="Buscar proveedor…" autocomplete="off">
+          </div>
+          <div class="supplier-catalog-actions">
+            <button type="button" id="material-all">Todos los materiales</button>
+            <button type="button" class="primary" id="material-new-supplier">Nuevo proveedor</button>
+          </div>
+        </div>
+        <p id="supplier-count" class="muted supplier-count" role="status"></p>
+        <div class="supplier-directory-labels supplier-directory-row" aria-hidden="true"><span>Proveedor</span><span>Contacto</span><span>Catálogo</span></div>
+        <div id="supplier-directory-results"></div>
+      </section>
+
+      <section id="supplier-products" class="panel supplier-panel" aria-labelledby="supplier-products-title" hidden>
+        <button type="button" class="supplier-catalog-back" data-material-back>‹ Proveedores</button>
+        <div class="supplier-catalog-heading">
+          <div class="supplier-heading-name">
+            <span data-supplier-avatar></span>
+            <div>
+              <h2 id="supplier-products-title" tabindex="-1"></h2>
+              <p class="muted supplier-catalog-subtitle">Productos del proveedor</p>
+            </div>
+          </div>
+          <div class="supplier-catalog-actions">
+            <button type="button" id="material-supplier-edit">Ver ficha</button>
+            <button type="button" class="primary" id="material-add-product" aria-expanded="false" aria-controls="material-quick-form">Añadir producto</button>
+          </div>
+        </div>
+        <div id="material-quick-form" hidden></div>
+        <details id="material-catalog-settings" hidden>
+          <summary>Categorías y margen sugerido</summary>
+          <form id="material-settings" class="material-form">
+            <div class="quote-fields">
+              <label>Categoría a renombrar<select name="oldCategory"></select></label>
+              <label>Nombre de categoría${textInput("category", 100)}</label>
+              <label>Margen sugerido (%)${decimalInput("margin", config().materialMargin)}</label>
+            </div>
+            <div class="supplier-catalog-actions">
+              <button type="submit">Guardar ajustes</button>
+              <button type="button" data-tool-go="ajustes-tarifas">Tarifas de vidrio</button>
+            </div>
+          </form>
+        </details>
+        <div class="supplier-product-list">
+          <div class="supplier-search-bar">
+            <input type="search" id="material-search" aria-label="Buscar producto o referencia" placeholder="Producto o referencia…" autocomplete="off">
+            <button type="button" id="material-toggle-filters" aria-controls="material-filters" aria-expanded="false">Filtros</button>
+          </div>
+          <div id="material-filters" class="supplier-catalog-filters" hidden>
+            <label>Categoría<select id="material-category"></select></label>
+            <label>Orden<select id="material-sort"><option value="name">Nombre (A–Z)</option><option value="date">Fecha del precio</option></select></label>
+            <button type="button" id="material-reset-filters">Limpiar filtros</button>
+          </div>
+          <div class="supplier-product-labels supplier-product-grid" aria-hidden="true"><span>Producto</span><span>Categoría</span><span>Fecha del precio</span><span>Coste sin IVA</span></div>
+          <ul id="material-results" class="supplier-catalog-list"></ul>
+          <div class="supplier-pagination">
+            <span id="material-range" role="status"></span>
+            <div id="material-pagination-controls" aria-label="Paginación">
+              <button type="button" data-catalog-step="-1" aria-label="Página anterior">‹</button>
+              <span id="material-page-number"></span>
+              <button type="button" data-catalog-step="1" aria-label="Página siguiente">›</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="supplier-product-detail" class="panel supplier-panel" aria-label="Detalle del producto" hidden>
+        <button type="button" class="supplier-catalog-back" data-material-back>‹ Volver a productos</button>
+        <div id="material-detail-body"></div>
+      </section>
+      <p id="material-status" class="muted" role="status"></p>
+    </div>`;
+    const find = (selector) => root.querySelector(selector);
+    const directory = find("#supplier-directory");
+    const directoryResults = find("#supplier-directory-results");
+    const supplierSearch = find("#supplier-search");
+    const catalog = find("#supplier-products");
+    const title = find("#supplier-products-title");
+    const detail = find("#supplier-product-detail");
+    const detailBody = find("#material-detail-body");
+    const results = find("#material-results");
+    const search = find("#material-search");
+    const category = find("#material-category");
+    const sort = find("#material-sort");
+    const filterPanel = find("#material-filters");
+    const filterButton = find("#material-toggle-filters");
+    const settings = find("#material-settings");
+    const settingsPanel = find("#material-catalog-settings");
+    const status = find("#material-status");
+    const addButton = find("#material-add-product");
+    const quickHost = find("#material-quick-form");
+
+    function renderDirectory() {
+      const visible = directoryEntries.filter((supplier) =>
+        matches(supplierSearch.value, [
+          supplier.name,
+          contact(supplier),
+          supplier.taxId,
+        ]),
+      );
+      find("#supplier-count").textContent =
+        `${visible.length} ${visible.length === 1 ? "proveedor" : "proveedores"}`;
+      directoryResults.innerHTML =
+        visible
+          .map(
+            (
+              supplier,
+            ) => `<section class="supplier-directory-row" aria-label="${esc(supplier.name)}">
+        <div class="supplier-heading-name">
+          ${avatar(supplier.name)}
+          <button type="button" class="supplier-text-button" data-material-supplier-edit="${esc(supplierKey(supplier.name))}" aria-label="${supplier.id ? "Ficha de" : "Crear ficha de"} ${esc(supplier.name)}">${esc(supplier.name)}</button>
+        </div>
+        <span class="supplier-contact">${esc(contact(supplier) || "Sin contacto")}</span>
+        <div class="supplier-directory-catalog supplier-catalog-actions">
+          <small>${productCount(supplier.count)}</small>
+          <button type="button" data-open-catalog="${esc(supplierKey(supplier.name))}" aria-label="Ver productos de ${esc(supplier.name)}">Ver productos <span aria-hidden="true">›</span></button>
+        </div>
+      </section>`,
+          )
+          .join("") ||
+        `<p class="supplier-empty muted">${supplierSearch.value.trim() ? "No hay proveedores para esta búsqueda." : "Aún no hay proveedores registrados."}</p>`;
+    }
+
+    function scopedOffers(product) {
+      return product.offers.filter(
+        (offer) => supplierKey(catalogSupplierName(offer)) === activeSupplier,
+      );
+    }
+
+    function displayOffer(product, offers) {
+      if (!activeSupplier) return cheapest(product);
+      return offers.reduce((selected, offer) => {
+        if (!selected || (offer.date || "") > (selected.date || ""))
+          return offer;
+        if (
+          (offer.date || "") === (selected.date || "") &&
+          num(offer.price) < num(selected.price)
+        )
+          return offer;
+        return selected;
+      }, null);
+    }
+
+    function catalogRows() {
+      return items.flatMap((product) => {
+        const offers = activeSupplier ? scopedOffers(product) : product.offers;
+        const offer = displayOffer(product, offers);
+        return offer ? [{ product, offer, offers }] : [];
+      });
+    }
+
     function renderResults() {
-      const items = products()
-        .filter((product) => {
-          const supplierNames = product.offers.map(supplierLabel);
-          const haystack = searchKey(
-            [
+      const rows = catalogRows();
+      const names = sorted(rows.map(({ product }) => product.category));
+      const selectedCategory = category.value;
+      category.innerHTML =
+        '<option value="">Todas las categorías</option>' +
+        categoryOptions(names);
+      if (names.includes(selectedCategory)) category.value = selectedCategory;
+      const activeFilters =
+        Number(Boolean(category.value)) + Number(sort.value !== "name");
+      filterButton.textContent = activeFilters
+        ? `Filtros (${activeFilters})`
+        : "Filtros";
+      const filtered = rows
+        .filter(
+          ({ product, offers }) =>
+            (!category.value || product.category === category.value) &&
+            matches(search.value, [
               product.name,
               product.category,
               product.reference,
-              ...supplierNames,
-            ].join(" "),
-          );
-          return (
-            (!category || product.category === category) &&
-            (!filter.value || supplierNames.includes(filter.value)) &&
-            searchKey(search.value.trim())
-              .split(/\s+/)
-              .every((term) => haystack.includes(term))
-          );
-        })
-        .sort((a, b) => a.name.localeCompare(b.name, "es"));
-      const groups = new Map();
-      const directory = new Map(
-        suppliers().map((supplier) => [supplierKey(supplier.name), supplier]),
-      );
-      if (view.value === "supplier" && !category) {
-        const terms = searchKey(search.value.trim()).split(/\s+/);
-        for (const supplier of directory.values()) {
-          const info = searchKey(
-            [
-              supplier.name,
-              supplier.contact,
-              supplier.phone,
-              supplier.email,
-              supplier.taxId,
-            ]
-              .filter(Boolean)
-              .join(" "),
-          );
-          if (
-            (!filter.value || supplier.name === filter.value) &&
-            terms.every((term) => info.includes(term))
-          )
-            groups.set(supplier.name, []);
-        }
-      }
-      for (const product of items) {
-        const names =
-          view.value === "category"
-            ? [product.category]
-            : view.value === "supplier"
-              ? sorted(product.offers.map(supplierLabel)).filter(
-                  (supplier) => !filter.value || supplier === filter.value,
-                )
-              : [""];
-        for (const name of names) {
-          if (!groups.has(name)) groups.set(name, []);
-          groups.get(name).push(product);
-        }
-      }
+              ...offers.flatMap((offer) => [
+                offer.reference,
+                !activeSupplier && catalogSupplierName(offer),
+              ]),
+            ]),
+        )
+        .sort(
+          (a, b) =>
+            (sort.value === "date"
+              ? (b.offer.date || "").localeCompare(a.offer.date || "")
+              : 0) || a.product.name.localeCompare(b.product.name, "es"),
+        );
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      pageIndex = Math.min(pageIndex, totalPages - 1);
+      const start = pageIndex * pageSize;
+      const end = Math.min(filtered.length, start + pageSize);
       results.innerHTML =
-        [...groups.keys()]
-          .sort((a, b) => a.localeCompare(b, "es"))
-          .map((name) => {
-            const supplier =
-              view.value === "supplier"
-                ? directory.get(supplierKey(name))
-                : null;
-            const contacts =
-              supplier &&
-              [supplier.contact, supplier.phone, supplier.email]
-                .filter(Boolean)
-                .map(esc)
-                .join(" · ");
-            return `<section class="material-group" aria-label="${esc(name || "Productos")}">${name ? `<h3>${esc(name)}</h3>` : ""}
-            ${
-              supplier
-                ? `<div class="material-actions">
-              <button type="button" data-material-supplier-edit="${esc(name)}">${supplier.id ? "Editar ficha" : "Crear ficha"}</button>
-              <button type="button" data-material-supplier-add="${esc(name)}">Añadir producto</button>
-            </div>`
-                : ""
-            }
-            ${contacts ? `<p class="supplier-contact">${contacts}</p>` : ""}
-            <div class="material-grid">${groups
-              .get(name)
-              .map((product) => card(product, supplier?.name, prefix))
-              .join("")}</div></section>`;
+        filtered
+          .slice(start, end)
+          .map(({ product, offer }) => {
+            const reference = offer.reference || product.reference;
+            const date =
+              offer.date && /^\d{4}-\d{2}-\d{2}$/.test(offer.date)
+                ? offer.date.split("-").reverse().join("/")
+                : offer.date || "Sin fecha";
+            return `<li><button type="button" data-open-product="${esc(product.id)}" class="supplier-product-grid">
+          <span><strong>${esc(product.name)}</strong>${reference ? `<small>${esc(reference)}</small>` : ""}${!activeSupplier ? `<small>${esc(catalogSupplierName(offer))}</small>` : ""}</span>
+          <span class="supplier-product-meta">${esc(product.category)}</span>
+          <span class="supplier-product-meta">${esc(date)}</span>
+          <strong class="supplier-catalog-price">${esc(priceLabel(product, offer))}</strong>
+        </button></li>`;
           })
           .join("") ||
-        '<p class="muted">No hay productos para esta búsqueda.</p>';
-      results.querySelectorAll("form").forEach((form) =>
+        `<li class="supplier-empty muted">${rows.length ? "No hay productos para esta búsqueda." : "Aún no hay productos en este catálogo."}</li>`;
+      find("#material-range").textContent = filtered.length
+        ? `${start + 1}–${end} de ${productCount(filtered.length)}`
+        : productCount(0);
+      find("#material-pagination-controls").hidden = totalPages < 2;
+      find("#material-page-number").textContent =
+        `${pageIndex + 1} / ${totalPages}`;
+      find('[data-catalog-step="-1"]').disabled = pageIndex === 0;
+      find('[data-catalog-step="1"]').disabled = pageIndex >= totalPages - 1;
+    }
+
+    function show(section) {
+      for (const panel of [directory, catalog, detail])
+        panel.hidden = panel !== section;
+      window.scrollTo(0, 0);
+    }
+
+    function closeProduct() {
+      const id = activeProduct;
+      activeProduct = "";
+      detailBody.replaceChildren();
+      show(catalog);
+      renderResults();
+      window.scrollTo(0, catalogScroll);
+      const trigger = [...results.querySelectorAll("[data-open-product]")].find(
+        (button) => button.dataset.openProduct === id,
+      );
+      (trigger || title).focus({ preventScroll: true });
+    }
+
+    function renderDetail(openOffers) {
+      const product = items.find((item) => item.id === activeProduct);
+      const offer =
+        product &&
+        displayOffer(
+          product,
+          activeSupplier ? scopedOffers(product) : product.offers,
+        );
+      if (!offer) {
+        closeProduct();
+        return;
+      }
+      detailBody.innerHTML = card(product, offer, prefix, openOffers);
+      detailBody.querySelectorAll("form").forEach((form) =>
         form.addEventListener(
           "submit",
           VSForms.guard(async () => {
-            const id = form.closest("[data-product]").dataset.product;
             const editingProduct = form.hasAttribute("data-edit-product");
             await updateProducts((items) => {
-              const product = items.find((item) => item.id === id);
+              const item = items.find((item) => item.id === product.id);
+              if (!item) throw Error("El producto ya no existe.");
               if (editingProduct) {
-                Object.assign(product, readProduct(form, items));
+                Object.assign(item, readProduct(form, items));
                 return;
               }
               const offer = readOffer(form, items);
               const editId = form.dataset.editOffer;
-              if (editId) {
-                const old = product.offers.find((item) => item.id === editId);
-                if (!offer.supplierId) delete old.supplierId;
-                Object.assign(old, offer, { id: editId });
-              } else product.offers.push(offer);
+              if (!editId) {
+                item.offers.push(offer);
+                return;
+              }
+              const old = item.offers.find((entry) => entry.id === editId);
+              if (!old) throw Error("La oferta ya no existe.");
+              if (!offer.supplierId) delete old.supplierId;
+              Object.assign(old, offer, { id: editId });
             });
             status.textContent = editingProduct
               ? "Producto guardado."
               : "Oferta guardada.";
             refresh();
-            if (editingProduct) return;
-            for (const card of results.querySelectorAll("[data-product]"))
-              if (card.dataset.product === id)
-                card.querySelector("[data-material-offers]").open = true;
+            if (activeProduct === product.id) renderDetail(!editingProduct);
           }),
         ),
       );
+      detailBody.querySelector("h3").focus({ preventScroll: true });
     }
+
+    function renderCatalogHeading() {
+      title.textContent = entry?.name || "Todos los materiales";
+      catalog.querySelector("[data-supplier-avatar]").innerHTML = entry
+        ? avatar(entry.name)
+        : "";
+      catalog.querySelector(".supplier-catalog-subtitle").hidden = !entry;
+      const editButton = find("#material-supplier-edit");
+      editButton.hidden = !entry;
+      editButton.textContent = entry?.id ? "Ver ficha" : "Crear ficha";
+      settingsPanel.hidden = Boolean(entry);
+    }
+
     function refresh() {
-      const items = products();
-      const names = categories(items);
-      if (!names.includes(category)) category = "";
-      chips.innerHTML = ["", ...names]
-        .map(
-          (name) =>
-            `<button type="button" data-category="${esc(name)}" aria-pressed="${category === name}">${esc(name || "Todas")}</button>`,
-        )
-        .join("");
-      const selected = filter.value;
-      const list = sorted([
-        ...suppliers(items).map((supplier) => supplier.name),
-        ...items.flatMap((product) => product.offers.map(supplierLabel)),
-      ]);
-      filter.innerHTML =
-        '<option value="">Todos los proveedores</option>' +
-        list.map((name) => `<option>${esc(name)}</option>`).join("");
-      if (list.includes(selected)) filter.value = selected;
+      items = products();
+      const records = supplierRecords();
+      directoryEntries = suppliers(items, records);
+      namesById = new Map(records.map((record) => [record.id, record.name]));
+      entry = directoryEntries.find(
+        (supplier) => supplierKey(supplier.name) === activeSupplier,
+      );
+      renderDirectory();
+      if (directory.hidden) {
+        if (activeSupplier && !entry) {
+          closeCatalog();
+          return;
+        }
+        renderCatalogHeading();
+        renderResults();
+      }
       settings.elements.oldCategory.innerHTML =
         '<option value="">Añadir categoría</option>' +
-        names.map((name) => `<option>${esc(name)}</option>`).join("");
-      quickForm.querySelector("[data-material-lists]").innerHTML = lists(
+        categoryOptions(categories(items));
+      quickHost.querySelector("[data-material-lists]").innerHTML = lists(
         prefix,
         items,
       );
-      renderResults();
     }
-    const quickForm = bindQuickProduct(
-      root.querySelector("#material-quick-form"),
-      {
-        prefix,
-        keepOpen: true,
-        onSave(product) {
-          status.textContent = `${product.name} guardado.`;
-          refresh();
-        },
-      },
-    );
-    chips.addEventListener("click", (event) => {
-      const chip = event.target.closest("[data-category]");
-      if (!chip) return;
-      category = chip.dataset.category;
-      for (const button of chips.children)
-        button.setAttribute("aria-pressed", String(button === chip));
-      renderResults();
-    });
-    view.addEventListener("change", renderResults);
-    filter.addEventListener("change", renderResults);
-    search.addEventListener("input", renderResults);
+
     function editSupplier(record) {
+      const previousKey = record && supplierKey(record.name);
       openSupplierEditor(record, (nextName) => {
-        const selected = filter.value;
-        view.value = "supplier";
-        if (!root.contains(results)) return;
-        refresh();
-        if (selected === record?.name) {
-          filter.value =
+        if (!directory.isConnected) return;
+        if (activeSupplier && activeSupplier === previousKey && nextName) {
+          activeSupplier = nextName;
+          quickForm.elements.supplier.value =
             suppliers().find(
               (supplier) => supplierKey(supplier.name) === nextName,
             )?.name || "";
-          renderResults();
         }
+        refresh();
       });
     }
-    root.querySelector("#material-new-supplier").onclick = () => editSupplier();
-    results.addEventListener("click", async (event) => {
-      const edit = event.target.closest("[data-material-supplier-edit]");
-      if (edit) {
+
+    function toggleQuickProduct(open) {
+      quickHost.hidden = !open;
+      addButton.setAttribute("aria-expanded", String(open));
+      if (open) quickForm.elements.name.focus();
+    }
+
+    function showFilters(open) {
+      filterPanel.hidden = !open;
+      filterButton.setAttribute("aria-expanded", String(open));
+    }
+
+    function openCatalog(key) {
+      activeSupplier = key;
+      entry = directoryEntries.find(
+        (supplier) => supplierKey(supplier.name) === key,
+      );
+      directoryScroll = window.scrollY;
+      pageIndex = 0;
+      search.value = category.value = "";
+      sort.value = "name";
+      settingsPanel.open = false;
+      quickForm.reset();
+      quickForm.elements.supplier.value = entry?.name || "";
+      quickForm.elements.date.value = dateToday();
+      quickForm.querySelector("details").open = false;
+      toggleQuickProduct(false);
+      showFilters(false);
+      status.textContent = "";
+      renderCatalogHeading();
+      renderResults();
+      show(catalog);
+      title.focus({ preventScroll: true });
+    }
+
+    function closeCatalog() {
+      const key = activeSupplier;
+      activeProduct = activeSupplier = "";
+      detailBody.replaceChildren();
+      show(directory);
+      window.scrollTo(0, directoryScroll);
+      const trigger = [
+        ...directoryResults.querySelectorAll("[data-open-catalog]"),
+      ].find((button) => button.dataset.openCatalog === key);
+      (trigger || (key ? supplierSearch : find("#material-all"))).focus({
+        preventScroll: true,
+      });
+    }
+
+    const quickForm = bindQuickProduct(quickHost, {
+      prefix,
+      keepOpen: true,
+      onSave(product) {
+        status.textContent = `${product.name} guardado.`;
+        refresh();
+      },
+    });
+    supplierSearch.addEventListener("input", renderDirectory);
+    find("#material-all").onclick = () => openCatalog("");
+    find("#material-new-supplier").onclick = () => editSupplier();
+    directoryResults.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.hasAttribute("data-open-catalog"))
+        openCatalog(button.dataset.openCatalog);
+      if (button.hasAttribute("data-material-supplier-edit"))
         editSupplier(
-          suppliers().find(
-            (supplier) => supplier.name === edit.dataset.materialSupplierEdit,
+          directoryEntries.find(
+            (supplier) =>
+              supplierKey(supplier.name) ===
+              button.dataset.materialSupplierEdit,
           ),
         );
-        return;
-      }
-      const add = event.target.closest("[data-material-supplier-add]");
-      if (add) {
-        quickForm.closest("details").open = true;
-        quickForm.elements.supplier.value = add.dataset.materialSupplierAdd;
-        quickForm.elements.name.focus();
-        return;
-      }
-      const remove = event.target.closest("[data-delete-product]");
-      if (remove) {
-        const id = remove.closest("[data-product]").dataset.product;
-        if (!(await VSUI.confirm("¿Eliminar este producto del catálogo?")))
-          return;
-        try {
-          await updateProducts((items) => {
-            const index = items.findIndex((product) => product.id === id);
-            if (index >= 0) items.splice(index, 1);
-          });
-          status.textContent = "Producto eliminado.";
-          refresh();
-        } catch (error) {
-          VSUI.notice(error.message);
-        }
-        return;
-      }
-      const button = event.target.closest("[data-prefer]");
+    });
+    find("#material-supplier-edit").onclick = () => editSupplier(entry);
+    addButton.onclick = () => toggleQuickProduct(quickHost.hidden);
+    catalog.querySelector("[data-material-back]").onclick = closeCatalog;
+    detail.querySelector("[data-material-back]").onclick = closeProduct;
+    filterButton.onclick = () => showFilters(filterPanel.hidden);
+    const resetPage = () => {
+      pageIndex = 0;
+      renderResults();
+    };
+    search.addEventListener("input", resetPage);
+    category.addEventListener("change", resetPage);
+    sort.addEventListener("change", resetPage);
+    find("#material-reset-filters").onclick = () => {
+      category.value = "";
+      sort.value = "name";
+      resetPage();
+    };
+    find("#material-pagination-controls").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-catalog-step]");
+      if (!button) return;
+      pageIndex += Number(button.dataset.catalogStep);
+      renderResults();
+      if (button.disabled)
+        find("[data-catalog-step]:enabled")?.focus({ preventScroll: true });
+    });
+    results.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-open-product]");
+      if (!button) return;
+      activeProduct = button.dataset.openProduct;
+      catalogScroll = window.scrollY;
+      show(detail);
+      renderDetail(false);
+    });
+
+    detailBody.addEventListener("click", async (event) => {
+      const button = event.target.closest(
+        "[data-delete-product], [data-prefer]",
+      );
       if (!button || button.disabled) return;
-      const id = button.closest("[data-product]").dataset.product;
+      const id = activeProduct;
+      const removing = button.hasAttribute("data-delete-product");
       button.disabled = true;
       try {
+        if (
+          removing &&
+          !(await VSUI.confirm("¿Eliminar este producto del catálogo?"))
+        )
+          return;
         await updateProducts((items) => {
-          const product = items.find((item) => item.id === id);
+          const index = items.findIndex((product) => product.id === id);
+          if (index < 0) throw Error("El producto ya no existe.");
+          if (removing) {
+            items.splice(index, 1);
+            return;
+          }
+          const product = items[index];
           if (product.preferredOfferId === button.dataset.prefer)
             delete product.preferredOfferId;
           else product.preferredOfferId = button.dataset.prefer;
         });
-        status.textContent = "Preferencia guardada.";
-        renderResults();
-        for (const card of results.querySelectorAll("[data-product]"))
-          if (card.dataset.product === id)
-            card.querySelector("[data-material-offers]").open = true;
+        status.textContent = removing
+          ? "Producto eliminado."
+          : "Preferencia guardada.";
+        refresh();
+        if (activeProduct === id) renderDetail(!removing);
       } catch (error) {
         VSUI.notice(error.message);
       } finally {
@@ -556,7 +799,7 @@
           return;
         }
         await updateProducts((items, state) => {
-          const current = state[configKey];
+          const current = (state[configKey] ??= {});
           if (newName) {
             const names = current.materialCategories ?? [...materialCategories];
             const target = existingName(

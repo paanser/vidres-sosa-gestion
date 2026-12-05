@@ -4,6 +4,22 @@ const assert = require("node:assert/strict");
 module.exports = async (page) => {
   await page.locator('#nav [data-page="proveedores"]').click();
   const quick = page.locator("#material-quick-form");
+  const directory = page.getByRole("region", {
+    name: "Directorio de proveedores",
+  });
+  const supplierSearch = directory.getByRole("searchbox", {
+    name: "Buscar proveedor",
+  });
+  const catalog = page.locator("#supplier-products");
+  const results = catalog.locator("#material-results");
+  const detail = page.getByRole("region", { name: "Detalle del producto" });
+  const backToDirectory = () =>
+    catalog.getByRole("button", { name: "Proveedores" }).click();
+  const backToProducts = () =>
+    detail.getByRole("button", { name: "Volver a productos" }).click();
+  await directory.waitFor();
+  assert.equal(await quick.isVisible(), false);
+  assert.equal(await results.isVisible(), false);
   await page.locator("#material-new-supplier").click();
   const supplierEditor = page.locator("#supplier-editor");
   await supplierEditor.locator('[name="name"]').fill("Suministros Delta");
@@ -13,13 +29,24 @@ module.exports = async (page) => {
     .getByRole("button", { name: "Guardar proveedor" })
     .click();
   const supplier = page.getByRole("region", { name: "Suministros Delta" });
-  await supplier.getByText("Marta · compras@example.com").waitFor();
-  await supplier.getByRole("button", { name: "Añadir producto" }).click();
+  await supplier
+    .getByText("Marta · compras@example.com")
+    .waitFor({ state: "attached" });
+  await supplierSearch.fill("suministros");
+  assert.equal(
+    await directory.locator("#supplier-count").innerText(),
+    "1 proveedor",
+  );
+  await supplier
+    .getByRole("button", { name: "Ver productos de Suministros Delta" })
+    .click();
+  await catalog.getByText("Aún no hay productos en este catálogo.").waitFor();
+  assert.equal(await quick.isVisible(), false);
+  await catalog.getByRole("button", { name: "Añadir producto" }).click();
   assert.equal(
     await quick.locator('[name="supplier"]').inputValue(),
     "Suministros Delta",
   );
-  await page.locator("#material-view").selectOption("category");
   const names = [
     "Silicona neutra",
     "Perfil en U",
@@ -51,7 +78,8 @@ module.exports = async (page) => {
       "Suministros Delta",
     );
   }
-  assert.equal(await page.locator(".material-card").count(), 5);
+  assert.equal(await results.locator("[data-open-product]").count(), 5);
+  await results.getByRole("button", { name: "Silicona neutra" }).click();
   const silicone = page
     .locator(".material-card")
     .filter({ has: page.getByRole("heading", { name: names[0] }) });
@@ -60,13 +88,21 @@ module.exports = async (page) => {
   await offer.locator('[name="supplier"]').fill("Proveedor Norte");
   await offer.locator('[name="price"]').fill("4,50");
   await offer.locator('[name="date"]').fill("2025-01-15");
+  await offer.locator('[name="offerReference"]').fill("NORTE-450");
   await offer.getByRole("button", { name: "Añadir oferta" }).click();
   await silicone
-    .locator(".material-best")
+    .locator(".material-offers li")
     .filter({ hasText: "Proveedor Norte" })
     .waitFor();
   assert.match(
     await silicone.locator(".material-best").textContent(),
+    /Suministros Delta/,
+  );
+  assert.match(
+    await silicone
+      .locator(".material-offers li")
+      .filter({ hasText: "Proveedor Norte" })
+      .textContent(),
     /hace .*15\/01\/2025/,
   );
   await silicone
@@ -79,14 +115,42 @@ module.exports = async (page) => {
     .filter({ hasText: "Suministros Delta" })
     .getByText("Preferida", { exact: true })
     .waitFor();
-  await page.locator("#material-view").selectOption("supplier");
-  await page.locator("#material-supplier").selectOption("Proveedor Norte");
-  assert.equal(await page.locator(".material-card").count(), 1);
-  await page.locator("#material-view").selectOption("list");
-  await page.locator("#material-search").fill("sin coincidencias");
-  assert.equal(await page.locator(".material-card").count(), 0);
-  await page.locator("#material-search").clear();
-  await page.getByRole("button", { name: "Consumibles taller" }).click();
+  await backToProducts();
+  assert.match(
+    await results.getByRole("button", { name: "Silicona neutra" }).innerText(),
+    /5,00/,
+  );
+  await backToDirectory();
+  assert.equal(await supplierSearch.inputValue(), "suministros");
+  assert.equal(
+    await supplier
+      .getByRole("button", { name: "Ver productos de Suministros Delta" })
+      .evaluate((button) => document.activeElement === button),
+    true,
+  );
+  await supplierSearch.clear();
+  await directory
+    .getByRole("button", { name: "Ver productos de Proveedor Norte" })
+    .click();
+  assert.equal(await results.locator("[data-open-product]").count(), 1);
+  assert.match(
+    await results.getByRole("button", { name: "Silicona neutra" }).innerText(),
+    /4,50/,
+  );
+  const search = catalog.getByRole("searchbox");
+  await search.fill("sin coincidencias");
+  await results.getByText("No hay productos para esta búsqueda.").waitFor();
+  await search.fill("norte-450");
+  await results.getByRole("button", { name: "Silicona neutra" }).click();
+  await backToProducts();
+  assert.equal(await search.inputValue(), "norte-450");
+  await backToDirectory();
+  await directory.getByRole("button", { name: "Todos los materiales" }).click();
+  await catalog.getByRole("button", { name: "Filtros" }).click();
+  await catalog
+    .locator("#material-category")
+    .selectOption("Consumibles taller");
+  await catalog.getByRole("button", { name: "Filtros (1)" }).waitFor();
   await page.getByText("Categorías y margen sugerido").click();
   const settings = page.locator("#material-settings");
   await settings
@@ -95,7 +159,10 @@ module.exports = async (page) => {
   await settings.locator('[name="category"]').fill("Consumibles de taller");
   await settings.locator('[name="margin"]').fill("12,5");
   await settings.getByRole("button", { name: "Guardar ajustes" }).click();
-  await page.getByRole("button", { name: "Consumibles de taller" }).waitFor();
+  await catalog
+    .locator("#material-category option")
+    .filter({ hasText: "Consumibles de taller" })
+    .waitFor({ state: "attached" });
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -290,8 +357,9 @@ module.exports = async (page) => {
   assert.deepEqual(after, { base: 205, iva: 43.05, total: 248.05 });
 
   await page.locator('#nav [data-page="proveedores"]').click();
-  await page.locator("#material-view").selectOption("supplier");
-  await supplier.getByRole("button", { name: "Editar ficha" }).click();
+  await supplier
+    .getByRole("button", { name: "Ficha de Suministros Delta" })
+    .click();
   await supplierEditor.getByRole("button", { name: "Eliminar ficha" }).click();
   await supplierEditor
     .getByText("Reasigna sus productos antes de eliminar el proveedor.")
@@ -301,15 +369,18 @@ module.exports = async (page) => {
     .getByRole("button", { name: "Guardar proveedor" })
     .click();
   const renamed = page.getByRole("region", { name: "Delta Renovado" });
-  await renamed.getByText("Marta · compras@example.com").waitFor();
   await renamed
-    .locator(".material-card")
-    .filter({ has: page.getByRole("heading", { name: "Tornillo inox" }) })
-    .getByText("Editar producto")
+    .getByText("Marta · compras@example.com")
+    .waitFor({ state: "attached" });
+  await renamed
+    .getByRole("button", { name: "Ver productos de Delta Renovado" })
     .click();
-  await renamed.getByRole("button", { name: "Eliminar producto" }).click();
-  await renamed
-    .getByRole("heading", { name: "Tornillo inox" })
+  await results.getByRole("button", { name: "Tornillo inox" }).click();
+  await detail.getByText("Editar producto").click();
+  await detail.getByRole("button", { name: "Eliminar producto" }).click();
+  await detail.waitFor({ state: "hidden" });
+  await results
+    .getByRole("button", { name: "Tornillo inox" })
     .waitFor({ state: "hidden" });
   assert.equal(
     await page.evaluate(

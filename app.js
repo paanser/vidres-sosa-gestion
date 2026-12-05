@@ -1196,6 +1196,13 @@ window.vidresAppReady = (async () => {
       const goBack = edgeGesture?.distance >= 80;
       resetEdge();
       if (goBack && !document.querySelector("dialog[open]")) {
+        const catalogBack =
+          page === "proveedores" &&
+          $("#content .supplier-panel:not([hidden]) > [data-material-back]");
+        if (catalogBack) {
+          catalogBack.click();
+          return;
+        }
         page = navigationStack.pop() || "inicio";
         search = "";
         render();

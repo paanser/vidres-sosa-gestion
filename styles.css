@@ -6421,6 +6421,67 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   margin-block: 10px 0;
 }
 
+.material-form .material-discount-check {
+  display: flex;
+  align-items: center;
+  gap: var(--vs-space-8);
+  min-height: 36px;
+  width: fit-content;
+}
+
+.material-discount-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--vs-green);
+}
+
+.material-form [data-discount-fields][hidden],
+.material-price-preview[hidden] {
+  display: none;
+}
+
+.material-profit,
+.material-price-preview {
+  padding: var(--vs-space-12);
+  border: 1px solid var(--vs-border-strong);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface-accent);
+}
+
+.material-profit h4 {
+  margin: 0 0 var(--vs-space-12);
+}
+
+.material-price-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--vs-space-12);
+  margin: 0;
+}
+
+.material-price-summary:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 650px) {
+  .material-price-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.material-price-summary dt {
+  color: var(--vs-muted);
+  font-size: var(--vs-font-12);
+}
+
+.material-price-summary dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .material-offers {
   list-style: none;
   padding: 0;

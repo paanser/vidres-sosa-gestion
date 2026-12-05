@@ -722,7 +722,15 @@
   }
   function materialPricingFields(line) {
     const overSale = line.materialMarginMode === "sale";
-    return `${materialNumber("materialMargin", `Margen sobre ${overSale ? "venta" : "coste"} (%) · vacío sin margen`, line.materialMargin)}
+    return `${
+      line.materialSnapshot
+        ? materialNumber(
+            "materialSaleUnitPrice",
+            `Precio de venta fijo (€/${esc(line.materialSnapshot.unit)}, sin IVA) · vacío para usar el margen`,
+            line.materialSaleUnitPrice,
+          )
+        : ""
+    }${materialNumber("materialMargin", `Margen sobre ${overSale ? "venta" : "coste"} (%) · vacío sin margen`, line.materialMargin)}
       <label>¿Incluir en el precio del vidrio o mostrar por separado?
         <select data-field="extraMode">
           <option value="separate">Mostrar por separado</option>
@@ -790,6 +798,15 @@
         field("materialQuantity"),
         "El coste de la partida supera el máximo permitido.",
       );
+    const sale = field("materialSaleUnitPrice");
+    if (
+      sale &&
+      (num(sale.value) > 1e12 || VSCalculations.materialFixedSale(line) > 1e12)
+    )
+      issue(
+        sale,
+        "El precio de venta o el total de la partida supera el máximo permitido.",
+      );
   }
   function openMaterialCatalog() {
     const dialog = materialDialog;
@@ -803,7 +820,13 @@
     const create = dialog.querySelector("[data-material-create]");
     let items;
     let product;
+    let suggestedSale = "";
     const field = (name) => fields.querySelector(`[data-field="${name}"]`);
+    const selectedOffer = () =>
+      product.offers.find(
+        (offer) => offer.id === offerHost.querySelector("select").value,
+      );
+    const referenceSale = (offer) => product.salePrice ?? offer.listPrice ?? "";
     function renderOffer() {
       if (!product) {
         offerHost.replaceChildren();
@@ -820,9 +843,12 @@
         .join("")}</select></label>`;
       const mode = VSCalculations.glassMarginMode(pricing(quote));
       const suggested = config().materialMargin;
+      suggestedSale = referenceSale(preferred);
       fields.innerHTML =
         materialQuantityFields({ materialSnapshot: product }) +
         materialPricingFields({
+          materialSnapshot: product,
+          materialSaleUnitPrice: suggestedSale,
           materialMarginMode: mode,
           materialMargin:
             mode === "sale" && num(suggested) >= 100 ? "" : suggested,
@@ -850,11 +876,16 @@
       notice.textContent = "";
       field("materialQuantity")?.focus();
     };
+    offerHost.onchange = () => {
+      const input = field("materialSaleUnitPrice");
+      const next = referenceSale(selectedOffer());
+      if (input.value === String(suggestedSale)) input.value = next;
+      suggestedSale = next;
+    };
     form.onsubmit = VSForms.guard((event) => {
       if (!product || draft !== quote) return;
-      const offer = product.offers.find(
-        (item) => item.id === offerHost.querySelector("select").value,
-      );
+      const offer = selectedOffer();
+      const saleUnitPrice = field("materialSaleUnitPrice").value.trim();
       const line = {
         kind: "material",
         description: product.name,
@@ -870,6 +901,7 @@
             : {}),
         },
         materialQuantity: num(field("materialQuantity").value),
+        ...(saleUnitPrice ? { materialSaleUnitPrice: saleUnitPrice } : {}),
         materialMarginMode: VSCalculations.glassMarginMode(pricing(quote)),
         materialMargin: field("materialMargin").value.trim(),
         extraMode: field("extraMode").value,
@@ -1010,15 +1042,19 @@
     };
     document.querySelectorAll(".quote-line").forEach((el) => {
       const l = draft.lines[Number(el.dataset.line)];
-      el.querySelectorAll("[data-field]").forEach(
-        (input) =>
-          (l[input.dataset.field] =
-            input.type === "checkbox"
-              ? input.checked
-              : ["w", "h"].includes(input.dataset.field)
-                ? (VSMeasureInput.read(input).cm ?? "")
-                : input.value),
-      );
+      el.querySelectorAll("[data-field]").forEach((input) => {
+        const key = input.dataset.field;
+        if (key === "materialSaleUnitPrice" && !input.value.trim()) {
+          delete l[key];
+          return;
+        }
+        l[key] =
+          input.type === "checkbox"
+            ? input.checked
+            : ["w", "h"].includes(key)
+              ? (VSMeasureInput.read(input).cm ?? "")
+              : input.value;
+      });
       if (l.doubleGlazing) readDouble(l);
       fillThickness(l);
       const thicknessInput = el.querySelector('[data-field="thickness"]');
@@ -1375,6 +1411,7 @@
         for (const key of [
           "materialQuantity",
           "materialUnitPrice",
+          "materialSaleUnitPrice",
           "materialBarLength",
           "materialMargin",
         ])

@@ -392,6 +392,114 @@ module.exports = async (page) => {
     ),
     "Suministros Delta",
   );
+  await catalog.getByRole("button", { name: "Añadir producto" }).click();
+  await quick.locator('[name="name"]').fill("Baranda con descuento");
+  await quick.locator('[name="category"]').fill("Herrajes");
+  await quick.locator('[name="price"]').fill("98");
+  await quick
+    .getByRole("checkbox", { name: "Tengo descuento de proveedor" })
+    .check();
+  await quick.locator('[name="discountPercent"]').fill("20");
+  const preview = quick.locator("[data-price-preview]");
+  assert.match(await preview.textContent(), /Tu coste de compra78,40/);
+  assert.match(await preview.textContent(), /Beneficio bruto19,60/);
+  assert.match(await preview.textContent(), /Margen sobre la venta20/);
+  await quick.getByRole("button", { name: "Guardar y añadir otro" }).click();
+  const baranda = results.getByRole("button", {
+    name: "Baranda con descuento",
+  });
+  await baranda.click();
+  const profitability = detail.locator(".material-profit");
+  assert.match(await profitability.textContent(), /Precio de tarifa98,00/);
+  await detail
+    .getByRole("button", { name: "Editar precio y descuento" })
+    .click();
+  const discountForm = detail.locator("[data-current-offer] form");
+  assert.equal(await discountForm.locator('[name="price"]').inputValue(), "98");
+  assert.equal(
+    await discountForm.locator('[name="discountPercent"]').inputValue(),
+    "20",
+  );
+  await detail.getByText("Editar producto").click();
+  const productForm = detail.locator("[data-edit-product]");
+  await productForm.locator('[name="salePrice"]').fill("100");
+  assert.match(
+    await productForm.locator("[data-price-preview]").textContent(),
+    /Beneficio bruto21,60/,
+  );
+  await productForm.getByRole("button", { name: "Guardar producto" }).click();
+  await profitability.getByText("Venta al cliente", { exact: true }).waitFor();
+
+  await page.locator('#nav [data-page="presupuestos"]').click();
+  await page.locator("#quote-new").click();
+  await page.locator("#quote-client").fill("Cliente margen de Baranda");
+  await page.locator("#quote-add-material").click();
+  await selectMaterial("Baranda", "Baranda con descuento");
+  const fixedSale = dialog.locator('[data-field="materialSaleUnitPrice"]');
+  assert.equal(await fixedSale.inputValue(), "100");
+  await fixedSale.fill("98");
+  await quantity.fill("1");
+  await dialog
+    .getByRole("button", { name: "Añadir y cerrar", exact: true })
+    .click();
+  const barandaQuoteResult = page.locator(".quote-material-result");
+  assert.match(
+    await barandaQuoteResult.textContent(),
+    /Coste: 78,40.*Margen añadido: 19,60.*Venta sin IVA: 98,00/,
+  );
+  await page.locator("#quote-save").click();
+  const savedBaranda = await page.waitForFunction(() =>
+    VSStorage.read(VSStorage.keys.presupuestos, []).find(
+      (quote) => quote.client === "Cliente margen de Baranda",
+    ),
+  );
+  const [barandaLine] = (await savedBaranda.jsonValue()).lines;
+  assert.equal(barandaLine.materialSnapshot.price, 78.4);
+  assert.equal(barandaLine.materialSaleUnitPrice, 98);
+  await page.locator("#quote-pdf").click();
+  await items
+    .filter({ hasText: "Baranda con descuento" })
+    .waitFor({ state: "attached" });
+  assert.match(await items.textContent(), /Baranda con descuento.*98,00/);
+  assert.doesNotMatch(await items.textContent(), /78,40|19,60|Delta Renovado/);
+
+  await page.locator('#nav [data-page="proveedores"]').click();
+  await renamed
+    .getByRole("button", { name: "Ver productos de Delta Renovado" })
+    .click();
+  await baranda.click();
+  await detail
+    .getByRole("button", { name: "Editar precio y descuento" })
+    .click();
+  await discountForm
+    .getByRole("checkbox", { name: "Tengo descuento de proveedor" })
+    .uncheck();
+  assert.equal(
+    await discountForm.locator('[name="discountPercent"]').isVisible(),
+    false,
+  );
+  await discountForm.getByRole("button", { name: "Guardar oferta" }).click();
+  await detail
+    .locator(".material-best")
+    .getByText("98,00", { exact: false })
+    .waitFor();
+  const prices = await page.evaluate(
+    (quoteId) => {
+      const product = VSCatalog.products().find(
+        (item) => item.name === "Baranda con descuento",
+      );
+      const quote = VSStorage.read(VSStorage.keys.presupuestos, []).find(
+        (item) => item.id === quoteId,
+      );
+      return [
+        product.offers[0].discountPercent ?? null,
+        quote.lines[0].materialSnapshot.price,
+      ];
+    },
+    (await savedBaranda.jsonValue()).id,
+  );
+  assert.deepEqual(prices, [null, 78.4]);
+
   await page.locator('#nav [data-page="inicio"]').click();
   console.log(
     "PASS catálogo y presupuestos: alta rápida, ofertas, cantidades, reparto, PDF, WhatsApp y copia JSON",

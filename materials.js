@@ -1,8 +1,14 @@
 "use strict";
 (() => {
-  const { esc, num, materialCategories } = VSUtils;
-  const { normalizeProduct, supplierName, cheapest, defaultOffer } =
-    VSMaterialCatalog;
+  const { esc, num, priceError, materialCategories } = VSUtils;
+  const {
+    normalizeProduct,
+    supplierName,
+    cheapest,
+    defaultOffer,
+    discountedPrice,
+    profitAtSalePrice,
+  } = VSMaterialCatalog;
   const { preciosMateriales: key, configuracion: configKey } = VSStorage.keys;
   const products = () => VSStorage.read(key, []).map(normalizeProduct);
   const config = () => VSStorage.read(configKey, {});
@@ -59,9 +65,19 @@
   const options = (values) =>
     values.map((value) => `<option value="${esc(value)}"></option>`).join("");
   const inputValue = (form, name) => form.elements[name].value.trim();
+  const priceLabelText = (discounted) =>
+    discounted
+      ? "Precio de tarifa antes del descuento (€ sin IVA)"
+      : "Precio de compra (€ sin IVA)";
   const offerFields = (supplierList, offer = {}) =>
     `<label>Proveedor${textInput("supplier", 200, offer.id ? supplierLabel(offer) : "", true, supplierList)}</label>
-     <label>Precio de compra (€ sin IVA)${decimalInput("price", offer.price, true)}</label>`;
+     <label><span data-purchase-price-label>${priceLabelText(offer.discountPercent != null)}</span>${decimalInput("price", offer.listPrice ?? offer.price, true)}</label>`;
+  const discountFields = (offer = {}) =>
+    `<label class="material-discount-check"><input type="checkbox" name="hasDiscount" ${offer.discountPercent != null ? "checked" : ""}> Tengo descuento de proveedor</label>
+     <div class="quote-fields" data-discount-fields hidden>
+       <label>Descuento del proveedor (%)${decimalInput("discountPercent", offer.discountPercent)}</label>
+     </div>
+     <div class="material-price-preview" data-price-preview role="status" hidden></div>`;
   const offerOptions = (offer = {}) =>
     `<label>Fecha de compra<input type="date" name="date" value="${esc(offer.date ?? dateToday())}"></label>
      <label>Referencia del proveedor${textInput("offerReference", 200, offer.reference)}</label>`;
@@ -104,11 +120,24 @@
       (entry) => supplierKey(entry.name) === supplierKey(input),
     );
     const supplier = record?.name || input;
+    const enteredPrice = num(inputValue(form, "price"));
+    if (enteredPrice > 1e12)
+      throw Error("Introduce un precio de compra válido.");
+    const hasDiscount = form.elements.hasDiscount.checked;
+    const discountPercent = hasDiscount
+      ? num(inputValue(form, "discountPercent"))
+      : undefined;
+    if (discountPercent > 100)
+      throw Error("El descuento debe estar entre 0 y 100 %.");
     return {
       id: crypto.randomUUID(),
       supplier,
       ...(record?.id ? { supplierId: record.id } : {}),
-      price: num(inputValue(form, "price")),
+      price: hasDiscount
+        ? discountedPrice(enteredPrice, discountPercent)
+        : enteredPrice,
+      listPrice: hasDiscount ? enteredPrice : undefined,
+      discountPercent,
       date: inputValue(form, "date"),
       reference: inputValue(form, "offerReference"),
     };
@@ -128,13 +157,18 @@
     return `<label>Referencia del producto${textInput("reference", 200, product.reference)}</label>
       <label>Largo de barra (m)${decimalInput("barLength", product.barLength)}</label>`;
   }
+  const salePriceField = (product = {}) =>
+    `<label>Precio de venta al cliente (€ sin IVA)${decimalInput("salePrice", product.salePrice)}<small class="muted">Opcional. Con descuento, la tarifa se usa como referencia si lo dejas vacío.</small></label>`;
   function readProduct(form, items) {
+    const sale = inputValue(form, "salePrice");
+    if (num(sale) > 1e12) throw Error("Introduce un precio de venta válido.");
     return {
       name: inputValue(form, "name"),
       category: existingName(categories(items), inputValue(form, "category")),
       unit: inputValue(form, "unit").toLocaleLowerCase("es"),
       reference: inputValue(form, "reference"),
       barLength: num(inputValue(form, "barLength")) || undefined,
+      salePrice: sale === "" ? undefined : num(sale),
     };
   }
   function bindQuickProduct(host, { prefix, onSave, keepOpen = false }) {
@@ -143,9 +177,11 @@
         ${productFields(prefix)}
         ${offerFields(prefix + "-suppliers")}
       </div>
+      ${discountFields()}
       <details><summary>Más opciones</summary><div class="quote-fields">
         ${productOptions()}
         ${offerOptions()}
+        ${salePriceField()}
       </div></details>
       <div class="material-actions">
         <button type="submit" class="primary">${keepOpen ? "Guardar y añadir otro" : "Guardar y preparar partida"}</button>
@@ -153,6 +189,7 @@
       <div data-material-lists></div>
     </form>`;
     const form = host.querySelector("form");
+    bindOfferPricing(form);
     const refresh = bindLists(host, prefix);
     form.addEventListener(
       "submit",
@@ -213,6 +250,113 @@
   });
   const priceLabel = (product, offer) =>
     `${unitPriceFormat.format(num(offer.price))}/${product.unit}`;
+  const percentFormat = new Intl.NumberFormat("es-ES", {
+    style: "percent",
+    maximumFractionDigits: 2,
+  });
+  const percentage = (value) => percentFormat.format(value / 100);
+  const validPrice = (value) =>
+    Boolean(value && !priceError(value) && num(value) <= 1e12);
+  function pricingSummary(offer, salePrice) {
+    const discounted = offer.discountPercent != null;
+    const sale = salePrice ?? offer.listPrice;
+    const cost = Number(offer.price);
+    const figures = [];
+    if (discounted) {
+      figures.push(
+        ["Precio de tarifa", unitPriceFormat.format(Number(offer.listPrice))],
+        ["Tu descuento", percentage(Number(offer.discountPercent))],
+      );
+    }
+    figures.push(["Tu coste de compra", unitPriceFormat.format(cost)]);
+    if (sale != null) {
+      const { profit, marginPercent } = profitAtSalePrice(cost, Number(sale));
+      figures.push(
+        [
+          salePrice == null
+            ? "Venta de referencia (tarifa)"
+            : "Venta al cliente",
+          unitPriceFormat.format(Number(sale)),
+        ],
+        ["Beneficio bruto", unitPriceFormat.format(profit)],
+        [
+          "Margen sobre la venta",
+          marginPercent == null
+            ? "Sin margen calculable"
+            : percentage(marginPercent),
+        ],
+      );
+    }
+    return `<dl class="material-price-summary">${figures
+      .map(
+        ([label, amount]) =>
+          `<div><dt>${esc(label)}</dt><dd>${esc(amount)}</dd></div>`,
+      )
+      .join("")}</dl>`;
+  }
+  function bindOfferPricing(form, salePrice) {
+    const {
+      hasDiscount,
+      price,
+      discountPercent,
+      salePrice: sale,
+    } = form.elements;
+    const fields = form.querySelector("[data-discount-fields]");
+    const label = form.querySelector("[data-purchase-price-label]");
+    const preview = form.querySelector("[data-price-preview]");
+    const update = () => {
+      const discounted = hasDiscount.checked;
+      fields.hidden = discountPercent.disabled = !discounted;
+      discountPercent.required = discounted;
+      discountPercent.toggleAttribute("data-price-input", discounted);
+      label.textContent = priceLabelText(discounted);
+      const priceValue = price.value.trim();
+      const discountValue = discountPercent.value.trim();
+      const saleValue = sale?.value.trim();
+      const saleValid = validPrice(saleValue);
+      const valid =
+        (discounted || saleValid || salePrice != null) &&
+        validPrice(priceValue) &&
+        (!discounted ||
+          (validPrice(discountValue) && num(discountValue) <= 100));
+      preview.hidden = !valid;
+      if (!valid) {
+        preview.replaceChildren();
+        return;
+      }
+      const inputPrice = num(priceValue);
+      const offer = discounted
+        ? {
+            listPrice: inputPrice,
+            discountPercent: num(discountValue),
+            price: discountedPrice(inputPrice, num(discountValue)),
+          }
+        : { price: inputPrice };
+      preview.innerHTML = pricingSummary(
+        offer,
+        saleValid ? num(saleValue) : salePrice,
+      );
+    };
+    for (const input of [price, discountPercent, sale])
+      input?.addEventListener("input", update);
+    hasDiscount.addEventListener("change", update);
+    form.addEventListener("reset", () => queueMicrotask(update));
+    update();
+  }
+  function bindSalePricing(form, offer) {
+    const sale = form.elements.salePrice;
+    const preview = form.querySelector("[data-price-preview]");
+    const update = () => {
+      const value = sale.value.trim();
+      const valid = validPrice(value);
+      preview.hidden = !(valid || (!value && offer.discountPercent != null));
+      preview.innerHTML = preview.hidden
+        ? ""
+        : pricingSummary(offer, valid ? num(value) : undefined);
+    };
+    sale.addEventListener("input", update);
+    update();
+  }
   function card(product, currentOffer, prefix, openOffers) {
     const best = cheapest(product);
     const flag = (offer) =>
@@ -227,9 +371,12 @@
       <h3 tabindex="-1">${esc(product.name)}</h3>
       <p class="muted">${esc(product.category)} · ${esc(product.unit)}${product.reference ? " · " + esc(product.reference) : ""}</p>
       <p class="material-best">${description(currentOffer)}${currentOffer.reference ? `<br><small>Ref. ${esc(currentOffer.reference)}</small>` : ""}</p>
+      ${currentOffer.discountPercent != null || product.salePrice != null ? `<section class="material-profit"><h4>Rentabilidad por ${esc(product.unit === "ud" ? "unidad" : product.unit)} · sin IVA</h4>${pricingSummary(currentOffer, product.salePrice)}</section>` : ""}
+      <div class="supplier-catalog-actions"><button type="button" data-edit-current-offer>Editar precio y descuento</button></div>
       <details><summary>Editar producto</summary>
         <form data-edit-product class="material-form">
-          <div class="quote-fields">${productFields(prefix, product)}${productOptions(product)}</div>
+          <div class="quote-fields">${productFields(prefix, product)}${productOptions(product)}${salePriceField(product)}</div>
+          <div class="material-price-preview" data-price-preview role="status" hidden></div>
           <div class="material-actions">
             <button type="submit">Guardar producto</button>
             <button type="button" data-delete-product>Eliminar producto</button>
@@ -243,8 +390,9 @@
             (offer) =>
               `<li>${description(offer)}${offer.reference ? `<br><small>Ref. ${esc(offer.reference)}</small>` : ""}
             <button type="button" data-prefer="${esc(offer.id)}">${offer.id === product.preferredOfferId ? "Quitar preferencia" : "Marcar preferida"}</button>
-            <details><summary>Editar oferta</summary><form data-edit-offer="${esc(offer.id)}" class="material-form">
+            <details ${offer.id === currentOffer.id ? "data-current-offer" : ""}><summary>Editar oferta</summary><form data-edit-offer="${esc(offer.id)}" class="material-form">
               <div class="quote-fields">${offerFields(prefix + "-suppliers", offer)}${offerOptions(offer)}</div>
+              ${discountFields(offer)}
               <button type="submit">Guardar oferta</button>
             </form></details>
           </li>`,
@@ -254,6 +402,7 @@
       <details><summary>Añadir otro proveedor/precio</summary>
         <form data-add-offer class="material-form">
           <div class="quote-fields">${offerFields(prefix + "-suppliers")}${offerOptions()}</div>
+          ${discountFields()}
           <button type="submit">Añadir oferta</button>
         </form>
       </details>
@@ -550,11 +699,19 @@
         return;
       }
       detailBody.innerHTML = card(product, offer, prefix, openOffers);
-      detailBody.querySelectorAll("form").forEach((form) =>
+      detailBody.querySelector("[data-edit-current-offer]").onclick = () => {
+        detailBody.querySelector("[data-material-offers]").open = true;
+        const editor = detailBody.querySelector("[data-current-offer]");
+        editor.open = true;
+        editor.querySelector('[name="price"]').focus();
+      };
+      detailBody.querySelectorAll("form").forEach((form) => {
+        const editingProduct = form.hasAttribute("data-edit-product");
+        if (editingProduct) bindSalePricing(form, offer);
+        else bindOfferPricing(form, product.salePrice);
         form.addEventListener(
           "submit",
           VSForms.guard(async () => {
-            const editingProduct = form.hasAttribute("data-edit-product");
             await updateProducts((items) => {
               const item = items.find((item) => item.id === product.id);
               if (!item) throw Error("El producto ya no existe.");
@@ -579,8 +736,8 @@
             refresh();
             if (activeProduct === product.id) renderDetail(!editingProduct);
           }),
-        ),
-      );
+        );
+      });
       detailBody.querySelector("h3").focus({ preventScroll: true });
     }
 

@@ -149,6 +149,7 @@ export function validateValues(values) {
         if (!text(product[field], length, 1).trim())
           fail(400, "Producto no válido");
       strings(product, { reference: 200 });
+      if (product.salePrice != null) number(product.salePrice);
       if (product.barLength != null && product.barLength !== "")
         number(product.barLength, 0.000001, 1000000);
       if (!product.offers.length || product.offers.length > 200)
@@ -159,6 +160,19 @@ export function validateValues(values) {
           fail(400, "Oferta de material no válida");
         ids.add(offer.id);
         number(offer.price);
+        if (offer.listPrice != null || offer.discountPercent != null) {
+          number(offer.listPrice);
+          number(offer.discountPercent, 0, 100);
+          const cost = materials.discountedPrice(
+            Number(offer.listPrice),
+            Number(offer.discountPercent),
+          );
+          if (Number(offer.price) !== cost)
+            fail(
+              400,
+              "El coste de compra no coincide con el descuento indicado",
+            );
+        }
         strings(offer, {
           supplier: 200,
           supplierId: 150,
@@ -390,6 +404,13 @@ export function checked(values) {
             number(material.barLength, 0.000001, 1000000);
           number(l.materialQuantity, 0.000001, 1000000);
           if (l.materialUnitPrice != null) number(l.materialUnitPrice);
+          if (
+            l.materialSaleUnitPrice != null &&
+            l.materialSaleUnitPrice !== ""
+          ) {
+            number(l.materialSaleUnitPrice);
+            number(calculations.materialFixedSale(l));
+          }
           if (material.unit === "barra") {
             if (!["m", "barra"].includes(l.materialQuantityUnit))
               fail(400, "Unidad de material no válida");

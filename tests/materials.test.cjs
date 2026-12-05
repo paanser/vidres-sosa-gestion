@@ -1,7 +1,12 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { quoteDetails, round2 } = require("../calculations.js");
-const { defaultOffer, cheapest } = require("../material-catalog.js");
+const {
+  defaultOffer,
+  cheapest,
+  discountedPrice,
+  profitAtSalePrice,
+} = require("../material-catalog.js");
 const { setup } = require("./helpers/backend.cjs");
 
 const legacy = {
@@ -73,6 +78,73 @@ function line(description, fields) {
     ...fields,
   };
 }
+
+test("el descuento de cada oferta conserva su tarifa y calcula el coste y el margen", async () => {
+  const { KEYS, checked, state, stateStatements } =
+    await import("../worker/data.js");
+  const { DB } = setup();
+  const offer = {
+    id: "oferta-baranda",
+    supplier: "Alzaga",
+    listPrice: 98,
+    discountPercent: 20,
+    price: discountedPrice(98, 20),
+  };
+  assert.equal(offer.price, 78.4);
+  assert.deepEqual(profitAtSalePrice(offer.price, 98), {
+    profit: 19.6,
+    marginPercent: 20,
+  });
+  assert.deepEqual(profitAtSalePrice(offer.price, 80), {
+    profit: 1.6,
+    marginPercent: 2,
+  });
+  assert.deepEqual(profitAtSalePrice(offer.price, 0), {
+    profit: -78.4,
+    marginPercent: null,
+  });
+  assert.equal(discountedPrice(0.01335, 20), 0.01068);
+  assert.equal(discountedPrice(98, 100), 0);
+
+  const product = {
+    id: "baranda",
+    name: "Baranda",
+    category: "Herrajes",
+    unit: "ud",
+    salePrice: 110,
+    offers: [offer, { id: "sin-descuento", supplier: "Norte", price: 85 }],
+  };
+  const values = { [KEYS.preciosMateriales]: [product] };
+  await DB.batch(stateStatements(DB, checked(values)));
+  const [saved] = (await state(DB)).values[KEYS.preciosMateriales];
+  assert.deepEqual(saved, product);
+  assert.equal(cheapest(saved).id, offer.id);
+  offer.price = 98;
+  assert.throws(() => checked(values), /El coste de compra no coincide/);
+  offer.discountPercent = 101;
+  assert.throws(() => checked(values), /Número no válido/);
+});
+
+test("la venta fija de un material usa sus unidades de compra y conserva su coste interno", () => {
+  const baranda = line("Baranda", {
+    materialQuantity: 3,
+    materialQuantityUnit: "m",
+    materialSaleUnitPrice: 98,
+    materialMargin: 50,
+  });
+  Object.assign(baranda.materialSnapshot, {
+    unit: "barra",
+    barLength: 6,
+    price: 78.4,
+  });
+  const quote = { lines: [baranda] };
+  const [result] = quoteDetails(quote).lines;
+  assert.deepEqual([result.cost, result.sale, result.margin], [39.2, 49, 9.8]);
+  baranda.materialSaleUnitPrice = 0;
+  assert.equal(quoteDetails(quote).lines[0].sale, 0);
+  baranda.materialSaleUnitPrice = "";
+  assert.equal(quoteDetails(quote).lines[0].sale, 58.8);
+});
 
 test("el reparto por m² conserva los céntimos y no modifica los costes internos", () => {
   const glass = { qty: 1, w: 120, h: 120, price: 100 };

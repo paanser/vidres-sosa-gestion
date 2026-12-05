@@ -280,22 +280,27 @@
           : line.materialSnapshot.unit,
     };
   }
-  function materialCost(line) {
+  function materialPurchaseUnits(line) {
     const measure = materialMeasure(line);
-    if (!measure) return num(line.amount);
+    if (!measure) return null;
     const length = num(
       line.materialBarLength ?? line.materialSnapshot.barLength,
     );
     const meters =
       line.materialSnapshot.unit === "barra" && measure.unit === "m";
-    const quantity = meters
-      ? length
-        ? measure.quantity / length
-        : 0
-      : measure.quantity;
-    return (
-      quantity * num(line.materialUnitPrice ?? line.materialSnapshot.price)
-    );
+    return meters ? (length ? measure.quantity / length : 0) : measure.quantity;
+  }
+  function materialCost(line) {
+    const quantity = materialPurchaseUnits(line);
+    return quantity == null
+      ? num(line.amount)
+      : quantity * num(line.materialUnitPrice ?? line.materialSnapshot.price);
+  }
+  function materialFixedSale(line) {
+    if (line.materialSaleUnitPrice == null || line.materialSaleUnitPrice === "")
+      return null;
+    const quantity = materialPurchaseUnits(line);
+    return quantity == null ? null : quantity * num(line.materialSaleUnitPrice);
   }
   const marginFactor = (rate, mode) =>
     mode === "sale"
@@ -360,7 +365,9 @@
             line.kind === "material" && line.materialMarginMode === "sale"
               ? "sale"
               : "cost";
-          const sale = round(cost * marginFactor(num(rate), mode));
+          const sale = round(
+            materialFixedSale(line) ?? cost * marginFactor(num(rate), mode),
+          );
           return {
             ...calc({}, {}),
             cost,
@@ -475,6 +482,7 @@
     customerExtra,
     materialMeasure,
     materialCost,
+    materialFixedSale,
     glassMarginMode,
     isNonGlass,
     calc,

@@ -6062,3 +6062,15 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   display: block;
   margin-block: 6px;
 }
+
+#quote-material-catalog {
+  width: min(680px, calc(100% - 24px));
+}
+
+#quote-material-catalog [data-material-submit][hidden] {
+  display: none;
+}
+
+#quote-material-catalog select {
+  max-width: 100%;
+}

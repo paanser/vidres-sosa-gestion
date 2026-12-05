@@ -1,3 +1,4 @@
+import calculations from "../calculations.js";
 import materials from "../material-catalog.js";
 import { validateOperations } from "./operations.js";
 import {
@@ -366,7 +367,31 @@ export function checked(values) {
       if (l.kind === "concept" || l.kind === "material") {
         text(l.description, 300, 1);
         if (!l.description.trim()) fail(400, "Descripción no válida");
-        number(l.amount);
+        if (l.kind === "material" && l.material != null) {
+          const material = l.material;
+          if (!object(material)) fail(400, "Material no válido");
+          id(material.productId);
+          id(material.offerId);
+          text(material.name, 200, 1);
+          text(material.supplier, 200, 1);
+          text(material.unit, 30, 1);
+          number(material.price);
+          if (material.barLength != null)
+            number(material.barLength, 0.000001, 1000000);
+          number(l.materialQuantity, 0.000001, 1000000);
+          if (l.materialUnitPrice != null) number(l.materialUnitPrice);
+          if (material.unit === "barra") {
+            if (!["m", "barra"].includes(l.materialQuantityUnit))
+              fail(400, "Unidad de material no válida");
+            const length = l.materialBarLength ?? material.barLength;
+            if (
+              l.materialQuantityUnit === "m" ||
+              (length != null && length !== "")
+            )
+              number(length, 0.000001, 1000000);
+          }
+          number(calculations.materialCost(l));
+        } else number(l.amount);
         if (l.kind === "material") number(l.materialMargin ?? 0, 0, 10000);
         return;
       }

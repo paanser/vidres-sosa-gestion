@@ -269,6 +269,18 @@
       iva = round2((base * rate) / 100);
     return { base, iva, total: round2(base + iva) };
   }
+  function materialCost(line) {
+    if (!line.material) return num(line.amount);
+    const length = num(line.materialBarLength ?? line.material.barLength);
+    const meters =
+      line.material.unit === "barra" && line.materialQuantityUnit === "m";
+    const quantity = meters
+      ? length
+        ? num(line.materialQuantity) / length
+        : 0
+      : num(line.materialQuantity);
+    return quantity * num(line.materialUnitPrice ?? line.material.price);
+  }
   // Los importes adicionales son por línea completa, no por pieza.
   // El margen del vidrio incluye el pulido y los recargos calculados.
   function quoteDetails(quote) {
@@ -286,7 +298,9 @@
             line.kind === "aluminum"
               ? line.aluminumMargin
               : line.materialMargin;
-          const cost = round2(num(line.amount));
+          const cost = round2(
+            line.kind === "material" ? materialCost(line) : num(line.amount),
+          );
           const sale = round2(cost * (1 + num(rate) / 100));
           return {
             ...calc({}, {}),
@@ -399,6 +413,7 @@
   }
   const api = {
     customerExtra,
+    materialCost,
     isNonGlass,
     calc,
     surchargeRules,

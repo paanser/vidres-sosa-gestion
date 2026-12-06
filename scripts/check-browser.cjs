@@ -29,7 +29,7 @@ async function checkMobileFields(page) {
   );
 }
 (async () => {
-  const worker = (await import(root + "/worker/worker.js")).default,
+  const worker = (await import("../worker/worker.js")).default,
     env = setup(),
     errors = [],
     requests = [];
@@ -104,6 +104,10 @@ async function checkMobileFields(page) {
     },
   );
   await context.addInitScript(() => {
+    localStorage.setItem(
+      "vidres-last-backup-v1",
+      new Date(Date.now() - 15 * 86400000).toISOString(),
+    );
     new MutationObserver(() => {
       const question = document.querySelector("#vs-question[open]");
       if (
@@ -143,6 +147,7 @@ async function checkMobileFields(page) {
     .locator("#nav button[disabled]")
     .first()
     .waitFor({ state: "detached" });
+  assert.equal(await page.locator(".backup-reminder").count(), 0);
   const nav = page.locator("#nav");
   for (const [section, title] of [
     ["trabajos", "Trabajos activos"],
@@ -1558,6 +1563,19 @@ async function checkMobileFields(page) {
   await page.locator('[data-tool-go="ajustes-copias"]').click();
   assert.equal(await page.locator("#backup-export").isVisible(), true);
   assert.equal(await page.locator("#backup-import").count(), 1);
+  assert.equal(await page.locator("#backup-export-full").isVisible(), true);
+  const backupReady = page.waitForEvent("download");
+  await page.locator("#backup-export").click();
+  const backupDownload = await backupReady;
+  assert.match(
+    backupDownload.suggestedFilename(),
+    /^vidres-sosa-datos-.*\.json$/,
+  );
+  const backup = JSON.parse(
+    await fs.readFile(await backupDownload.path(), "utf8"),
+  );
+  assert.equal(backup.format, "vidres-sosa-backup");
+  assert.ok(Array.isArray(backup.trabajos));
   await page
     .getByRole("button", { name: "← Volver a Ajustes", exact: true })
     .click();

@@ -844,9 +844,6 @@ window.vidresAppReady = (async () => {
     let html = "";
     if (page === "inicio") {
       html =
-        (VSBackup.overdue()
-          ? '<p role="status" class="backup-reminder">Hace más de 14 días que no exportas una copia. <button type="button" data-go="ajustes-copias">Hacer copia</button></p>'
-          : "") +
         '<div class="home-switch" role="group" aria-label="Vista de Inicio">' +
         '<button type="button" data-home-view="dashboard" class="' +
         (homeView === "dashboard" ? "chosen" : "") +

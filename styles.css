@@ -6004,12 +6004,6 @@ select[name="estado"]:has(option:nth-child(6):checked) {
 .job-status-select select {
   padding-inline-start: var(--vs-space-32);
 }
-.quote-awaiting-reply {
-  display: flex;
-  align-items: center;
-  gap: var(--vs-space-8);
-  min-height: 44px;
-}
 #floating-actions {
   display: none;
   position: fixed;

@@ -1524,8 +1524,7 @@
   window.vidresQuoteShowAwaitingReply = () => {
     quoteList.showAwaitingReply();
     window.vidresNavigate("presupuestos");
-    const filter = document.querySelector("#quote-awaiting-reply");
-    filter?.focus();
+    document.querySelector("#quote-clear-awaiting-reply")?.focus();
   };
   const quoteList = VSQuoteList.create({
     quotes,

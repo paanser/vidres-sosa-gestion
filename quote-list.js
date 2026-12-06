@@ -103,7 +103,7 @@
         if (empty) empty.hidden = visible > 0;
       }
       function savedPanel(list) {
-        return `<section class="panel quote-saved-panel"><h2>Presupuestos guardados</h2><label>Buscar presupuesto<input id="quote-search" type="search" placeholder="Cliente, referencia o fecha" value="${esc(quoteSearch)}"></label><label class="quote-awaiting-reply"><input id="quote-awaiting-reply" type="checkbox" ${awaitingReply ? "checked" : ""}> Solo presupuestos sin respuesta</label><div id="quote-saved-results">${savedQuotesView(list)}</div></section>`;
+        return `<section class="panel quote-saved-panel"><h2>Presupuestos guardados</h2><label>Buscar presupuesto<input id="quote-search" type="search" placeholder="Cliente, referencia o fecha" value="${esc(quoteSearch)}"></label>${awaitingReply ? '<button id="quote-clear-awaiting-reply" type="button">Quitar filtro de presupuestos sin respuesta</button>' : ""}<div id="quote-saved-results">${savedQuotesView(list)}</div></section>`;
       }
       function initSavedFilters() {
         const search = document.querySelector("#quote-search");
@@ -111,11 +111,13 @@
           quoteSearch = search.value;
           filterSavedQuotes();
         };
-        const filter = document.querySelector("#quote-awaiting-reply");
-        filter.onchange = () => {
-          awaitingReply = filter.checked;
+        const clear = document.querySelector("#quote-clear-awaiting-reply");
+        clear?.addEventListener("click", () => {
+          awaitingReply = false;
           filterSavedQuotes();
-        };
+          clear.remove();
+          search.focus();
+        });
         filterSavedQuotes();
       }
       return {

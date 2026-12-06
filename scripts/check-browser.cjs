@@ -1309,15 +1309,25 @@ async function checkMobileFields(page) {
     .waitFor();
   await page.locator('#operations-dialog [data-op="close"]').click();
   await page.locator("[data-home-unanswered]").click();
-  const awaitingReply = page.getByRole("checkbox", {
-    name: "Solo presupuestos sin respuesta",
+  const clearAwaitingReply = page.getByRole("button", {
+    name: "Quitar filtro de presupuestos sin respuesta",
   });
-  assert.equal(await awaitingReply.isChecked(), true);
+  await clearAwaitingReply.waitFor();
   assert.equal(
-    await page.locator("[data-saved-quote]:visible").count(),
+    await page.locator('.quote-saved-panel input[type="checkbox"]').count(),
+    0,
+  );
+  const savedQuotes = page.locator("[data-saved-quote]");
+  assert.equal(
+    await savedQuotes.filter({ visible: true }).count(),
     await page.evaluate(() => vidresQuotesAwaitingReply()),
   );
-  await awaitingReply.uncheck();
+  await clearAwaitingReply.click();
+  assert.equal(await clearAwaitingReply.count(), 0);
+  assert.equal(
+    await savedQuotes.filter({ visible: true }).count(),
+    await savedQuotes.count(),
+  );
 
   await fs.mkdir(path.join(root, "test-results"), { recursive: true });
   for (const width of [390, 768, 1024, 1440]) {

@@ -285,6 +285,25 @@ async function checkMobileFields(page) {
   assert.equal(await page.locator('[data-go="herramientas"]').count(), 0);
   await page.locator('#nav [data-page="inicio"]').click();
   await page.locator('[data-home-view="dashboard"]').click();
+  const assertHomeAppearance = async () => {
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(document.querySelector('#nav [data-page="inicio"]'))
+          .backgroundColor === "rgb(21, 82, 62)",
+    );
+    const firstStat = page.locator(".simple-stats .stat").first();
+    assert.equal(
+      await firstStat.evaluate((stat) => getComputedStyle(stat).borderTopWidth),
+      "1px",
+    );
+    assert.equal(
+      await firstStat
+        .locator("b")
+        .evaluate((number) => getComputedStyle(number).color),
+      "rgb(21, 82, 62)",
+    );
+  };
+  await assertHomeAppearance();
   assert.equal(await page.locator(".operations-summary").count(), 0);
   assert.equal(await page.locator("#home-customize").isVisible(), false);
   const personalizeButton = await page
@@ -321,6 +340,15 @@ async function checkMobileFields(page) {
   await page.locator(".cal-grid").waitFor();
   assert.equal(await monthMode.getAttribute("aria-pressed"), "true");
   await agendaMode.click();
+  await page.locator(".cal-agenda").waitFor();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.reload();
+  await page.locator(".cal-grid").waitFor();
+  assert.equal(await monthMode.getAttribute("aria-pressed"), "true");
+  await page.locator('[data-home-view="dashboard"]').click();
+  await assertHomeAppearance();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
   await page.locator(".cal-agenda").waitFor();
   await page.locator("[data-home-customize]").click();
   await page.locator("[data-home-reset]").click();

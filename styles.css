@@ -14,7 +14,7 @@
   --vs-surface-accent: #eff8f3;
   --vs-error: #b42318;
   --vs-error-surface: #fff1f0;
-  --vs-success: #008558;
+  --vs-success: #12844b;
   --vs-warning: #865515;
   --vs-warning-surface: #fff0d9;
   --vs-info: #285b9b;
@@ -55,10 +55,9 @@
   --vs-text-scale: 1;
   --vs-desktop-scale: 1;
   --vs-reading-scale: calc(var(--vs-text-scale) * var(--vs-desktop-scale));
-  --vs-green: #008558;
-  --vs-green-dark: #006844;
-  --vs-green-accent: #00aa72;
-  --vs-red: #d9071b;
+  --vs-green: #15523e;
+  --vs-green-dark: #104b36;
+  --vs-red: #c62e35;
   --vs-bg: #f4f6f5;
   --vs-border: #e0e8e3;
   --vs-text: #192b22;
@@ -177,10 +176,21 @@ button {
   padding: var(--vs-space-20);
   box-shadow: var(--vs-shadow-card);
 }
+.stat:nth-child(1) {
+  background: #e8f8ed;
+}
+.stat:nth-child(2) {
+  background: #eaf2ff;
+}
+.stat:nth-child(3) {
+  background: #fff0e7;
+}
+.stat:nth-child(4) {
+  background: #f2ebff;
+}
 .stat b {
   display: block;
   font-size: 30px;
-  font-variant-numeric: tabular-nums;
   margin-top: 10px;
 }
 .stat small {
@@ -395,7 +405,7 @@ footer {
   margin: 9px 0;
 }
 .ai-usage a {
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-weight: 650;
   text-underline-offset: 3px;
 }
@@ -820,14 +830,6 @@ nav button.active {
   background: var(--vs-green);
   color: var(--vs-on-accent);
 }
-@media (min-width: 601px) {
-  nav button.active {
-    background: var(--vs-surface-accent);
-    color: var(--vs-green-dark);
-    box-shadow: inset 4px 0 0 var(--vs-green-accent);
-    font-weight: 700;
-  }
-}
 nav button:hover:not(.active) {
   background: #edf5ef;
   color: var(--vs-green-dark);
@@ -879,8 +881,7 @@ h2 {
   padding: var(--vs-space-24);
 }
 .stat {
-  background: var(--vs-surface);
-  border-top: 3px solid var(--vs-green);
+  background: var(--vs-surface) !important;
 }
 .stat b {
   color: var(--vs-green);
@@ -945,7 +946,7 @@ textarea:focus {
   font-size: var(--vs-font-12);
   letter-spacing: 1.4px;
   font-weight: 800;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   margin: 0;
 }
 .quote-status {
@@ -996,7 +997,7 @@ textarea:focus {
   height: 28px;
   border-radius: var(--vs-radius-8);
   background: #e6f3eb;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-size: 13px;
 }
 .quote-line .quote-fields {
@@ -1047,7 +1048,7 @@ textarea:focus {
   letter-spacing: 1px;
   text-transform: uppercase;
   font-weight: 800;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .quote-add-actions {
   display: grid;
@@ -1061,7 +1062,7 @@ textarea:focus {
   border: 1px solid #81b89a;
   border-radius: var(--vs-radius-8);
   background: var(--vs-surface-accent);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-weight: 650;
 }
 .quote-add-action:hover {
@@ -1087,7 +1088,7 @@ textarea:focus {
   text-align: left;
   font-size: 15px;
   font-weight: 750;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   margin-bottom: var(--vs-space-8);
 }
 .quote-glass-cost {
@@ -1101,7 +1102,7 @@ textarea:focus {
   padding: var(--vs-space-8) 6px;
   text-align: left;
   font-weight: 700;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .quote-glass-cost th,
 .quote-glass-cost td {
@@ -1155,7 +1156,7 @@ textarea:focus {
 .quote-grand-total {
   font-size: 25px;
   letter-spacing: -0.6px;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .quote-final-actions {
   justify-content: flex-end;
@@ -1543,7 +1544,7 @@ textarea:focus {
 }
 .status-summary strong {
   font-size: 19px;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 @media (max-width: 850px) {
   .work-filters {
@@ -1620,7 +1621,7 @@ textarea:focus {
 .measure-card button {
   border: 1px solid #b9d1c0;
   background: #f6faf7;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   border-radius: var(--vs-radius-8);
   padding: 11px 13px;
   min-height: 44px;
@@ -1656,7 +1657,7 @@ textarea:focus {
 .client-card summary {
   cursor: pointer;
   font-weight: 700;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .measure-heading h2 {
   margin: 0;
@@ -1873,7 +1874,7 @@ textarea:focus {
   padding: 6px var(--vs-space-8);
   background: var(--vs-surface-accent);
   border: 1px solid var(--vs-border-strong);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .exp-header .exp-secondary-action:hover,
 .exp-header [aria-expanded="true"] {
@@ -1959,11 +1960,11 @@ textarea:focus {
 }
 #expediente .exp-tabs button:hover {
   background: var(--vs-surface-subtle);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 #expediente .exp-tabs button.selected {
   background: #e6f2e9;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   box-shadow: inset 0 0 0 1px #bcdac7;
 }
 #expediente .exp-tabs button:focus-visible {
@@ -2029,7 +2030,7 @@ textarea:focus {
 .exp-section h3 {
   font-size: 19px;
   margin: 0 0 13px;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .exp-section p {
   font-size: var(--vs-font-16);
@@ -2094,7 +2095,7 @@ textarea:focus {
   border: 1px solid #bdd4c4;
   border-radius: var(--vs-radius-8);
   background: var(--vs-surface-accent);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-weight: 700;
 }
 .exp-upload {
@@ -2453,7 +2454,7 @@ nav button[data-page="criticos"].active {
 }
 .new-job-measures h3 {
   margin: 0 0 var(--vs-space-8);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .new-job-measures p {
   line-height: 1.5;
@@ -2469,7 +2470,7 @@ nav button[data-page="criticos"].active {
 }
 .new-measure-piece legend {
   font-weight: 700;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .new-job-measures button {
   min-height: 44px;
@@ -2477,11 +2478,11 @@ nav button[data-page="criticos"].active {
   border: 1px solid #b9d0c0;
   border-radius: var(--vs-radius-8);
   background: var(--vs-surface-accent);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .new-measure-piece output {
   font-weight: 700;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 
 /* Foto de referencia del expediente y libreta de medición. */
@@ -2517,7 +2518,7 @@ nav button[data-page="criticos"].active {
   border: 1px solid #b9d0c0;
   border-radius: var(--vs-radius-8);
   background: var(--vs-surface-accent);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-weight: 700;
 }
 .sketch-book {
@@ -2529,7 +2530,7 @@ nav button[data-page="criticos"].active {
 }
 .sketch-book summary {
   font-weight: 750;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   cursor: pointer;
   min-height: 44px;
   display: list-item;
@@ -2584,7 +2585,7 @@ nav button[data-page="criticos"].active {
   font-weight: 600;
 }
 .sketch-message {
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 @media (max-width: 600px) {
   .exp-summary-gallery img {
@@ -2624,7 +2625,7 @@ nav button[data-page="criticos"].active {
 }
 .sketch-expanded-header h2 {
   margin: 0;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .sketch-expanded-header button {
   min-height: 44px;
@@ -2755,10 +2756,8 @@ nav button[data-page="criticos"].active {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .simple-stats .stat.critical-stat {
-  border-top-color: var(--vs-red);
-}
-.simple-stats .stat.critical-stat b {
-  color: var(--vs-red);
+  background: var(--vs-error-surface);
+  color: var(--vs-error);
 }
 .simple-section-head {
   display: flex;
@@ -2777,7 +2776,7 @@ nav button[data-page="criticos"].active {
   border-radius: var(--vs-radius-8);
   padding: 10px 14px;
   background: var(--vs-surface-accent);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .home-job-list {
   display: grid;
@@ -2845,7 +2844,7 @@ nav button[data-page="criticos"].active {
   min-height: 44px;
   padding: var(--vs-space-12) 0;
   font-weight: 700;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .advanced-work-filters .work-filters {
   margin-top: 10px;
@@ -2865,7 +2864,7 @@ nav button[data-page="criticos"].active {
 #voice-panel summary {
   font-weight: 700;
   cursor: pointer;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   min-height: 32px;
 }
 .layout > main > header {
@@ -2889,7 +2888,7 @@ nav button[data-page="criticos"].active {
   padding: 10px;
   border: 1px solid var(--vs-border-strong);
   border-radius: var(--vs-radius-12);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   background: #eaf4ef;
 }
 .header-actions button:hover {
@@ -3190,7 +3189,7 @@ nav button[data-page="criticos"].active {
 #editor #formtitle {
   margin: 0;
   font-size: calc(24px * var(--vs-reading-scale));
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .job-editor-body {
   flex: 1;
@@ -3323,7 +3322,7 @@ nav button[data-page="criticos"].active {
 }
 .quote-measures > summary {
   padding: 14px;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-weight: 700;
   cursor: pointer;
 }
@@ -3375,7 +3374,7 @@ nav button[data-page="criticos"].active {
       sans-serif;
   }
   #quote-print h1 {
-    color: var(--vs-green-dark);
+    color: var(--vs-green);
     font-size: 22px;
   }
   #quote-print table {
@@ -3496,7 +3495,7 @@ nav button[data-page="criticos"].active {
 .sketch-keypad-title {
   margin: 0;
   font-weight: 750;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .sketch-keypad-value {
   min-height: 52px;
@@ -3590,7 +3589,7 @@ nav button[data-page="criticos"].active {
   border: 1px solid #b9d0c0;
   border-radius: var(--vs-radius-8);
   background: var(--vs-surface-accent);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .plantilla-item button[data-plantilla-delete] {
   color: var(--vs-error);
@@ -3648,8 +3647,7 @@ nav button[data-page="criticos"].active {
   cursor: pointer;
 }
 .simple-stats button.stat:hover {
-  border-inline-color: var(--vs-green);
-  border-bottom-color: var(--vs-green);
+  border-color: var(--vs-green);
 }
 .simple-stats button.stat:focus-visible {
   outline: 2px solid var(--vs-green);
@@ -3692,7 +3690,7 @@ nav button[data-page="criticos"].active {
   border: 1px solid #a6c4b1;
   border-radius: var(--vs-radius-8);
   background: #f1f8f3;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-weight: 700;
   cursor: pointer;
 }
@@ -3797,7 +3795,7 @@ body:not(.authenticated) > #quote-print {
   transform: translateY(-50%);
   font-size: 30px;
   line-height: 1;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
 }
 .settings-subpage-head {
   margin-bottom: 18px;
@@ -3994,7 +3992,7 @@ dialog #sync-conflict-banner:not([hidden]) {
 .quote-document-options > summary {
   padding: var(--vs-space-16);
   font-weight: 700;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   cursor: pointer;
 }
 .quote-document-body {
@@ -4045,7 +4043,7 @@ dialog #sync-conflict-banner:not([hidden]) {
     break-inside: avoid;
   }
   #quote-print .quote-doc-wordmark {
-    color: var(--vs-green-dark);
+    color: var(--vs-green);
     display: flex;
     flex-direction: column;
     font-size: 26px;
@@ -5126,7 +5124,7 @@ dialog.home-personalization {
 .select-search-results .select-search-group {
   padding: 8px 12px;
   background: var(--vs-surface-accent);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -5412,7 +5410,7 @@ dialog.home-personalization {
 /* Presupuestos: recorrido por bloques y datos de entrada destacados. */
 .quote-editor,
 .quick-quote-editor {
-  --quote-accent: var(--vs-green-dark);
+  --quote-accent: var(--vs-green);
   --quote-soft: var(--vs-surface-accent);
   --quote-line: var(--vs-border-strong);
 }
@@ -5644,11 +5642,17 @@ dialog.home-personalization {
   }
 }
 
+/* Cobros pendientes: aviso pastel discreto. */
 .simple-stats .stat.payment-stat {
-  border-top-color: var(--vs-warning);
+  background: #fff1f2;
+  border-color: #f4b6bd;
+  color: #c94b56;
+}
+.simple-stats .stat.payment-stat small {
+  color: #704b51;
 }
 .simple-stats .stat.payment-stat b {
-  color: var(--vs-warning);
+  color: #c94b56;
 }
 
 /* Estados simplificados: paleta pastel compartida entre tarjetas y selectores. */
@@ -5793,7 +5797,7 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     [data-state="saved"]
   )::before {
   content: "✓" / "";
-  color: var(--vs-green-dark);
+  color: var(--clients-accent);
   font-weight: 700;
 }
 .client-search-row {
@@ -5835,7 +5839,7 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   stroke-linejoin: round;
 }
 .client-search-field svg {
-  color: var(--vs-green-dark);
+  color: var(--clients-accent);
 }
 .clients-page #client-results {
   display: grid;
@@ -5862,7 +5866,7 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   border-color: transparent;
   background: transparent;
   padding: 6px;
-  color: var(--vs-green-dark);
+  color: var(--clients-accent);
   font-size: 13px;
   font-weight: 600;
 }
@@ -6240,7 +6244,7 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   height: 38px;
   border-radius: var(--vs-radius-8);
   background: var(--vs-surface-accent);
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-weight: 720;
   font-size: var(--vs-font-12);
 }
@@ -6276,7 +6280,7 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   padding: 0;
   background: transparent;
   border: 0;
-  color: var(--vs-green-dark);
+  color: var(--vs-green);
   font-weight: 700;
   text-align: left;
   overflow-wrap: anywhere;

@@ -1546,6 +1546,7 @@ window.vidresAppReady = (async () => {
     '<span class="pull-refresh-circle" aria-hidden="true">↻</span><span class="pull-refresh-label"></span>';
   document.body.appendChild(refreshIndicator);
   const refreshLabel = refreshIndicator.querySelector(".pull-refresh-label");
+  const refreshIcon = refreshIndicator.querySelector(".pull-refresh-circle");
   let pullStart = null,
     pullDistance = 0,
     refreshing = false,
@@ -1564,7 +1565,10 @@ window.vidresAppReady = (async () => {
   function resetPull() {
     pullStart = null;
     pullDistance = 0;
-    if (!refreshing) refreshIndicator.hidden = true;
+    if (!refreshing) {
+      refreshIndicator.hidden = true;
+      refreshIcon.hidden = false;
+    }
   }
   document.addEventListener(
     "touchstart",
@@ -1612,8 +1616,7 @@ window.vidresAppReady = (async () => {
       refreshIndicator.hidden = false;
       refreshLabel.textContent =
         dy >= 80 ? "Suelta para actualizar" : "Desliza para actualizar";
-      refreshIndicator.querySelector(".pull-refresh-circle").style.transform =
-        `rotate(${Math.min(dy, 180)}deg)`;
+      refreshIcon.style.transform = `rotate(${Math.min(dy, 180)}deg)`;
     },
     { passive: false },
   );
@@ -1633,6 +1636,7 @@ window.vidresAppReady = (async () => {
       try {
         await VSStorage.refresh();
         window.vidresReloadData();
+        refreshIcon.hidden = true;
         refreshLabel.textContent = "Actualizado";
       } catch (error) {
         refreshLabel.textContent =

@@ -143,6 +143,21 @@ async function checkMobileFields(page) {
     .fill("changed-fixture-123");
   await page.locator("#password-form [type=submit]").click();
   await page.locator("#title").filter({ hasText: "Inicio" }).waitFor();
+  const header = page.locator(".home-page > main > header");
+  const homeLogo = header.locator(".header-mobile-logo");
+  const headerActions = header.locator(".header-actions");
+  const logoBox = await homeLogo.boundingBox();
+  const actionsBox = await headerActions.boundingBox();
+  assert.ok(logoBox && actionsBox && logoBox.x + logoBox.width <= actionsBox.x);
+  await page.setViewportSize({ width: 1024, height: 844 });
+  assert.equal(await homeLogo.isVisible(), false);
+  assert.equal(
+    await header
+      .locator("#title")
+      .evaluate((el) => getComputedStyle(el).clipPath),
+    "none",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
   await page
     .locator("#nav button[disabled]")
     .first()
@@ -611,6 +626,13 @@ async function checkMobileFields(page) {
     beforeRefresh + 1,
   );
   assert.equal(await page.locator(".layout").evaluate((el) => el.inert), false);
+  const indicator = page.locator(".pull-refresh");
+  assert.equal(await indicator.isVisible(), true);
+  assert.equal(
+    await indicator.locator(".pull-refresh-circle").isVisible(),
+    false,
+  );
+  await indicator.waitFor({ state: "hidden", timeout: 5000 });
   await context.route("**/api/state", (route) =>
     route.fulfill({
       status: 503,

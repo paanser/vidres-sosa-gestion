@@ -853,15 +853,6 @@ header .muted {
 .home-page .clients-page-heading > .muted {
   display: none;
 }
-.home-page #title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 h1 {
   font-size: clamp(22px, 2.2vw, 30px);
   font-weight: 760;
@@ -4409,7 +4400,8 @@ html {
   pointer-events: none;
   font-size: var(--vs-font-14);
 }
-.pull-refresh[hidden] {
+.pull-refresh[hidden],
+.pull-refresh-circle[hidden] {
   display: none;
 }
 .pull-refresh-circle {
@@ -5754,8 +5746,11 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   color: var(--vs-status-archived);
 }
 
-.clients-mobile-logo {
+.header-mobile-logo {
   display: none;
+}
+.home-page > main > header {
+  align-items: center;
 }
 .clients-page {
   --clients-accent: var(--vs-green);
@@ -5908,12 +5903,32 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   gap: 0;
 }
 @media (max-width: 600px) {
-  .clients-page > aside {
+  :is(.home-page, .clients-page) > aside {
     padding: 0;
     border: 0;
   }
-  .clients-page > aside > .logo {
+  :is(.home-page, .clients-page) > aside > .logo {
     display: none;
+  }
+  .home-page > main {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .home-page > main > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+  .home-page .clients-page-heading {
+    grid-area: 1 / 1;
+  }
+  .home-page #title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .clients-page > main {
     --client-page-gutter: 13px;
@@ -5940,14 +5955,14 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     background: var(--vs-surface);
     border-bottom: 1px solid var(--vs-border);
   }
-  .clients-page .clients-mobile-logo {
+  :is(.home-page, .clients-page) .header-mobile-logo {
     display: block;
     grid-area: 1 / 1;
     width: min(100%, 190px);
     height: auto;
     margin-block: 13px;
   }
-  .clients-page .header-actions {
+  :is(.home-page, .clients-page) .header-actions {
     grid-area: 1 / 2;
     gap: var(--vs-space-4);
   }

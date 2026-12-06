@@ -126,17 +126,20 @@
     if (!elements.length) return;
     const offline = connectionLost || window.navigator?.onLine === false;
     let state = "idle",
-      text = "Sin cambios pendientes";
+      text = "Listo",
+      title = "";
     if (offline) {
       state = "offline";
-      text =
+      text = "Sin conexión";
+      title =
         "Sin conexión · los cambios no se guardarán hasta recuperar la conexión";
     } else if (pendingWrites) {
       state = "saving";
       text = "Guardando…";
     } else if (failedWrite) {
       state = "error";
-      text = "No se pudo guardar · vuelve a intentarlo";
+      text = "Error";
+      title = "No se pudo guardar · vuelve a intentarlo";
     } else if (lastWriteSaved) {
       state = "saved";
       text = "Guardado";
@@ -144,6 +147,7 @@
     elements.forEach((element) => {
       element.dataset.state = state;
       element.textContent = text;
+      element.title = title;
     });
   }
   window.addEventListener("online", showSaveStatus);

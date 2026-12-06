@@ -36,7 +36,51 @@
       '<p role="status" id="home-save-status"></p></form></dialog>'
     );
   }
-  function calendarHtml(shownMonth, jobs) {
+  function statusClass(state) {
+    return (
+      {
+        Crítico: "critico",
+        Pendiente: "pendiente",
+        Finalizado: "finalizado",
+        "Instalado pendiente de cobro": "cobro",
+        Instalado: "cobro",
+        Colocado: "cobro",
+        "Pendiente de cobro": "cobro",
+        Medido: "medido",
+        "Presupuesto entregado": "presupuesto-entregado",
+        "Para instalar": "para-instalar",
+        Presupuestado: "presupuesto-entregado",
+      }[state] || ""
+    );
+  }
+  function agendaDayHtml(date, items) {
+    const heading = date.toLocaleDateString("es-ES", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
+    const entries = [...items]
+      .sort((a, b) => (a.hora || "24:00").localeCompare(b.hora || "24:00"))
+      .map((job) => {
+        const timing = [
+          job.hora || "Sin hora",
+          job.duracion ? job.duracion + " min" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return `<button type="button" class="cal-agenda-item" data-id="${esc(job.id)}">
+          <span class="cal-agenda-job">
+            <strong>${esc(job.cliente)}</strong>
+            <span class="muted">${esc(timing)}</span>
+            <span>${esc(job.descripcion)}</span>
+          </span>
+          <span class="pill cal-chip ${statusClass(job.estado)}">${esc(VSUtils.jobStatusLabel(job.estado))}</span>
+        </button>`;
+      })
+      .join("");
+    return `<section class="cal-agenda-day"><h3>${heading}</h3>${entries}</section>`;
+  }
+  function calendarHtml(shownMonth, jobs, calendarMode = "month") {
     const y = shownMonth.getFullYear(),
       m = shownMonth.getMonth(),
       offset = (new Date(y, m, 1).getDay() + 6) % 7,
@@ -44,6 +88,7 @@
     let cells = ["L", "M", "X", "J", "V", "S", "D"]
       .map((d) => '<div class="cal-weekday">' + d + "</div>")
       .join("");
+    let agenda = "";
     for (let i = 0; i < offset; i++)
       cells += '<div class="cal-day cal-empty"></div>';
     for (let d = 1; d <= days; d++) {
@@ -54,6 +99,10 @@
         "-" +
         String(d).padStart(2, "0");
       const items = jobs.filter((j) => j.fecha === date);
+      if (calendarMode === "agenda") {
+        if (items.length) agenda += agendaDayHtml(new Date(y, m, d), items);
+        continue;
+      }
       cells +=
         '<div class="cal-day"><span class="cal-number">' +
         d +
@@ -78,16 +127,37 @@
           .join("") +
         "</div>";
     }
-    return (
-      '<section class="panel cal-panel"><div class="cal-toolbar"><h2>' +
-      shownMonth.toLocaleDateString("es-ES", {
-        month: "long",
-        year: "numeric",
-      }) +
-      '</h2><div><button type="button" data-month="-1" aria-label="Mes anterior">‹</button><button type="button" data-month="0">Hoy</button><button type="button" data-month="1" aria-label="Mes siguiente">›</button></div></div><div class="cal-grid">' +
-      cells +
-      "</div></section>"
-    );
+    const modeButtons = [
+      ["agenda", "Agenda"],
+      ["month", "Mes"],
+    ]
+      .map(([mode, label]) => {
+        const selected = mode === calendarMode;
+        return `<button type="button" data-cal-mode="${mode}" aria-pressed="${selected}"${selected ? ' class="chosen"' : ""}>${label}</button>`;
+      })
+      .join("");
+    const month = shownMonth.toLocaleDateString("es-ES", {
+      month: "long",
+      year: "numeric",
+    });
+    const calendar =
+      calendarMode === "agenda"
+        ? `<div class="cal-agenda">${agenda || '<p class="muted">No hay trabajos programados este mes.</p>'}</div>`
+        : `<div class="cal-grid">${cells}</div>`;
+    return `<section class="panel cal-panel">
+      <div class="cal-toolbar">
+        <h2>${month}</h2>
+        <div class="cal-controls">
+          <div class="cal-mode-switch" role="group" aria-label="Vista del calendario">${modeButtons}</div>
+          <div class="cal-month-switch" role="group" aria-label="Mes del calendario">
+            <button type="button" data-month="-1" aria-label="Mes anterior">‹</button>
+            <button type="button" data-month="0">Hoy</button>
+            <button type="button" data-month="1" aria-label="Mes siguiente">›</button>
+          </div>
+        </div>
+      </div>
+      ${calendar}
+    </section>`;
   }
   function dashboardHtml({
     jobs,
@@ -285,6 +355,7 @@
     homeBlocks,
     homeSettingsHtml,
     calendarHtml,
+    statusClass,
     dashboardHtml,
   };
 })();

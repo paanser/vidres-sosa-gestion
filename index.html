@@ -18,7 +18,7 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#15523e" />
+    <meta name="theme-color" content="#008558" />
     <title>Vidres Sosa · Gestión</title>
     <link id="app-style" rel="stylesheet" href="styles.css" />
   </head>
@@ -322,8 +322,19 @@
           aria-live="polite"
           aria-atomic="true"
         >
-          Sin cambios pendientes
+          Listo
         </p>
+        <div id="sync-conflict-banner" hidden>
+          <p role="alert">
+            Otro dispositivo guardó cambios más recientes. Conserva tu
+            formulario o recarga los datos del servidor.
+          </p>
+          <p data-sync-editor hidden>Si recargas, se cerrará el formulario.</p>
+          <button type="button" class="primary" data-sync-refresh>
+            Recargar datos del servidor
+          </button>
+          <p role="alert" data-sync-error></p>
+        </div>
         <div id="content" aria-live="off"></div>
         <div id="job-status-message" role="status"></div>
         <details class="panel ai-usage" hidden>
@@ -384,7 +395,7 @@
             aria-live="polite"
             aria-atomic="true"
           >
-            Sin cambios pendientes
+            Listo
           </p>
         </div>
         <div class="job-editor-body">

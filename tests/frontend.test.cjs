@@ -418,7 +418,12 @@ test("almacenamiento remoto: cola, transacciones, fallo de red, conflicto y orig
     original = '[{"id":"antiguo"}]',
     local = store([["vidres-sosa-demo-v01", original]]);
   let disconnected = false;
+  const events = [];
   const ctx = {
+    Event,
+    dispatchEvent(event) {
+      events.push(event.type);
+    },
     structuredClone,
     console,
     localStorage: local,
@@ -480,11 +485,20 @@ test("almacenamiento remoto: cola, transacciones, fallo de red, conflicto y orig
     () => s.write(s.keys.trabajos, []),
     (e) => e.status === 409,
   );
+  assert.equal(s.hasConflict(), true);
+  assert.deepEqual(events, ["vidres-sync-conflict"]);
   await assert.rejects(
     () => s.write(s.keys.configuracion, {}),
     /otro dispositivo/i,
   );
+  disconnected = true;
+  await assert.rejects(() => s.refresh(), /Sin red/);
+  assert.equal(s.hasConflict(), true);
+  assert.deepEqual(events, ["vidres-sync-conflict"]);
+  disconnected = false;
   await s.refresh();
+  assert.equal(s.hasConflict(), false);
+  assert.deepEqual(events, ["vidres-sync-conflict", "vidres-sync-resolved"]);
   assert.equal(s.read(s.keys.trabajos, [])[0].descripcion, "Otro dispositivo");
   await s.write(s.keys.configuracion, { unit: "cm" });
   disconnected = true;
@@ -493,6 +507,9 @@ test("almacenamiento remoto: cola, transacciones, fallo de red, conflicto y orig
   assert.equal(s.revision(), currentRevision);
   assert.equal(s.read(s.keys.trabajos, [])[0].descripcion, "Otro dispositivo");
   assert.equal(local.getItem("vidres-sosa-demo-v01"), original);
+  assert.throws(() => s.advanceRevision(currentRevision + 2), /revisión/);
+  assert.equal(s.hasConflict(), true);
+  assert.equal(events.at(-1), "vidres-sync-conflict");
 });
 test("numeración de presupuesto reservada en servidor sin reutilizar referencias", async () => {
   const b = await backend(),
@@ -513,6 +530,46 @@ test("numeración de presupuesto reservada en servidor sin reutilizar referencia
   assert.match(first, /^P-\d{4}-0001$/);
   assert.match(second, /^P-\d{4}-0002$/);
   assert.equal(ctx.VSStorage.revision(), 2);
+});
+test("calendario conserva la rejilla y ordena la agenda del mes", () => {
+  const ctx = { console };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  load(ctx, "utils.js");
+  load(ctx, "app-home.js");
+  const { calendarHtml } = ctx.VSHomeView;
+  const month = new Date(2026, 11, 6);
+  const items = [
+    { id: "late", fecha: "2026-12-06", hora: "12:30", estado: "Crítico" },
+    {
+      id: "early",
+      cliente: "<Cliente>",
+      fecha: "2026-12-06",
+      hora: "09:00",
+      duracion: "45",
+      descripcion: "<Descripción>",
+      estado: "Para instalar",
+    },
+    { id: "no-time", fecha: "2026-12-06", estado: "Pendiente" },
+    { id: "next", fecha: "2026-12-07" },
+    { id: "outside", fecha: "2027-01-01" },
+  ];
+  const agenda = calendarHtml(month, items, "agenda");
+  assert.match(agenda, /data-cal-mode="agenda" aria-pressed="true"/);
+  assert.match(agenda, /cal-chip para-instalar/);
+  assert.match(agenda, /cal-chip critico/);
+  assert.match(agenda, /09:00 · 45 min/);
+  assert.match(agenda, /&lt;Cliente&gt;/);
+  assert.match(agenda, /&lt;Descripción&gt;/);
+  assert.deepEqual(
+    [...agenda.matchAll(/data-id="([^"]+)"/g)].map((match) => match[1]),
+    ["early", "late", "no-time", "next"],
+  );
+  assert.match(calendarHtml(month, items), /class="cal-grid"/);
+  assert.match(
+    calendarHtml(month, [], "agenda"),
+    /No hay trabajos programados/,
+  );
 });
 test("formularios esperan al servidor y bloquean doble envío sin borrar entradas", async () => {
   const ctx = { window: {}, console, alert() {} };

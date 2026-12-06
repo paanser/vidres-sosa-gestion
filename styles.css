@@ -14,7 +14,7 @@
   --vs-surface-accent: #eff8f3;
   --vs-error: #b42318;
   --vs-error-surface: #fff1f0;
-  --vs-success: #12844b;
+  --vs-success: #008558;
   --vs-warning: #865515;
   --vs-warning-surface: #fff0d9;
   --vs-info: #285b9b;
@@ -55,9 +55,10 @@
   --vs-text-scale: 1;
   --vs-desktop-scale: 1;
   --vs-reading-scale: calc(var(--vs-text-scale) * var(--vs-desktop-scale));
-  --vs-green: #15523e;
-  --vs-green-dark: #104b36;
-  --vs-red: #c62e35;
+  --vs-green: #008558;
+  --vs-green-dark: #006844;
+  --vs-green-accent: #00aa72;
+  --vs-red: #d9071b;
   --vs-bg: #f4f6f5;
   --vs-border: #e0e8e3;
   --vs-text: #192b22;
@@ -176,21 +177,10 @@ button {
   padding: var(--vs-space-20);
   box-shadow: var(--vs-shadow-card);
 }
-.stat:nth-child(1) {
-  background: #e8f8ed;
-}
-.stat:nth-child(2) {
-  background: #eaf2ff;
-}
-.stat:nth-child(3) {
-  background: #fff0e7;
-}
-.stat:nth-child(4) {
-  background: #f2ebff;
-}
 .stat b {
   display: block;
   font-size: 30px;
+  font-variant-numeric: tabular-nums;
   margin-top: 10px;
 }
 .stat small {
@@ -497,9 +487,69 @@ footer {
   text-transform: capitalize;
   margin: 0;
 }
-.cal-toolbar > div {
+.cal-controls,
+.cal-mode-switch,
+.cal-month-switch {
   display: flex;
   gap: 5px;
+}
+.cal-toolbar,
+.cal-controls {
+  flex-wrap: wrap;
+}
+.cal-mode-switch button,
+.cal-month-switch [data-month="0"] {
+  padding-inline: var(--vs-space-8);
+  font-size: var(--vs-font-14);
+}
+.cal-mode-switch .chosen {
+  background: var(--vs-green);
+  border-color: var(--vs-green);
+  color: var(--vs-on-accent);
+}
+.cal-agenda,
+.cal-agenda-day {
+  display: grid;
+  gap: var(--vs-space-8);
+}
+.cal-agenda {
+  gap: var(--vs-space-20);
+}
+.cal-agenda-day h3 {
+  margin: 0;
+  text-transform: capitalize;
+}
+.cal-agenda-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--vs-space-8);
+  min-height: 44px;
+  padding: var(--vs-space-12);
+  background: var(--vs-surface);
+  border: 1px solid var(--vs-border-strong);
+  border-radius: var(--vs-radius-8);
+  color: var(--vs-text);
+  text-align: left;
+}
+.cal-agenda-job {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--vs-space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cal-agenda-item .cal-chip {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 600px) {
+  .cal-controls button {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 .cal-grid {
   display: grid;
@@ -770,6 +820,14 @@ nav button.active {
   background: var(--vs-green);
   color: var(--vs-on-accent);
 }
+@media (min-width: 601px) {
+  nav button.active {
+    background: var(--vs-surface-accent);
+    color: var(--vs-green-dark);
+    box-shadow: inset 4px 0 0 var(--vs-green-accent);
+    font-weight: 700;
+  }
+}
 nav button:hover:not(.active) {
   background: #edf5ef;
   color: var(--vs-green-dark);
@@ -821,7 +879,8 @@ h2 {
   padding: var(--vs-space-24);
 }
 .stat {
-  background: var(--vs-surface) !important;
+  background: var(--vs-surface);
+  border-top: 3px solid var(--vs-green);
 }
 .stat b {
   color: var(--vs-green);
@@ -2696,8 +2755,10 @@ nav button[data-page="criticos"].active {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .simple-stats .stat.critical-stat {
-  background: var(--vs-error-surface);
-  color: var(--vs-error);
+  border-top-color: var(--vs-red);
+}
+.simple-stats .stat.critical-stat b {
+  color: var(--vs-red);
 }
 .simple-section-head {
   display: flex;
@@ -3587,7 +3648,8 @@ nav button[data-page="criticos"].active {
   cursor: pointer;
 }
 .simple-stats button.stat:hover {
-  border-color: var(--vs-green);
+  border-inline-color: var(--vs-green);
+  border-bottom-color: var(--vs-green);
 }
 .simple-stats button.stat:focus-visible {
   outline: 2px solid var(--vs-green);
@@ -3774,18 +3836,61 @@ body:not(.authenticated) > #quote-print {
 
 /* Confirmación del servidor, sin alterar el diseño de las pantallas. */
 .save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: -8px 0 18px;
-  font-size: var(--vs-font-14);
-  color: #526b59;
+  padding: 4px 10px;
+  border: 1px solid var(--vs-border);
+  border-radius: 999px;
+  background: var(--vs-surface-subtle);
+  color: var(--vs-muted);
+  font-size: var(--vs-font-12);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .save-status[data-state="saving"],
 .save-status[data-state="saved"] {
-  color: var(--vs-green);
+  background: var(--vs-surface-accent);
+  border-color: var(--vs-border-strong);
+  color: var(--vs-green-dark);
 }
 .save-status[data-state="offline"],
 .save-status[data-state="error"] {
-  color: #9f2929;
-  font-weight: 600;
+  background: var(--vs-error-surface);
+  border-color: #f4b6bd;
+  color: var(--vs-error);
+}
+#sync-conflict-banner:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vs-space-12);
+  margin-bottom: var(--vs-space-16);
+  padding: var(--vs-space-12) var(--vs-space-16);
+  background: var(--vs-warning-surface);
+  border: 1px solid var(--vs-warning);
+  border-radius: var(--vs-radius-12);
+}
+#sync-conflict-banner p {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+dialog #sync-conflict-banner:not([hidden]) {
+  margin: var(--vs-space-8) 0 0;
+}
+#sync-conflict-banner [data-sync-editor],
+#sync-conflict-banner [data-sync-error] {
+  flex-basis: 100%;
+}
+#sync-conflict-banner [data-sync-error] {
+  color: var(--vs-error);
+}
+#sync-conflict-banner [data-sync-error]:empty {
+  display: none;
+}
+#sync-conflict-banner button {
+  min-height: 44px;
 }
 @media print {
   .save-status {
@@ -3856,7 +3961,6 @@ body:not(.authenticated) > #quote-print {
   .cal-job,
   .cal-number,
   .tool-tiles small,
-  .save-status,
   .quote-margin p,
   .quote-margin-options label {
     font-size: calc(var(--vs-font-16) * var(--vs-text-scale));
@@ -5540,17 +5644,11 @@ dialog.home-personalization {
   }
 }
 
-/* Cobros pendientes: aviso pastel discreto. */
 .simple-stats .stat.payment-stat {
-  background: #fff1f2;
-  border-color: #f4b6bd;
-  color: #c94b56;
-}
-.simple-stats .stat.payment-stat small {
-  color: #704b51;
+  border-top-color: var(--vs-warning);
 }
 .simple-stats .stat.payment-stat b {
-  color: #c94b56;
+  color: var(--vs-warning);
 }
 
 /* Estados simplificados: paleta pastel compartida entre tarjetas y selectores. */
@@ -5686,9 +5784,6 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   white-space: nowrap;
 }
 .clients-page #save-status {
-  display: flex;
-  align-items: baseline;
-  gap: var(--vs-space-8);
   margin: 0 0 var(--vs-space-20);
 }
 .clients-page

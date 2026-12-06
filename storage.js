@@ -25,6 +25,17 @@
     revision = 0,
     queue = Promise.resolve(),
     dirtyConflict = false;
+  function setConflict(conflict) {
+    if (dirtyConflict === conflict) return;
+    dirtyConflict = conflict;
+    if (
+      typeof window.dispatchEvent === "function" &&
+      typeof Event === "function"
+    )
+      window.dispatchEvent(
+        new Event(conflict ? "vidres-sync-conflict" : "vidres-sync-resolved"),
+      );
+  }
   function accept(state) {
     values = state.values;
     revision = state.revision;
@@ -49,7 +60,7 @@
       });
       accept(result);
     } catch (e) {
-      if (e.status === 409) dirtyConflict = true;
+      if (e.status === 409) setConflict(true);
       throw e;
     }
   }
@@ -87,6 +98,7 @@
     read,
     write,
     ready,
+    hasConflict: () => dirtyConflict,
     measurements: {
       get: () => structuredClone(values[keys.mediciones] || []),
       all: async () => structuredClone(values[keys.mediciones] || []),
@@ -97,7 +109,7 @@
       const result = queue.then(async () => {
         const state = await VSAuth.json("/api/state");
         accept(state);
-        dirtyConflict = false;
+        setConflict(false);
       });
       queue = result.catch(() => {});
       return result;
@@ -112,7 +124,7 @@
     },
     advanceRevision(next) {
       if (next !== revision + 1) {
-        dirtyConflict = true;
+        setConflict(true);
         throw Error(
           "La revisión del servidor ha cambiado. Recarga antes de continuar.",
         );

@@ -26,14 +26,22 @@ window.vidresAppReady = (async () => {
   let usersBackPage = "ajustes";
   const isSettingsPage = (value) =>
     value === "ajustes" || value.startsWith("ajustes-") || value === "usuarios";
-  const { homeBlocks, homeSettingsHtml, calendarHtml, dashboardHtml } =
-    VSHomeView;
+  const {
+    homeBlocks,
+    homeSettingsHtml,
+    calendarHtml,
+    dashboardHtml,
+    statusClass,
+  } = VSHomeView;
   const homeDefaults = { view: "dashboard", blocks: Object.keys(homeBlocks) };
   let homePreferences =
     (await VSAuth.json("/api/preferences/home")).home || homeDefaults;
   let homeView = homePreferences.view;
   let homeNotice = "";
   let shownMonth = new Date();
+  let calendarMode = window.matchMedia?.("(max-width: 600px)").matches
+    ? "agenda"
+    : "month";
   const $ = (s) => document.querySelector(s);
   const floatingDefaults = ["personalizar"];
   const floatingActions = $("#floating-actions");
@@ -83,23 +91,6 @@ window.vidresAppReady = (async () => {
   }
   async function save() {
     await VSStorage.local.setItem(KEY, JSON.stringify(jobs));
-  }
-  function statusClass(state) {
-    return (
-      {
-        Crítico: "critico",
-        Pendiente: "pendiente",
-        Finalizado: "finalizado",
-        "Instalado pendiente de cobro": "cobro",
-        Instalado: "cobro",
-        Colocado: "cobro",
-        "Pendiente de cobro": "cobro",
-        Medido: "medido",
-        "Presupuesto entregado": "presupuesto-entregado",
-        "Para instalar": "para-instalar",
-        Presupuestado: "presupuesto-entregado",
-      }[state] || ""
-    );
   }
   function statusIcon(state) {
     return VSUtils.icon(
@@ -868,7 +859,7 @@ window.vidresAppReady = (async () => {
         (homeView === "calendar") +
         '">Calendario</button></div>' +
         (homeView === "calendar"
-          ? calendarHtml(shownMonth, jobs)
+          ? calendarHtml(shownMonth, jobs, calendarMode)
           : dashboardHtml({
               jobs,
               notes,
@@ -962,7 +953,7 @@ window.vidresAppReady = (async () => {
     } else if (page === "clientes") {
       html = clientsHtml();
     } else if (page === "calendario") {
-      html = calendarHtml(shownMonth, jobs);
+      html = calendarHtml(shownMonth, jobs, calendarMode);
     } else if (page === "mediciones") {
       html = VSMeasurementsView.measurementsHtml(measurements, jobs);
     } else if (page === "usuarios") {
@@ -1503,6 +1494,51 @@ window.vidresAppReady = (async () => {
     window.dispatchEvent(new Event("vidres-data-restored"));
     render();
   };
+  const conflictBanner = $("#sync-conflict-banner");
+  const conflictHome = conflictBanner.parentElement;
+  const conflictRefresh = conflictBanner.querySelector("[data-sync-refresh]");
+  const conflictError = conflictBanner.querySelector("[data-sync-error]");
+  const conflictEditorWarning =
+    conflictBanner.querySelector("[data-sync-editor]");
+  function showSyncConflict() {
+    conflictBanner.hidden = !VSStorage.hasConflict();
+    conflictError.textContent = "";
+    if (conflictBanner.hidden) return;
+    const dialog = [...document.querySelectorAll("dialog:modal")].at(-1);
+    if (!dialog || dialog.contains(conflictBanner)) return;
+    const editorHeader = dialog.querySelector(".job-editor-header");
+    (editorHeader || dialog).append(conflictBanner);
+    conflictEditorWarning.hidden = false;
+    dialog.addEventListener(
+      "close",
+      () => {
+        if (!dialog.contains(conflictBanner)) return;
+        conflictHome.insertBefore(conflictBanner, $("#content"));
+        conflictEditorWarning.hidden = true;
+      },
+      { once: true },
+    );
+  }
+  window.addEventListener("vidres-sync-conflict", showSyncConflict);
+  window.addEventListener("vidres-sync-resolved", showSyncConflict);
+  showSyncConflict();
+  conflictRefresh.addEventListener("click", async () => {
+    const editor = conflictBanner.closest("dialog");
+    conflictRefresh.disabled = true;
+    conflictError.textContent = "";
+    try {
+      await VSStorage.refresh();
+      if (editor?.open) editor.close();
+      window.vidresReloadData();
+      VSUI.notice("Datos actualizados desde el servidor.");
+    } catch (error) {
+      conflictBanner.hidden = false;
+      conflictError.textContent =
+        "No se pudieron actualizar los datos. " + error.message;
+    } finally {
+      conflictRefresh.disabled = false;
+    }
+  });
   // Refresh list views without closing the session or replacing open editors.
   const refreshIndicator = document.createElement("div");
   refreshIndicator.className = "pull-refresh";
@@ -1919,6 +1955,14 @@ window.vidresAppReady = (async () => {
         input.checked = true;
       });
       settings.requestSubmit();
+      return;
+    }
+    const mode = e.target.closest("[data-cal-mode]");
+    if (mode) {
+      if (mode.dataset.calMode === calendarMode) return;
+      calendarMode = mode.dataset.calMode;
+      render();
+      $('#content [data-cal-mode][aria-pressed="true"]')?.focus();
       return;
     }
     const month = e.target.closest("[data-month]");

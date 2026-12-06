@@ -1129,7 +1129,7 @@ window.vidresAppReady = (async () => {
       });
   }
   const navigationStack = [];
-  window.vidresNavigate = (p) => {
+  window.vidresNavigate = (p, { back = false } = {}) => {
     if (p === "calendario") {
       homeView = "calendar";
       p = "inicio";
@@ -1137,7 +1137,10 @@ window.vidresAppReady = (async () => {
     if (p === "ajustes-plantillas") p = "ajustes";
     if (p === "usuarios")
       usersBackPage = page === "herramientas" ? "herramientas" : "ajustes";
-    if (p !== page) navigationStack.push(page);
+    if (p !== page) {
+      if (back && navigationStack.at(-1) === p) navigationStack.pop();
+      else navigationStack.push(page);
+    }
     page = p;
     search = "";
     render();

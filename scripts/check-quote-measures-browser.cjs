@@ -334,7 +334,67 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
   const concept = cards.filter({ hasText: "P-RESUMEN-2" });
   assert.equal(await concept.locator("li").textContent(), "Montaje <img>");
   assert.equal(await concept.locator("img").count(), 0);
+
+  const jobDialog = page.locator("#expediente");
+  const quotesTab = jobDialog.locator('[data-exp-tab="presupuestos"]');
+  const back = page.getByRole("button", { name: "← Volver al expediente" });
+  const checkJobReturn = async () => {
+    await jobDialog.waitFor();
+    assert.ok(
+      (await jobDialog.locator("#exp-title").textContent()).endsWith(
+        " · " + fixture.first,
+      ),
+    );
+    assert.equal(await quotesTab.getAttribute("aria-selected"), "true");
+    assert.equal(
+      await jobDialog.locator(`[data-exp-quote="${saved}"]`).count(),
+      1,
+    );
+    assert.equal(
+      await page
+        .locator('#nav [aria-current="page"]')
+        .getAttribute("data-page"),
+      "trabajos",
+    );
+  };
+  await quotesTab.click();
+  await jobDialog.locator("[data-exp-new-quote]").click();
+  await jobDialog.waitFor({ state: "hidden" });
+  assert.equal(await page.locator("#quote-job").inputValue(), fixture.first);
+  await page.locator("#quote-margin").fill("17");
+  await page.evaluate(() => (window.probarPregunta = true));
+  await back.click();
+  const confirm = page.locator("#vs-question");
+  await confirm
+    .getByText("¿Descartar los cambios del presupuesto sin guardar?")
+    .waitFor();
+  await confirm.getByRole("button", { name: "Cancelar" }).click();
+  await back.waitFor();
+  assert.equal(await page.locator("#quote-margin").inputValue(), "17");
+  await back.click();
+  await confirm.getByRole("button", { name: "Confirmar" }).click();
+  await checkJobReturn();
+  await page.evaluate(() => (window.probarPregunta = false));
+
+  await jobDialog.locator(`[data-exp-quote="${saved}"]`).click();
+  await jobDialog.waitFor({ state: "hidden" });
+  await back.click();
+  await checkJobReturn();
+
+  await jobDialog.locator('[data-exp-tab="medidas"]').click();
+  await jobDialog.locator("[data-exp-quote-measures]").click();
+  await jobDialog.waitFor({ state: "hidden" });
+  assert.equal(await page.locator("#quote-job").inputValue(), fixture.first);
+  await back.click();
+  await checkJobReturn();
   await page.locator("[data-exp-close]").click();
+
+  await page.locator('#nav [data-page="presupuestos"]').click();
+  await page.locator("#quote-new").click();
+  await page.getByRole("button", { name: "← Volver a presupuestos" }).click();
+  await page.locator(".quote-saved-panel").waitFor();
+  assert.equal(await jobDialog.isVisible(), false);
+  await page.locator('#nav [data-page="trabajos"]').click();
 
   await page.locator(`.job-card [data-id="${fixture.second}"]`).first().click();
   assert.equal(await cards.count(), 0);
@@ -360,5 +420,8 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
   await page.setViewportSize({ width: 390, height: 844 });
   console.log(
     "PASS medidas en presupuestador: piezas, notas escapadas, croquis, fotos filtradas, ampliación, edición, reapertura, cm/mm, reintento y 320/390/768/1440 px",
+  );
+  console.log(
+    "PASS volver desde un presupuesto nuevo, guardado o creado desde medidas a los presupuestos del mismo expediente",
   );
 };

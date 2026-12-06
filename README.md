@@ -213,9 +213,11 @@ recargos y opciones de cálculo se consultan después de los datos principales.
 Al abrir Presupuestos se muestra directamente la lista de presupuestos guardados,
 con «Nuevo presupuesto» y «Presupuesto rápido» arriba. El formulario completo de
 cliente, medidas y precios se abre al crear, abrir o duplicar un presupuesto.
-«Volver a presupuestos» cierra el formulario y vuelve a la lista; si hay cambios
-sin guardar, pide confirmación antes de descartarlos. Un formulario abierto se
-conserva al consultar otro apartado y regresar.
+«Volver a presupuestos» cierra el formulario y vuelve a la lista. Si el formulario
+se abrió desde un expediente, «Volver al expediente» abre su pestaña
+«Presupuestos». Si hay cambios sin guardar, se pide confirmación antes de
+descartarlos. Un formulario abierto se conserva al consultar otro apartado y
+regresar.
 
 El icono de deslizadores de la esquina inferior derecha abre la personalización
 de cada apartado. En Presupuestos permite elegir entre tarjetas y una lista con

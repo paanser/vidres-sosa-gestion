@@ -340,10 +340,9 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
   const back = page.getByRole("button", { name: "← Volver al expediente" });
   const checkJobReturn = async () => {
     await jobDialog.waitFor();
-    assert.ok(
-      (await jobDialog.locator("#exp-title").textContent()).endsWith(
-        " · " + fixture.first,
-      ),
+    assert.equal(
+      await jobDialog.locator("[data-exp-reference]").textContent(),
+      fixture.first,
     );
     assert.equal(await quotesTab.getAttribute("aria-selected"), "true");
     assert.equal(

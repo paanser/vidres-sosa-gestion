@@ -996,11 +996,23 @@
     body.scrollTop = 0;
     return render();
   }
-  function open(id) {
+  function open(id, section = "resumen") {
     current = id;
-    showTab("resumen");
+    showTab(section);
     dialog.showModal();
-    tabs[0].parentElement.scrollLeft = 0;
+    if (section === "resumen") tabs[0].parentElement.scrollLeft = 0;
+    else tabs.find((button) => button.dataset.expTab === section)?.focus();
+  }
+  async function openQuoteFromJob(openQuote) {
+    const jobId = current;
+    const originPage = window.vidresQuotePage;
+    const returnToJob = () => {
+      if (!window.vidresGetJobs().some((job) => job.id === jobId)) return false;
+      window.vidresNavigate(originPage, { back: true });
+      open(jobId, "presupuestos");
+      return true;
+    };
+    if (await openQuote(returnToJob)) dialog.close();
   }
   dialog.querySelector(".exp-tabs").addEventListener("keydown", (event) => {
     const index = tabs.indexOf(event.target);
@@ -1154,14 +1166,27 @@
         VSUI.notice("Añade primero una medida al expediente");
         return;
       }
-      dialog.close();
-      window.vidresQuoteStartForJob(current, getJob()?.cliente, pieces);
+      await openQuoteFromJob((onBack) =>
+        window.vidresQuoteStartForJob(
+          current,
+          getJob()?.cliente,
+          pieces,
+          onBack,
+        ),
+      );
     } else if (b.hasAttribute("data-exp-new-quote")) {
-      dialog.close();
-      window.vidresQuoteStartForJob?.(current, getJob()?.cliente);
+      await openQuoteFromJob((onBack) =>
+        window.vidresQuoteStartForJob(
+          current,
+          getJob()?.cliente,
+          undefined,
+          onBack,
+        ),
+      );
     } else if (b.dataset.expQuote) {
-      dialog.close();
-      window.vidresQuoteOpenSaved?.(b.dataset.expQuote);
+      await openQuoteFromJob((onBack) =>
+        window.vidresQuoteOpenSaved(b.dataset.expQuote, onBack),
+      );
     } else if (b.dataset.expQuoteWhatsapp) {
       window.vidresQuoteWhatsApp?.(b.dataset.expQuoteWhatsapp);
     } else if (b.dataset.expDocOpen) {

@@ -7,6 +7,7 @@
   let draft = null,
     editorOpen = false,
     quickMode = false,
+    returnToJob = null,
     uploadingDrawing = false;
   const quotes = () => VSStorage.read(Q, []),
     tariffs = () => window.vidresTariffs.catalog(VSStorage.read(T, [])),
@@ -460,7 +461,7 @@
   window.vidresQuotesAwaitingReply = () =>
     quotes().filter(isAwaitingReply).length;
   function toolbar() {
-    return `<div class="quote-toolbar"><button type="button" class="quick-quote-button" id="quote-quick">⚡ Presupuesto rápido</button><button type="button" class="primary" id="quote-new">+ Nuevo presupuesto</button><button type="button" id="quote-settings">Tarifas de vidrio</button>${editorOpen ? '<button type="button" id="quote-close">← Volver a presupuestos</button>' : ""}</div>`;
+    return `<div class="quote-toolbar"><button type="button" class="quick-quote-button" id="quote-quick">⚡ Presupuesto rápido</button><button type="button" class="primary" id="quote-new">+ Nuevo presupuesto</button><button type="button" id="quote-settings">Tarifas de vidrio</button>${editorOpen ? `<button type="button" id="quote-close">← ${returnToJob ? "Volver al expediente" : "Volver a presupuestos"}</button>` : ""}</div>`;
   }
   function sync() {
     if (window.vidresQuotePage !== "presupuestos") return;
@@ -1506,16 +1507,16 @@
       VSUI.notice("No se pudo preparar el PDF. " + error.message);
     }
   }
-  window.addEventListener("vidres-data-restored", () => {
-    draft = null;
-    editorOpen = false;
+  function setEditor(quote, onBack = null) {
+    draft = quote;
+    editorOpen = Boolean(quote);
     quickMode = false;
-  });
+    returnToJob = onBack;
+  }
+  window.addEventListener("vidres-data-restored", () => setEditor(null));
   async function newQuote() {
     if (!(await discard())) return false;
-    quickMode = false;
-    editorOpen = true;
-    draft = fresh();
+    setEditor(fresh());
     return true;
   }
   window.vidresQuoteNew = async () => {
@@ -1585,17 +1586,16 @@
         if (await newQuote()) sync();
       } else if (b.id === "quote-quick") {
         if (await discard()) {
-          draft = fresh();
+          setEditor(fresh());
           draft.clientSource = "quote";
           quickMode = true;
           sync();
         }
       } else if (b.id === "quick-close" || b.id === "quote-close") {
         if (await discard()) {
-          quickMode = false;
-          editorOpen = false;
-          draft = null;
-          sync();
+          const onBack = returnToJob;
+          setEditor(null);
+          if (!onBack?.()) sync();
         }
       } else if (b.id === "quick-copy") {
         updateQuickResult();
@@ -1658,10 +1658,11 @@
       else if (b.id === "quote-pdf-internal") await printQuote(true);
       else if (b.dataset.load || b.dataset.editQuote) {
         if (await discard()) {
-          editorOpen = true;
-          draft = structuredClone(
-            quotes().find(
-              (q) => q.id === (b.dataset.editQuote || b.dataset.load),
+          setEditor(
+            structuredClone(
+              quotes().find(
+                (q) => q.id === (b.dataset.editQuote || b.dataset.load),
+              ),
             ),
           );
           sync();
@@ -1674,17 +1675,13 @@
             Q,
             quotes().filter((q) => q.id !== b.dataset.deleteQuote),
           );
-          if (draft?.id === b.dataset.deleteQuote) {
-            draft = null;
-            editorOpen = false;
-          }
+          if (draft?.id === b.dataset.deleteQuote) setEditor(null);
           sync();
         }
       } else if (b.dataset.duplicate) {
         if (await discard()) {
-          editorOpen = true;
-          draft = structuredClone(
-            quotes().find((q) => q.id === b.dataset.duplicate),
+          setEditor(
+            structuredClone(quotes().find((q) => q.id === b.dataset.duplicate)),
           );
           const c = config();
           draft.pricing = {
@@ -1707,8 +1704,7 @@
     if (!detail) return;
     const quote = quotes().find((item) => item.id === detail.dataset.load);
     if (quote && (await discard())) {
-      editorOpen = true;
-      draft = structuredClone(quote);
+      setEditor(structuredClone(quote));
       sync();
     }
   };
@@ -1922,11 +1918,9 @@
           }),
         };
       });
-  window.vidresQuoteStartForJob = async (id, client, measures) => {
-    if (!(await discard())) return;
-    quickMode = false;
-    editorOpen = true;
-    draft = fresh();
+  window.vidresQuoteStartForJob = async (id, client, measures, onBack) => {
+    if (!(await discard())) return false;
+    setEditor(fresh(), onBack);
     draft.job = id;
     draft.client = client || "";
     delete draft.clientSource;
@@ -1941,14 +1935,14 @@
         glass: m.tipo,
       }));
     window.vidresNavigate("presupuestos");
+    return true;
   };
-  window.vidresQuoteOpenSaved = async (id) => {
-    if (await discard()) {
-      quickMode = false;
-      editorOpen = true;
-      draft = structuredClone(quotes().find((q) => q.id === id));
-      window.vidresNavigate("presupuestos");
-    }
+  window.vidresQuoteOpenSaved = async (id, onBack) => {
+    const quote = quotes().find((q) => q.id === id);
+    if (!quote || !(await discard())) return false;
+    setEditor(structuredClone(quote), onBack);
+    window.vidresNavigate("presupuestos");
+    return true;
   };
   window.vidresQuoteWhatsApp = (id) => {
     const quote = quotes().find((item) => item.id === id);

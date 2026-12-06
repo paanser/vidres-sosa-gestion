@@ -5911,11 +5911,12 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     display: none;
   }
   .home-page > main {
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: calc(env(safe-area-inset-top, 0px) + var(--vs-space-24));
   }
   .home-page > main > header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--vs-space-12);
     padding-block: 8px;
   }
   .home-page .clients-page-heading {
@@ -5962,9 +5963,20 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     height: auto;
     margin-block: 13px;
   }
+  .home-page .header-mobile-logo {
+    justify-self: center;
+    margin: 0;
+  }
   :is(.home-page, .clients-page) .header-actions {
-    grid-area: 1 / 2;
     gap: var(--vs-space-4);
+  }
+  .home-page .header-actions {
+    grid-area: 2 / 1;
+    justify-self: center;
+    margin-left: 0;
+  }
+  .clients-page .header-actions {
+    grid-area: 1 / 2;
   }
   .clients-page .header-actions button {
     padding-inline: var(--vs-space-8);

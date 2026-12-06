@@ -148,7 +148,12 @@ async function checkMobileFields(page) {
   const headerActions = header.locator(".header-actions");
   const logoBox = await homeLogo.boundingBox();
   const actionsBox = await headerActions.boundingBox();
-  assert.ok(logoBox && actionsBox && logoBox.x + logoBox.width <= actionsBox.x);
+  assert.ok(logoBox && actionsBox);
+  assert.ok(logoBox.y >= 28, "El logo tiene margen superior en móvil");
+  assert.ok(logoBox.y + logoBox.height < actionsBox.y);
+  const logoCenter = logoBox.x + logoBox.width / 2;
+  const actionsCenter = actionsBox.x + actionsBox.width / 2;
+  assert.ok(Math.abs(logoCenter - actionsCenter) < 1);
   await page.setViewportSize({ width: 1024, height: 844 });
   assert.equal(await homeLogo.isVisible(), false);
   assert.equal(

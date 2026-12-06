@@ -313,7 +313,15 @@ async function checkMobileFields(page) {
   );
   await page.locator("#home-preferences-form select").selectOption("calendar");
   await page.locator('#home-preferences-form button[type="submit"]').click();
+  await page.locator(".cal-agenda").waitFor();
+  const agendaMode = page.locator('[data-cal-mode="agenda"]');
+  const monthMode = page.locator('[data-cal-mode="month"]');
+  assert.equal(await agendaMode.getAttribute("aria-pressed"), "true");
+  await monthMode.click();
   await page.locator(".cal-grid").waitFor();
+  assert.equal(await monthMode.getAttribute("aria-pressed"), "true");
+  await agendaMode.click();
+  await page.locator(".cal-agenda").waitFor();
   await page.locator("[data-home-customize]").click();
   await page.locator("[data-home-reset]").click();
   await page.getByRole("heading", { name: "Próximos trabajos" }).waitFor();
@@ -447,10 +455,9 @@ async function checkMobileFields(page) {
     ),
   );
   assert.ok(error);
-  assert.match(
-    await page.locator("#save-status").textContent(),
-    /No se pudo guardar/,
-  );
+  const saveStatus = page.locator("#save-status");
+  assert.equal(await saveStatus.textContent(), "Error");
+  assert.match(await saveStatus.getAttribute("title"), /No se pudo guardar/);
   await context.unroute(stateUrl, failWrite);
   let release;
   const gate = new Promise((resolve) => {
@@ -482,14 +489,29 @@ async function checkMobileFields(page) {
         })
       : route.fallback();
   await context.route(stateUrl, conflictWrite);
-  await page.evaluate(() =>
-    VSAuth.json("/api/state", "PUT", {}).catch(() => {}),
-  );
-  assert.match(
-    await page.locator("#save-status").textContent(),
-    /No se pudo guardar/,
-  );
+  await page.evaluate(() => VSStorage.patchValues({}).catch(() => {}));
+  assert.equal(await saveStatus.textContent(), "Error");
+  const conflictBanner = page.locator("#sync-conflict-banner");
+  const refreshButton = conflictBanner.getByRole("button", {
+    name: "Recargar datos del servidor",
+  });
+  await conflictBanner.waitFor();
+  assert.equal(await page.evaluate(() => VSStorage.hasConflict()), true);
   await context.unroute(stateUrl, conflictWrite);
+  const failRefresh = (route) =>
+    route.request().method() === "GET"
+      ? route.abort("failed")
+      : route.fallback();
+  await context.route(stateUrl, failRefresh);
+  await refreshButton.click();
+  await conflictBanner.getByText(/No se pudieron actualizar/).waitFor();
+  assert.equal(await refreshButton.isEnabled(), true);
+  assert.equal(await page.evaluate(() => VSStorage.hasConflict()), true);
+  await context.unroute(stateUrl, failRefresh);
+  await refreshButton.click();
+  await conflictBanner.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => VSStorage.hasConflict()), false);
+  await page.getByText("Datos actualizados desde el servidor.").waitFor();
   console.log(
     "PASS guardado: desconexión, fallo, espera, confirmación y conflicto del servidor",
   );

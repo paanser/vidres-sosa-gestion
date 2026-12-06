@@ -853,6 +853,15 @@ header .muted {
 .home-page .clients-page-heading > .muted {
   display: none;
 }
+.home-page #title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 h1 {
   font-size: clamp(22px, 2.2vw, 30px);
   font-weight: 760;
@@ -5746,11 +5755,8 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   color: var(--vs-status-archived);
 }
 
-.header-mobile-logo {
+.clients-mobile-logo {
   display: none;
-}
-.home-page > main > header {
-  align-items: center;
 }
 .clients-page {
   --clients-accent: var(--vs-green);
@@ -5903,33 +5909,12 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   gap: 0;
 }
 @media (max-width: 600px) {
-  :is(.home-page, .clients-page) > aside {
+  .clients-page > aside {
     padding: 0;
     border: 0;
   }
-  :is(.home-page, .clients-page) > aside > .logo {
+  .clients-page > aside > .logo {
     display: none;
-  }
-  .home-page > main {
-    padding-top: calc(env(safe-area-inset-top, 0px) + var(--vs-space-24));
-  }
-  .home-page > main > header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--vs-space-12);
-    padding-block: 8px;
-  }
-  .home-page .clients-page-heading {
-    grid-area: 1 / 1;
-  }
-  .home-page #title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
   .clients-page > main {
     --client-page-gutter: 13px;
@@ -5956,27 +5941,16 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     background: var(--vs-surface);
     border-bottom: 1px solid var(--vs-border);
   }
-  :is(.home-page, .clients-page) .header-mobile-logo {
+  .clients-page .clients-mobile-logo {
     display: block;
     grid-area: 1 / 1;
     width: min(100%, 190px);
     height: auto;
     margin-block: 13px;
   }
-  .home-page .header-mobile-logo {
-    justify-self: center;
-    margin: 0;
-  }
-  :is(.home-page, .clients-page) .header-actions {
-    gap: var(--vs-space-4);
-  }
-  .home-page .header-actions {
-    grid-area: 2 / 1;
-    justify-self: center;
-    margin-left: 0;
-  }
   .clients-page .header-actions {
     grid-area: 1 / 2;
+    gap: var(--vs-space-4);
   }
   .clients-page .header-actions button {
     padding-inline: var(--vs-space-8);

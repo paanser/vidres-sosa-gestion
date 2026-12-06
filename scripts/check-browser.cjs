@@ -143,26 +143,6 @@ async function checkMobileFields(page) {
     .fill("changed-fixture-123");
   await page.locator("#password-form [type=submit]").click();
   await page.locator("#title").filter({ hasText: "Inicio" }).waitFor();
-  const header = page.locator(".home-page > main > header");
-  const homeLogo = header.locator(".header-mobile-logo");
-  const headerActions = header.locator(".header-actions");
-  const logoBox = await homeLogo.boundingBox();
-  const actionsBox = await headerActions.boundingBox();
-  assert.ok(logoBox && actionsBox);
-  assert.ok(logoBox.y >= 28, "El logo tiene margen superior en móvil");
-  assert.ok(logoBox.y + logoBox.height < actionsBox.y);
-  const logoCenter = logoBox.x + logoBox.width / 2;
-  const actionsCenter = actionsBox.x + actionsBox.width / 2;
-  assert.ok(Math.abs(logoCenter - actionsCenter) < 1);
-  await page.setViewportSize({ width: 1024, height: 844 });
-  assert.equal(await homeLogo.isVisible(), false);
-  assert.equal(
-    await header
-      .locator("#title")
-      .evaluate((el) => getComputedStyle(el).clipPath),
-    "none",
-  );
-  await page.setViewportSize({ width: 390, height: 844 });
   await page
     .locator("#nav button[disabled]")
     .first()

@@ -415,6 +415,7 @@ async function checkMobileFields(page) {
   console.log("PASS login, cambio obligatorio y carga privada");
   if (process.env.MATERIALS_ONLY === "1") {
     await require("./check-materials-browser.cjs")(page);
+    await require("./check-supplier-orders-browser.cjs")(page);
     assert.deepEqual(errors, []);
     await browser.close();
     return;
@@ -670,6 +671,7 @@ async function checkMobileFields(page) {
   await require("./check-quote-document-browser.cjs")(page, context, root);
   await require("./check-aluminum-browser.cjs")(page);
   await require("./check-materials-browser.cjs")(page);
+  await require("./check-supplier-orders-browser.cjs")(page);
 
   await page.evaluate(async () => {
     await VSStorage.write(VSStorage.keys.clientes, [

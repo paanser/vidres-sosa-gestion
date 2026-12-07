@@ -126,7 +126,7 @@
     if (!elements.length) return;
     const offline = connectionLost || window.navigator?.onLine === false;
     let state = "idle",
-      text = "Listo",
+      text = "",
       title = "";
     if (offline) {
       state = "offline";
@@ -148,6 +148,7 @@
       element.dataset.state = state;
       element.textContent = text;
       element.title = title;
+      element.hidden = state === "idle";
     });
   }
   window.addEventListener("online", showSaveStatus);

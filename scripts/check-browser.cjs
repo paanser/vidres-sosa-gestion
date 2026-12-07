@@ -142,7 +142,24 @@ async function checkMobileFields(page) {
     .locator("#password-form [name=confirmacion]")
     .fill("changed-fixture-123");
   await page.locator("#password-form [type=submit]").click();
-  await page.locator("#title").filter({ hasText: "Inicio" }).waitFor();
+  const homeTitle = page.getByRole("heading", { name: "Inicio", exact: true });
+  await homeTitle.waitFor();
+  for (const width of [320, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    const title = await homeTitle.boundingBox();
+    const actions = await page.locator(".header-actions").boundingBox();
+    assert.ok(title && actions);
+    assert.ok(title.width > 1 && title.x + title.width <= actions.x);
+    assert.ok(title.y < actions.y + actions.height);
+    assert.ok(actions.y < title.y + title.height);
+    assert.equal(
+      await page
+        .locator(".home-page .clients-page-heading > .muted")
+        .isVisible(),
+      false,
+    );
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page
     .locator("#nav button[disabled]")
     .first()
@@ -1707,6 +1724,15 @@ async function checkMobileFields(page) {
   assert.equal(await p2.locator("#auth-screen").isVisible(), false);
   assert.equal(await p2.locator("#nav button[disabled]").count(), 0);
   assert.ok(await p2.locator("#content").innerHTML());
+  for (const selector of ["#save-status", "[data-save-status]"]) {
+    const status = p2.locator(selector);
+    assert.equal(await status.getAttribute("data-state"), "idle");
+    assert.equal(await status.textContent(), "");
+    assert.equal(
+      await status.evaluate((element) => getComputedStyle(element).display),
+      "none",
+    );
+  }
   await p2.close();
   console.log(
     "PASS sesión persistente: sin flash de login ni pantalla vacía, descargas anticipadas y datos en paralelo con red lenta",

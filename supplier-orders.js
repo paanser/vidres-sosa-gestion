@@ -55,7 +55,9 @@
       status: o.status,
       label: labels[o.status],
       type: "material",
-      text: o.lines.map((l) => [l.description, l.reference].join(" ")).join(" "),
+      text: o.lines
+        .map((l) => [l.description, l.reference].join(" "))
+        .join(" "),
       id: o.id,
     }));
     const cuts = read("trabajos").flatMap((job) =>
@@ -104,8 +106,7 @@
     tabs.forEach((tab, i) => {
       tab.onclick = () => select(i, true);
       tab.onkeydown = (e) => {
-        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
-          return;
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
         e.preventDefault();
         select(e.key === "Home" ? 0 : e.key === "End" ? 1 : 1 - i, true);
       };
@@ -113,10 +114,10 @@
     function list(focus = false) {
       const items = rows();
       const names = [
-        ...new Set([...items.map((r) => r.supplier), filters.supplier]),
-      ]
-        .filter(Boolean)
-        .sort((a, b) => a.localeCompare(b, "es"));
+        ...new Set(
+          [...items.map((r) => r.supplier), filters.supplier].filter(Boolean),
+        ),
+      ].sort((a, b) => a.localeCompare(b, "es"));
       panel.innerHTML = `<h2 tabindex="-1">Pedidos</h2>${button("new", "Nuevo pedido")}<div class="quote-fields order-filters"><label>Estado<select name="status">${option("active", "Activos")}${option("all", "Todos")}${Object.entries(
         labels,
       )
@@ -238,7 +239,9 @@
                     ? current.status === "draft"
                     : current.status === "ordered")
               )
-                throw Error("El estado del pedido ha cambiado. Vuelve al listado.");
+                throw Error(
+                  "El estado del pedido ha cambiado. Vuelve al listado.",
+                );
               if (status === "ordered")
                 current.reference = panel
                   .querySelector("[name=reference]")
@@ -278,7 +281,9 @@
       const links = new Map();
       const namesMatch = (a, b) => a && b && norm(a) === norm(b);
       const supplierMatches = (s, id, name) =>
-        id && s.supplierId ? id === s.supplierId : namesMatch(s.supplierName, name);
+        id && s.supplierId
+          ? id === s.supplierId
+          : namesMatch(s.supplierName, name);
       const options = [...suppliers];
       let supplierIndex = options.findIndex((s) =>
         supplierMatches(start, s.id, s.name),
@@ -302,7 +307,9 @@
         offerChoices.length = quoteChoices.length = 0;
         for (const p of VSCatalog.products())
           for (const o of p.offers) {
-            if (supplierMatches(start, o.supplierId, VSCatalog.supplierLabel(o)))
+            if (
+              supplierMatches(start, o.supplierId, VSCatalog.supplierLabel(o))
+            )
               offerChoices.push({ p, o });
           }
         f.offer.innerHTML =
@@ -342,21 +349,27 @@
                 index +
                   1 +
                   ". " +
-                  (line.description || line.materialSnapshot?.name || "Material"),
+                  (line.description ||
+                    line.materialSnapshot?.name ||
+                    "Material"),
               ),
             )
             .join("");
         find("[data-other]").hidden = f.supplier.value !== "";
         f.supplierName.required = !find("[data-other]").hidden;
         f.quote.disabled = start.lines.some((l) => l.quoteLineId);
-        f.supplier.disabled = start.lines.some((l) => l.offerId || l.quoteLineId);
+        f.supplier.disabled = start.lines.some(
+          (l) => l.offerId || l.quoteLineId,
+        );
         f.supplierName.readOnly = f.supplier.disabled;
         find("[data-action=addOffer]").disabled = !offerChoices.length;
         find("[data-action=addQuote]").disabled = !quoteChoices.length;
         duplicates();
       }
       function duplicates() {
-        const currentIds = start.lines.map((l) => l.quoteLineId).filter(Boolean);
+        const currentIds = start.lines
+          .map((l) => l.quoteLineId)
+          .filter(Boolean);
         if (f.line.value !== "")
           currentIds.push(quoteChoices[Number(f.line.value)]?.id);
         const linked = orders().filter(
@@ -365,7 +378,9 @@
             active(o.status) &&
             o.quoteId &&
             o.quoteId === start.quoteId &&
-            o.lines.some((l) => l.quoteLineId && currentIds.includes(l.quoteLineId)),
+            o.lines.some(
+              (l) => l.quoteLineId && currentIds.includes(l.quoteLineId),
+            ),
         );
         find("[data-duplicates]").textContent = linked.length
           ? "Esta partida figura en otros pedidos activos: " +
@@ -499,7 +514,9 @@
           ),
           reference: s?.reference || "",
           quantity:
-            metres && length ? measure.quantity / length : measure?.quantity || 1,
+            metres && length
+              ? measure.quantity / length
+              : measure?.quantity || 1,
           unit: metres && !length ? "m" : s?.unit || "ud",
           ...opt(
             "unitPrice",
@@ -568,8 +585,7 @@
                 "El pedido ha cambiado. Revisa los datos antes de guardar.",
               );
             for (const link of links.values()) {
-              if (!order.lines.some((l) => l.quoteLineId === link.id))
-                continue;
+              if (!order.lines.some((l) => l.quoteLineId === link.id)) continue;
               const line = state[VSStorage.keys.presupuestos]?.find(
                 (q) => q.id === link.quoteId,
               )?.lines[link.index];

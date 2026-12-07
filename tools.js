@@ -418,6 +418,7 @@
       <label>Notas (opcional)<textarea name="notes" rows="3" maxlength="1000">${esc(record?.notes)}</textarea></label>
       <p class="supplier-error" role="alert"></p>
       <div class="actions">
+        ${record ? '<button type="button" data-supplier-order>Nuevo pedido</button>' : ""}
         ${record?.id ? '<button type="button" data-supplier-remove>Eliminar ficha</button>' : ""}
         <button type="button" data-supplier-cancel>Cancelar</button>
         <button type="submit" class="primary">Guardar proveedor</button>
@@ -425,6 +426,12 @@
     const form = supplierEditor.querySelector("form");
     const error = form.querySelector(".supplier-error");
     const oldName = editing ? supplierKey(record.name) : "";
+    const orderButton = form.querySelector("[data-supplier-order]");
+    if (orderButton)
+      orderButton.onclick = () => {
+        supplierEditor.close();
+        VSSupplierOrders.open({ supplier: record });
+      };
     const commit = async (change, message, nextName) => {
       form.inert = true;
       error.textContent = "";

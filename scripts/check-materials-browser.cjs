@@ -253,7 +253,7 @@ module.exports = async (page) => {
     true,
   );
   await quantity.fill("2");
-  await margin.clear();
+  await margin.fill("0");
   await dialog.getByRole("button", { name: "Añadir y seguir" }).click();
 
   await selectMaterial("consumibles de taller", names[1]);
@@ -279,7 +279,7 @@ module.exports = async (page) => {
   await quantity.fill("4");
   assert.equal(await mode.inputValue(), "included");
   await mode.selectOption("separate");
-  await margin.clear();
+  await margin.fill("0");
   await dialog.getByRole("button", { name: "Añadir y cerrar" }).click();
 
   assert.deepEqual(
@@ -319,9 +319,9 @@ module.exports = async (page) => {
         line.extraMode,
       ]),
     [
-      [2, "", "separate"],
+      [2, 0, "separate"],
       [3, 20, "included"],
-      [5, "", "separate"],
+      [5, 0, "separate"],
     ],
   );
   assert.equal(quote.lines[1].materialSnapshot.price, 5);
@@ -433,6 +433,7 @@ module.exports = async (page) => {
     .getByRole("checkbox", { name: "Tengo descuento de proveedor" })
     .check();
   await quick.locator('[name="discountPercent"]').fill("20");
+  await require("./check-offer-pricing-browser.cjs")(quick);
   const preview = quick.locator("[data-price-preview]");
   assert.match(await preview.textContent(), /Tu coste de compra78,40/);
   assert.match(await preview.textContent(), /Beneficio bruto19,60/);
@@ -472,10 +473,31 @@ module.exports = async (page) => {
   await page.locator("#quote-client").fill("Cliente margen de Baranda");
   await page.locator("#quote-add-material").click();
   await selectMaterial("Baranda", "Baranda con descuento");
+  const pricingMode = dialog.locator('[data-field="materialPricingMode"]');
   const fixedSale = dialog.locator('[data-field="materialSaleUnitPrice"]');
-  assert.equal(await fixedSale.inputValue(), "100");
-  await fixedSale.fill("98");
+  const salePreview = dialog.locator("[data-material-quote-preview]");
+  assert.equal(await pricingMode.inputValue(), "tariff");
+  assert.match(await salePreview.textContent(), /PVP: 100,00/);
   await quantity.fill("1");
+  await pricingMode.selectOption("quoteMargin");
+  assert.match(await salePreview.textContent(), /PVP: 78,40.*venta a coste/i);
+  await pricingMode.selectOption("customMargin");
+  await dialog
+    .locator('[data-field="materialMarginBase"]')
+    .selectOption("list");
+  await margin.fill("12,5");
+  assert.match(
+    await salePreview.textContent(),
+    /PVP: 110,25.*Incremento sobre tarifa/,
+  );
+  await pricingMode.selectOption("fixed");
+  assert.equal(await fixedSale.inputValue(), "100");
+  await fixedSale.fill("0,00");
+  assert.match(
+    await salePreview.textContent(),
+    /PVP: 0,00.*venta con pérdida/i,
+  );
+  await fixedSale.fill("98");
   await dialog
     .getByRole("button", { name: "Añadir y cerrar", exact: true })
     .click();
@@ -486,7 +508,7 @@ module.exports = async (page) => {
   const barandaQuoteResult = page.locator(".quote-material-result");
   assert.match(
     await barandaQuoteResult.textContent(),
-    /Coste: 78,40.*Margen añadido: 19,60.*Venta sin IVA: 98,00/,
+    /PVP: 98,00.*Venta sin IVA: 98,00.*Beneficio: 19,60/,
   );
   const barandaClient = "Cliente margen de Baranda";
   const savedBarandaResponse = page.waitForResponse(
@@ -523,6 +545,7 @@ module.exports = async (page) => {
   );
   const [barandaLine] = (await savedBaranda.jsonValue()).lines;
   assert.equal(barandaLine.materialSnapshot.price, 78.4);
+  assert.equal(barandaLine.materialPricingMode, "fixed");
   assert.equal(barandaLine.materialSaleUnitPrice, 98);
   await page.locator("#quote-pdf").click();
   await items

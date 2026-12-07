@@ -6,7 +6,7 @@
     supplierName,
     cheapest,
     defaultOffer,
-    discountedPrice,
+    offerPricing,
     profitAtSalePrice,
   } = VSMaterialCatalog;
   const { preciosMateriales: key, configuracion: configKey } = VSStorage.keys;
@@ -71,10 +71,11 @@
       : "Precio de compra (€ sin IVA)";
   const offerFields = (supplierList, offer = {}) =>
     `<label>Proveedor${textInput("supplier", 200, offer.id ? supplierLabel(offer) : "", true, supplierList)}</label>
-     <label><span data-purchase-price-label>${priceLabelText(offer.discountPercent != null)}</span>${decimalInput("price", offer.listPrice ?? offer.price, true)}</label>`;
+     <label><span data-purchase-price-label>${priceLabelText(offer.discountPercent != null)}</span>${decimalInput("price", offer.priceInputMode === "net" ? offer.price : (offer.listPrice ?? offer.price), true)}</label>`;
   const discountFields = (offer = {}) =>
     `<label class="material-discount-check"><input type="checkbox" name="hasDiscount" ${offer.discountPercent != null ? "checked" : ""}> Tengo descuento de proveedor</label>
      <div class="quote-fields" data-discount-fields hidden>
+       <label>Precio introducido<select name="priceInputMode"><option value="list">Tarifa antes del descuento</option><option value="net" ${offer.priceInputMode === "net" ? "selected" : ""}>Coste neto tras el descuento</option></select></label>
        <label>Descuento del proveedor (%)${decimalInput("discountPercent", offer.discountPercent)}</label>
      </div>
      <div class="material-price-preview" data-price-preview role="status" hidden></div>`;
@@ -114,30 +115,37 @@
     refresh();
     return refresh;
   }
+  function readOfferPricing(form, mode = form.elements.priceInputMode.value) {
+    const read = (field) => {
+      const raw = inputValue(form, field);
+      if (!raw || priceError(raw))
+        throw Error("Introduce un precio y un descuento válidos.");
+      const decimal = raw.includes(",") ? raw.split(",")[1] : raw.split(".")[1];
+      if (decimal && /[1-9]/.test(decimal.slice(6)))
+        throw Error("Introduce un máximo de seis decimales.");
+      return num(raw);
+    };
+    return offerPricing(
+      read("price"),
+      form.elements.hasDiscount.checked ? read("discountPercent") : null,
+      mode,
+    );
+  }
   function readOffer(form, items) {
     const input = inputValue(form, "supplier");
     const record = suppliers(items).find(
       (entry) => supplierKey(entry.name) === supplierKey(input),
     );
     const supplier = record?.name || input;
-    const enteredPrice = num(inputValue(form, "price"));
-    if (enteredPrice > 1e12)
-      throw Error("Introduce un precio de compra válido.");
-    const hasDiscount = form.elements.hasDiscount.checked;
-    const discountPercent = hasDiscount
-      ? num(inputValue(form, "discountPercent"))
-      : undefined;
-    if (discountPercent > 100)
-      throw Error("El descuento debe estar entre 0 y 100 %.");
+    const prices = readOfferPricing(form);
     return {
       id: crypto.randomUUID(),
       supplier,
       ...(record?.id ? { supplierId: record.id } : {}),
-      price: hasDiscount
-        ? discountedPrice(enteredPrice, discountPercent)
-        : enteredPrice,
-      listPrice: hasDiscount ? enteredPrice : undefined,
-      discountPercent,
+      listPrice: undefined,
+      discountPercent: undefined,
+      priceInputMode: undefined,
+      ...prices,
       date: inputValue(form, "date"),
       reference: inputValue(form, "offerReference"),
     };
@@ -309,6 +317,7 @@
       hasDiscount,
       price,
       discountPercent,
+      priceInputMode,
       salePrice: sale,
     } = form.elements;
     const fields = form.querySelector("[data-discount-fields]");
@@ -319,7 +328,10 @@
       fields.hidden = discountPercent.disabled = !discounted;
       discountPercent.required = discounted;
       discountPercent.toggleAttribute("data-price-input", discounted);
-      label.textContent = priceLabelText(discounted);
+      label.textContent =
+        discounted && priceInputMode.value === "net"
+          ? "Coste neto de compra (€ sin IVA)"
+          : priceLabelText(discounted);
       const priceValue = price.value.trim();
       const discountValue = discountPercent.value.trim();
       const saleValue = sale?.value.trim();
@@ -334,14 +346,13 @@
         preview.replaceChildren();
         return;
       }
-      const inputPrice = num(priceValue);
-      const offer = discounted
-        ? {
-            listPrice: inputPrice,
-            discountPercent: num(discountValue),
-            price: discountedPrice(inputPrice, num(discountValue)),
-          }
-        : { price: inputPrice };
+      let offer;
+      try {
+        offer = readOfferPricing(form);
+      } catch (error) {
+        preview.textContent = error.message;
+        return;
+      }
       preview.innerHTML = pricingSummary(
         offer,
         saleValid ? num(saleValue) : salePrice,
@@ -349,8 +360,29 @@
     };
     for (const input of [price, discountPercent, sale])
       input?.addEventListener("input", update);
+    let previousMode = priceInputMode.value;
+    priceInputMode.addEventListener("change", () => {
+      try {
+        const previous = readOfferPricing(form, previousMode);
+        if (priceInputMode.value !== "net" || previous.discountPercent < 100)
+          price.value = String(
+            priceInputMode.value === "net"
+              ? previous.price
+              : previous.listPrice,
+          ).replace(".", ",");
+      } catch {
+        // Mantiene la entrada incompleta para que pueda corregirse.
+      }
+      previousMode = priceInputMode.value;
+      update();
+    });
     hasDiscount.addEventListener("change", update);
-    form.addEventListener("reset", () => queueMicrotask(update));
+    form.addEventListener("reset", () =>
+      queueMicrotask(() => {
+        previousMode = priceInputMode.value;
+        update();
+      }),
+    );
     update();
   }
   function bindSalePricing(form, offer) {
@@ -458,7 +490,7 @@
         .map((name) => `<option value="${esc(name)}">${esc(name)}</option>`)
         .join("");
 
-    root.innerHTML = `<div class="materials-page">
+    root.innerHTML = `<div class="supplier-tabs" role="tablist" aria-label="Proveedores"><button type="button" role="tab" id="catalog-tab" aria-controls="catalog-panel" aria-selected="true">Proveedores y productos</button><button type="button" role="tab" id="orders-tab" aria-controls="orders-panel" aria-selected="false" tabindex="-1">Pedidos</button></div><div class="materials-page" role="tabpanel" id="catalog-panel" aria-labelledby="catalog-tab">
       <section id="supplier-directory" class="panel supplier-panel" aria-label="Directorio de proveedores">
         <div class="supplier-catalog-heading">
           <div class="supplier-directory-search">
@@ -532,7 +564,7 @@
         <div id="material-detail-body"></div>
       </section>
       <p id="material-status" class="muted" role="status"></p>
-    </div>`;
+    </div><section id="orders-panel" class="panel supplier-panel" role="tabpanel" aria-labelledby="orders-tab" hidden></section>`;
     const find = (selector) => root.querySelector(selector);
     const directory = find("#supplier-directory");
     const directoryResults = find("#supplier-directory-results");
@@ -989,6 +1021,7 @@
       }),
     );
     refresh();
+    VSSupplierOrders.mount(root);
   }
 
   window.VSCatalog = {

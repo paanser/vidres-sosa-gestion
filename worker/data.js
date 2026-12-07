@@ -1,6 +1,7 @@
 import calculations from "../calculations.js";
 import materials from "../material-catalog.js";
 import { validateOperations } from "./operations.js";
+import supplierOrders from "../supplier-order-schema.js";
 import {
   fail,
   readJSON,
@@ -14,6 +15,7 @@ export const KEYS = {
   trabajos: "vidres-sosa-demo-v01",
   clientes: "vidres-clientes-v1",
   proveedores: "vidres-proveedores-v1",
+  pedidosProveedores: "vs-supplier-orders-v1",
   presupuestos: "vs-quote-prototype-v1",
   tarifas: "vs-tariffs-prototype-v1",
   preciosMateriales: "vs-material-prices-v1",
@@ -70,6 +72,13 @@ function validateMilestones(record) {
 export function validateValues(values) {
   if (!object(values)) fail(400, "Datos no válidos");
   tree(values);
+  if (Object.hasOwn(values, KEYS.pedidosProveedores)) {
+    try {
+      supplierOrders.validate(values[KEYS.pedidosProveedores]);
+    } catch (error) {
+      fail(400, error.message);
+    }
+  }
   if (Object.keys(values).some((k) => !Object.values(KEYS).includes(k)))
     fail(400, "Colección no permitida");
   const result = {};
@@ -159,14 +168,14 @@ export function validateValues(values) {
         fail(400, "Oferta de material no válida");
       ids.add(offer.id);
       number(offer.price);
-      if (offer.listPrice != null || offer.discountPercent != null) {
+      if (
+        offer.listPrice != null ||
+        offer.discountPercent != null ||
+        offer.priceInputMode != null
+      ) {
         number(offer.listPrice);
         number(offer.discountPercent, 0, 100);
-        const cost = materials.discountedPrice(
-          Number(offer.listPrice),
-          Number(offer.discountPercent),
-        );
-        if (Number(offer.price) !== cost)
+        if (!materials.matchesDiscount(offer))
           fail(400, "El coste de compra no coincide con el descuento indicado");
       }
       strings(offer, {
@@ -364,6 +373,41 @@ export function checked(values) {
       fail(413, "Demasiados dibujos: reduce el tamaño o divide el presupuesto");
     q.lines.forEach((l) => {
       if (!object(l)) fail(400, "Línea no válida");
+      if (Object.hasOwn(l, "materialPricingMode")) {
+        const mode = l.materialPricingMode,
+          snapshot = l.materialSnapshot;
+        if (
+          l.kind !== "material" ||
+          !object(snapshot) ||
+          !["tariff", "quoteMargin", "customMargin", "fixed"].includes(mode)
+        )
+          fail(400, "Modo de precio del material no válido");
+        if (
+          (mode !== "fixed" && l.materialSaleUnitPrice != null) ||
+          (mode !== "customMargin" &&
+            [l.materialMargin, l.materialMarginBase, l.materialMarginMode].some(
+              (v) => v != null,
+            ))
+        )
+          fail(400, "Campos de precio incompatibles con el modo del material");
+        if (snapshot.salePrice != null) number(snapshot.salePrice);
+        if (snapshot.listPrice != null) number(snapshot.listPrice);
+        if (snapshot.supplierId != null) id(snapshot.supplierId);
+        if (
+          snapshot.discountPercent != null ||
+          snapshot.priceInputMode != null
+        ) {
+          number(snapshot.listPrice);
+          number(snapshot.discountPercent, 0, 100);
+          if (!materials.matchesDiscount(snapshot))
+            fail(400, "El coste del material no coincide con el descuento");
+        }
+        const result = calculations.materialPricing(l, q.pricing || {});
+        if (!result) fail(400, "Datos del precio de material no válidos");
+        number(result.cost);
+        number(result.sale);
+        number(result.unitSale);
+      }
       if (l.kind === "aluminum") {
         text(l.description, 3000, 1);
         if (!l.description.trim()) fail(400, "Descripción no válida");
@@ -674,7 +718,9 @@ export function stateStatements(db, values) {
   );
   return statements;
 }
-function preserveMaterialCatalog(input, values, previous) {
+function preserveOmittedCollections(input, values, previous) {
+  if (!Object.hasOwn(input, KEYS.pedidosProveedores))
+    values[KEYS.pedidosProveedores] = previous[KEYS.pedidosProveedores];
   const key = KEYS.preciosMateriales;
   if (Object.hasOwn(input, key)) return;
   values[key] = previous[key];
@@ -692,7 +738,9 @@ export async function saveState(req, db, auth, onNewJobs) {
     fail(400, "Revisión no válida");
   const values = checked(b.values),
     old = await state(db);
-  preserveMaterialCatalog(b.values, values, old.values);
+  if (old.revision !== b.revision)
+    fail(409, "La revisión ha cambiado. Recarga antes de guardar.");
+  preserveOmittedCollections(b.values, values, old.values);
   // Do not reuse identifiers of deleted quotations; serialize reservation with the data write.
   for (const [year, n] of Object.entries(old.values[KEYS.numeracion]))
     values[KEYS.numeracion][year] = Math.max(
@@ -980,7 +1028,9 @@ export async function importsRoute(req, db, auth, path) {
   const jobs = new Set(values[KEYS.trabajos].map((j) => j.id));
   if (files.some((f) => !jobs.has(f.job_id))) fail(400, "Archivo sin trabajo");
   const old = await state(db);
-  preserveMaterialCatalog(b.values, values, old.values);
+  if (old.revision !== imp.revision)
+    fail(409, "La revisión ha cambiado. Revisa la copia antes de importar.");
+  preserveOmittedCollections(b.values, values, old.values);
   for (const [year, n] of Object.entries(old.values[KEYS.numeracion]))
     values[KEYS.numeracion][year] = Math.max(
       n,

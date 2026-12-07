@@ -254,3 +254,200 @@ test("FacturaDirecta conserva la cantidad, el importe y el reparto del documento
     /Número no válido/,
   );
 });
+
+test("la tarifa inversa conserva el neto, incluidos límites de precisión", async () => {
+  const {
+    offerPricing,
+    matchesDiscount,
+    roundUnitPrice,
+  } = require("../material-catalog.js");
+  const { checked, KEYS } = await import("../worker/data.js");
+  for (const [price, discount] of [
+    [0, 0],
+    [1.234567, 0],
+    [0.123456, 31.123456],
+    [0.000001, 99.9999],
+    [1e12, 0],
+  ]) {
+    const offer = offerPricing(price, discount, "net");
+    assert.equal(offer.price, price);
+    assert.equal(
+      offer.listPrice,
+      roundUnitPrice(price / ((100 - discount) / 100)),
+    );
+    assert.ok(matchesDiscount(offer));
+    const product = {
+      ...normalizeProduct(legacy),
+      offers: [{ id: "of", supplier: "Norte", ...offer }],
+    };
+    checked({ [KEYS.preciosMateriales]: [product] });
+    product.offers[0].listPrice += 0.001;
+    assert.throws(() => checked({ [KEYS.preciosMateriales]: [product] }));
+  }
+  assert.equal(offerPricing(80, 100, "list").price, 0);
+  for (const args of [
+    [0, 100, "net"],
+    [1e12, 99, "net"],
+    [1.0000001, 2, "net"],
+    [NaN, 0, "list"],
+    [0, Infinity, "list"],
+    [-1, 0, "net"],
+  ])
+    assert.throws(() => offerPricing(...args));
+});
+
+test("los cuatro modos aplican la base de compra y el margen sin redondear el PVP unitario", async () => {
+  const {
+    materialPricing,
+    defaultMaterialPricing,
+  } = require("../calculations.js");
+  const { checked, KEYS } = await import("../worker/data.js");
+  const { quoteInvoice } = await import("../worker/facturadirecta.js");
+  const bar = line("Perfil", {
+    materialQuantity: 3,
+    materialQuantityUnit: "m",
+  });
+  Object.assign(bar.materialSnapshot, {
+    unit: "barra",
+    barLength: 6,
+    price: 8,
+    listPrice: 10,
+    discountPercent: 20,
+  });
+  const quote = {
+    id: "P",
+    client: "Cliente",
+    pricing: { margin: 25, marginMode: "sale" },
+    lines: [bar],
+  };
+  function measure(fields, unitSale, sale) {
+    quote.lines = [{ ...bar, ...fields }];
+    checked({ [KEYS.presupuestos]: [quote] });
+    const result = materialPricing(quote.lines[0], quote.pricing);
+    assert.equal(result.unitSale, unitSale);
+    assert.equal(result.sale, sale);
+    assert.equal(result.cost, 4);
+    assert.equal(result.profit, round2(sale - 4));
+    assert.equal(result.vat, round2(sale * 0.21));
+    assert.equal(quoteDetails(quote).totals.base, sale);
+    assert.equal(Number(quoteInvoice(quote).totals.base), sale);
+  }
+  measure(defaultMaterialPricing(bar.materialSnapshot, {}), 10, 5);
+  bar.materialSnapshot.salePrice = 0;
+  measure({ materialPricingMode: "tariff" }, 0, 0);
+  measure({ materialPricingMode: "quoteMargin" }, 8 * (1 / (1 - 0.25)), 5.33);
+  quote.pricing.margin = 50;
+  measure({ materialPricingMode: "quoteMargin" }, 16, 8);
+  measure(
+    {
+      materialPricingMode: "customMargin",
+      materialMarginBase: "list",
+      materialMarginMode: "cost",
+      materialMargin: 10,
+    },
+    11,
+    5.5,
+  );
+  measure(
+    {
+      materialPricingMode: "customMargin",
+      materialMarginBase: "cost",
+      materialMarginMode: "sale",
+      materialMargin: 50,
+    },
+    16,
+    8,
+  );
+  measure({ materialPricingMode: "fixed", materialSaleUnitPrice: 0 }, 0, 0);
+  const loss = materialPricing(quote.lines[0], quote.pricing);
+  assert.equal(loss.percentOnSale, null);
+  assert.equal(loss.percentOnCost, -100);
+  quote.lines[0].materialUnitPrice = 0;
+  assert.equal(
+    materialPricing(quote.lines[0], quote.pricing).percentOnCost,
+    null,
+  );
+  assert.deepEqual(defaultMaterialPricing({}, { margin: 0 }), {
+    materialPricingMode: "quoteMargin",
+  });
+  assert.equal(
+    defaultMaterialPricing({}, { margin: "" }, { materialMargin: 12 })
+      .materialMargin,
+    12,
+  );
+  assert.equal(defaultMaterialPricing({}, {}).materialMargin, 0);
+  for (const fields of [
+    { materialPricingMode: "other" },
+    { materialPricingMode: "tariff", materialMargin: 1 },
+    { materialPricingMode: "fixed" },
+    {
+      materialPricingMode: "customMargin",
+      materialMarginMode: "sale",
+      materialMarginBase: "cost",
+      materialMargin: 100,
+    },
+  ]) {
+    quote.lines = [{ ...bar, ...fields }];
+    assert.throws(() => checked({ [KEYS.presupuestos]: [quote] }));
+  }
+  delete bar.materialSnapshot.salePrice;
+  delete bar.materialSnapshot.listPrice;
+  delete bar.materialSnapshot.discountPercent;
+  for (const fields of [
+    { materialPricingMode: "tariff" },
+    {
+      materialPricingMode: "customMargin",
+      materialMarginMode: "cost",
+      materialMarginBase: "list",
+      materialMargin: 2,
+    },
+  ]) {
+    quote.lines = [{ ...bar, ...fields }];
+    assert.throws(() => checked({ [KEYS.presupuestos]: [quote] }));
+  }
+});
+
+test("la estimación fiscal de cada material puede diferir del IVA del presupuesto", () => {
+  const { materialPricing } = require("../calculations.js");
+  const part = line("Pieza incluida", {
+    materialPricingMode: "fixed",
+    materialSaleUnitPrice: 0.03,
+    materialQuantity: 1,
+    extraMode: "included",
+  });
+  const quote = {
+    lines: [{ qty: 1, w: 100, h: 100, price: 0 }, part, part],
+    pricing: { vat: 21 },
+  };
+  assert.equal(materialPricing(part, quote.pricing).vat, 0.01);
+  const details = quoteDetails(quote);
+  assert.equal(details.lines[0].includedMaterialSale, 0.06);
+  assert.equal(details.lines[1].includedInGlass, true);
+  assert.deepEqual(details.totals, { base: 0.06, iva: 0.01, total: 0.07 });
+});
+
+test("la previsualización interpreta decimales españoles sin convertir un precio erróneo en cero", async () => {
+  const { materialPricing } = require("../calculations.js");
+  const part = line("Material", {
+    materialPricingMode: "fixed",
+    materialSaleUnitPrice: "12,50",
+  });
+  assert.equal(materialPricing(part).sale, 25);
+  for (const price of ["", "abc", "-1", Infinity, false]) {
+    part.materialSaleUnitPrice = price;
+    assert.equal(materialPricing(part), null);
+  }
+  part.materialSaleUnitPrice = "0,00";
+  assert.equal(materialPricing(part).sale, 0);
+  delete part.materialSaleUnitPrice;
+  part.materialPricingMode = "quoteMargin";
+  assert.equal(materialPricing(part, { margin: "12,5" }).sale, 6.75);
+  const { checked, KEYS } = await import("../worker/data.js");
+  part.materialPricingMode = "fixed";
+  part.materialSaleUnitPrice = "12,50";
+  assert.throws(() =>
+    checked({
+      [KEYS.presupuestos]: [{ id: "P", client: "Cliente", lines: [part] }],
+    }),
+  );
+});

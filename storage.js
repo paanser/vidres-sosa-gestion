@@ -4,6 +4,7 @@
     trabajos: "vidres-sosa-demo-v01",
     clientes: "vidres-clientes-v1",
     proveedores: "vidres-proveedores-v1",
+    pedidosProveedores: "vs-supplier-orders-v1",
     presupuestos: "vs-quote-prototype-v1",
     tarifas: "vs-tariffs-prototype-v1",
     preciosMateriales: "vs-material-prices-v1",
@@ -54,10 +55,11 @@
   }
   async function save(next) {
     try {
-      const result = await VSAuth.json("/api/state", "PUT", {
-        revision,
-        values: next,
-      });
+      const body = { revision, values: next };
+      const json = JSON.stringify(body);
+      if (json.length * 3 > 8_000_000 && new Blob([json]).size > 8_000_000)
+        throw Error("Los datos superan el límite de 8 MB por guardado.");
+      const result = await VSAuth.json("/api/state", "PUT", body);
       accept(result);
     } catch (e) {
       if (e.status === 409) setConflict(true);

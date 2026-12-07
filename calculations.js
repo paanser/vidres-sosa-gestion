@@ -313,6 +313,84 @@
       ? "sale"
       : "cost";
 
+  function defaultMaterialPricing(snapshot, pricing = {}, config = {}) {
+    if ((snapshot.salePrice ?? snapshot.listPrice) != null)
+      return { materialPricingMode: "tariff" };
+    if (pricing.margin != null && pricing.margin !== "")
+      return { materialPricingMode: "quoteMargin" };
+    return {
+      materialPricingMode: "customMargin",
+      materialMarginBase: "cost",
+      materialMarginMode: "cost",
+      materialMargin: num(config.materialMargin),
+    };
+  }
+  function materialPricing(line, pricing = {}) {
+    const snapshot = line.materialSnapshot;
+    if (!snapshot) return null;
+    const value = (input) => {
+      if (typeof input === "number")
+        return Number.isFinite(input) && input >= 0 ? input : NaN;
+      if (typeof input !== "string" || !input.trim() || U.priceError(input))
+        return NaN;
+      return num(input);
+    };
+    const costUnit = value(line.materialUnitPrice ?? snapshot.price);
+    const quantity = materialPurchaseUnits(line);
+    if (!(quantity > 0) || !Number.isFinite(costUnit)) return null;
+    let unitSale;
+    switch (line.materialPricingMode) {
+      case "tariff":
+        unitSale = value(snapshot.salePrice ?? snapshot.listPrice);
+        break;
+      case "quoteMargin":
+        unitSale =
+          costUnit *
+          marginFactor(
+            value(pricing.margin === "" ? 0 : (pricing.margin ?? 0)),
+            glassMarginMode(pricing),
+          );
+        break;
+      case "customMargin": {
+        if (
+          !["list", "cost"].includes(line.materialMarginBase) ||
+          !["cost", "sale"].includes(line.materialMarginMode)
+        )
+          return null;
+        const base =
+          line.materialMarginBase === "list"
+            ? value(snapshot.listPrice)
+            : costUnit;
+        unitSale =
+          base *
+          marginFactor(value(line.materialMargin), line.materialMarginMode);
+        break;
+      }
+      case "fixed":
+        unitSale = value(line.materialSaleUnitPrice);
+        break;
+      default:
+        return null;
+    }
+    const round = (amount) => round2(amount + amount * Number.EPSILON);
+    const cost = round(costUnit * quantity);
+    const sale = round(unitSale * quantity);
+    const profit = round2(sale - cost);
+    const vat = round2(
+      (sale * value(pricing.vat === "" ? 21 : (pricing.vat ?? 21))) / 100,
+    );
+    if (![unitSale, cost, sale, profit, vat].every(Number.isFinite))
+      return null;
+    return {
+      unitSale,
+      cost,
+      sale,
+      profit,
+      vat,
+      percentOnSale: sale > 0 ? (profit / sale) * 100 : null,
+      percentOnCost: cost > 0 ? (profit / cost) * 100 : null,
+    };
+  }
   function includeMaterials(quote, results) {
     const glass = [];
     const materials = [];
@@ -351,6 +429,23 @@
       factor = marginFactor(marginRate, glassMarginMode(config)),
       lines = quote.lines.map((line) => {
         if (line.kind === "aluminum" || line.kind === "material") {
+          if (line.kind === "material" && line.materialPricingMode != null) {
+            const result = materialPricing(line, config);
+            const cost = result?.cost ?? NaN,
+              sale = result?.sale ?? NaN;
+            return {
+              ...calc({}, {}),
+              cost,
+              sale,
+              margin: result?.profit ?? NaN,
+              glassCost: 0,
+              extraCost: 0,
+              glassSale: sale,
+              extraSale: 0,
+              separate: false,
+              energySale: 0,
+            };
+          }
           const rate =
             line.kind === "aluminum"
               ? line.aluminumMargin
@@ -480,6 +575,9 @@
   }
   const api = {
     customerExtra,
+    materialPricing,
+    defaultMaterialPricing,
+    materialPurchaseUnits,
     materialMeasure,
     materialCost,
     materialFixedSale,

@@ -6,6 +6,13 @@ on:
       - .github/workflows/browser.yml
       - scripts/check-browser.cjs
       - scripts/check-materials-browser.cjs
+      - scripts/check-offer-pricing-browser.cjs
+      - scripts/check-supplier-orders-browser.cjs
+      - supplier-orders.js
+      - supplier-order-schema.js
+      - calculations.js
+      - worker/data.js
+      - quote-list.js
       - materials.js
       - material-catalog.js
       - scripts/check-quote-views-browser.cjs
@@ -31,6 +38,13 @@ on:
       - .github/workflows/browser.yml
       - scripts/check-browser.cjs
       - scripts/check-materials-browser.cjs
+      - scripts/check-offer-pricing-browser.cjs
+      - scripts/check-supplier-orders-browser.cjs
+      - supplier-orders.js
+      - supplier-order-schema.js
+      - calculations.js
+      - worker/data.js
+      - quote-list.js
       - materials.js
       - material-catalog.js
       - scripts/check-quote-views-browser.cjs

@@ -8,6 +8,7 @@ on:
       - worker/**
       - material-catalog.js
       - calculations.js
+      - supplier-order-schema.js
       - utils.js
   workflow_dispatch:
 permissions:

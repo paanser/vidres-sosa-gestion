@@ -45,8 +45,13 @@
     for (const [name, key] of Object.entries(VSBackup.keys)) {
       const raw = localStorage.getItem(key),
         fallback = ["configuracion", "numeracion"].includes(name) ? {} : [];
-      if (!raw) {
-        if (["proveedores", "preciosMateriales"].includes(name)) continue;
+      if (raw === null) {
+        if (
+          ["proveedores", "preciosMateriales", "pedidosProveedores"].includes(
+            name,
+          )
+        )
+          continue;
         data[name] = fallback;
         continue;
       }
@@ -54,7 +59,13 @@
       try {
         parsed = JSON.parse(raw);
       } catch {
+        if (name === "pedidosProveedores")
+          throw Error("Los pedidos locales contienen JSON no válido.");
         parsed = null;
+      }
+      if (name === "pedidosProveedores") {
+        data[name] = parsed;
+        continue;
       }
       data[name] =
         parsed && Array.isArray(parsed) === Array.isArray(fallback)
@@ -87,7 +98,8 @@
     if (importing) throw Error("Ya hay una importación en curso");
     if (VSAuth.user.rol !== "administrador")
       throw Error("Solo un administrador puede importar");
-    const before = await VSBackup.snapshot(),
+    const revision = VSStorage.revision(),
+      before = await VSBackup.snapshot(),
       after = { ...before };
     for (const k of [
       ...Object.keys(VSBackup.keys),
@@ -117,7 +129,11 @@
         .filter((j) => !after.trabajos.some((x) => x.id === j.id))
         .map((j) => j.id);
     const summary = `La importación sustituirá los datos del servidor por los de esta copia.\n\n${after.trabajos.length} trabajos, ${after.clientes.length} clientes, ${after.mediciones.length} mediciones, ${after.presupuestos.length} presupuestos, ${after.preciosMateriales.length} productos, ${after.photos.length} fotos y ${after.documents.length} documentos.\n\nTrabajos con contenido diferente: ${conflicts.slice(0, 30).join(", ") || "ninguno"}${conflicts.length > 30 ? "…" : ""}.\nTrabajos actuales ausentes en la copia: ${removed.slice(0, 30).join(", ") || "ninguno"}${removed.length > 30 ? "…" : ""}.\n\nAntes se descargará una copia completa del servidor. Los originales locales se conservarán. ¿Continuar?`;
-    if (!confirm(summary)) return;
+    const orders =
+      data.pedidosProveedores === undefined
+        ? `Se conservarán los ${before.pedidosProveedores.length} pedidos de proveedor actuales.`
+        : `Se sustituirán los ${before.pedidosProveedores.length} pedidos de proveedor actuales por los ${data.pedidosProveedores.length} de la copia.`;
+    if (!confirm(orders + "\n\n" + summary)) return;
     VSBackup.download(
       await VSBackup.encode(before, true),
       "vidres-antes-de-migrar-" + Date.now() + ".json",
@@ -132,7 +148,7 @@
     let imp;
     try {
       imp = await VSAuth.json("/admin/imports", "POST", {
-        revision: VSStorage.revision(),
+        revision,
       });
       const manifest = [];
       const status = document.querySelector("#migration-status");
@@ -151,8 +167,11 @@
             throw Error("No se pudo verificar el archivo " + item.nombre);
           manifest.push(record);
         }
+      const values = VSBackup.toValues(after);
+      if (data.pedidosProveedores === undefined)
+        delete values[VSBackup.keys.pedidosProveedores];
       await VSAuth.json("/admin/imports/" + imp.id, "POST", {
-        values: VSBackup.toValues(after),
+        values,
         files: manifest,
       });
       alert(

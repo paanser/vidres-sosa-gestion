@@ -4,6 +4,7 @@
     trabajos: "vidres-sosa-demo-v01",
     clientes: "vidres-clientes-v1",
     proveedores: "vidres-proveedores-v1",
+    pedidosProveedores: "vs-supplier-orders-v1",
     presupuestos: "vs-quote-prototype-v1",
     tarifas: "vs-tariffs-prototype-v1",
     preciosMateriales: "vs-material-prices-v1",
@@ -35,10 +36,12 @@
   }
   function toValues(data) {
     const values = {};
-    for (const [name, key] of Object.entries(keys))
+    for (const [name, key] of Object.entries(keys)) {
+      if (name === "pedidosProveedores" && !Object.hasOwn(data, name)) continue;
       values[key] =
         data[name] ??
         (["configuracion", "numeracion"].includes(name) ? {} : []);
+    }
     values[VSStorage.keys.mediciones] = data.mediciones || [];
     return values;
   }
@@ -137,6 +140,8 @@
     return new Set(items.map((x) => x.id)).size === items.length;
   }
   function validate(data) {
+    if (data && Object.hasOwn(data, "pedidosProveedores"))
+      VSSupplierOrderSchema.validate(data.pedidosProveedores);
     if (
       data?.format !== "vidres-sosa-backup" ||
       ![1, 2].includes(data.version) ||

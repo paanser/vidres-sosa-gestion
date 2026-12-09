@@ -726,3 +726,37 @@ test("el service worker muestra avisos automáticos y manuales y actualiza la ve
   assert.equal(closed, true);
   assert.deepEqual(messages, ["refresh-after-notification"]);
 });
+
+test("el visor compartido mantiene controles y estado fuera del área de imagen y se versiona en la PWA", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const worker = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  const { version } = JSON.parse(
+    fs.readFileSync(path.join(root, "version.json"), "utf8"),
+  );
+  const viewer = html.match(
+    /<dialog\s+id="measure-photo-viewer"[\s\S]*?<\/dialog>/,
+  )[0];
+  const region = viewer.match(
+    /<div\s+class="photo-viewer-stage"[\s\S]*?<\/div>/,
+  )[0];
+  assert.match(viewer, /aria-labelledby="photo-viewer-title"/);
+  assert.match(region, /<img[^>]*draggable="false"/);
+  assert.doesNotMatch(region, /button|role="status"/);
+  for (const action of [
+    "prev",
+    "next",
+    "out",
+    "reset",
+    "in",
+    "share",
+    "save",
+    "count",
+    "status",
+  ])
+    assert.match(viewer, new RegExp("data-viewer-" + action + "\\b"));
+  assert.match(viewer, /data-viewer-status\s+role="status"/);
+  assert.ok(worker.includes(JSON.stringify(version)));
+  assert.ok(worker.includes('"expediente.js"'));
+  assert.ok(worker.includes('"quotes.js"'));
+  assert.ok(html.includes("loader.js?v=" + version));
+});

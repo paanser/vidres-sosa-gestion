@@ -74,7 +74,10 @@
     }
   }
   const photoUrls = new Set();
+  let galleryPhotos = [];
   function clearPhotoUrls() {
+    if (viewerSession?.owner === dialog) closeViewer(false);
+    galleryPhotos = [];
     for (const url of photoUrls) URL.revokeObjectURL(url);
     photoUrls.clear();
   }
@@ -774,6 +777,7 @@
         if (!active()) return;
         const host = body.querySelector("#exp-summary-photos");
         if (items.length && host) {
+          galleryPhotos = items;
           host.hidden = false;
           host.innerHTML =
             '<div class="exp-section-head"><h3>Fotos del trabajo</h3><button type="button" data-exp-view-photos>Ver todas (' +
@@ -783,7 +787,9 @@
               .slice(0, 3)
               .map(
                 (p) =>
-                  '<button type="button" data-exp-view-photos aria-label="Ver fotos del trabajo"><img src="' +
+                  '<button type="button" data-exp-photo-open="' +
+                  esc(p.id) +
+                  '"><img src="' +
                   photoUrl(p.blob) +
                   '" alt="' +
                   esc(p.nombre) +
@@ -858,6 +864,7 @@
         );
         if (!active()) return;
         const host = body.querySelector("#exp-paper-photos");
+        galleryPhotos = paper;
         if (host)
           host.innerHTML = paper.length
             ? paper
@@ -880,6 +887,7 @@
                 .join("")
             : '<p class="muted">No hay fotos de medidas en papel.</p>';
       } catch {
+        if (!active()) return;
         const host = body.querySelector("#exp-paper-photos");
         if (host) host.textContent = "No se pudieron cargar las fotos.";
       }
@@ -891,16 +899,19 @@
         const items = (await photos(jobId)).filter((p) => p.tipo !== "medidas");
         if (!active()) return;
         const host = dialog.querySelector("#exp-photos");
+        galleryPhotos = items;
         if (host)
           host.innerHTML = items.length
             ? items
                 .map(
                   (p) =>
-                    '<figure><img src="' +
+                    '<figure><button type="button" data-exp-photo-open="' +
+                    esc(p.id) +
+                    '"><img src="' +
                     photoUrl(p.blob) +
                     '" alt="' +
                     esc(p.nombre) +
-                    '"><figcaption>' +
+                    '"></button><figcaption>' +
                     esc(p.nombre) +
                     '</figcaption><button data-exp-delete-photo="' +
                     esc(p.id) +
@@ -1108,14 +1119,13 @@
     if (b) changeScale(Number(b.dataset.textScale));
   });
 
-  // Keep page gestures available only when they start on a photo or the notebook.
-  // Do not restrict the viewport: the permitted surfaces need native pinch zoom.
-  const zoomSurface =
-    ".measure-photo-viewer img, .sketch-sheet, .sketch-sheet *";
+  // The sketch keeps native pinch zoom. The viewer handles its own pointers.
+  const zoomSurface = ".sketch-sheet, .sketch-sheet *";
   let allowPinch = false;
   document.addEventListener(
     "touchstart",
     (e) => {
+      if (e.target.closest(".photo-viewer-stage")) return;
       if (e.touches.length === 1)
         allowPinch = Boolean(e.target.closest(zoomSurface));
       if (e.touches.length > 1 && !allowPinch) e.preventDefault();
@@ -1125,6 +1135,7 @@
   document.addEventListener(
     "touchmove",
     (e) => {
+      if (e.target.closest(".photo-viewer-stage")) return;
       if (e.touches.length > 1 && !allowPinch) e.preventDefault();
     },
     { passive: false },
@@ -1257,11 +1268,11 @@
       if (!(await VSUI.confirm("¿Eliminar esta fotografía?"))) return;
       await removePhoto(b.dataset.expDeletePhoto);
       render();
-    } else if (b.dataset.expPaperOpen) {
-      const photo = (await photos()).find(
-        (p) => p.id === b.dataset.expPaperOpen,
-      );
-      if (photo) openMeasurePhoto(photo);
+    } else if (b.dataset.expPhotoOpen || b.dataset.expPaperOpen) {
+      const id = b.dataset.expPhotoOpen || b.dataset.expPaperOpen;
+      const index = galleryPhotos.findIndex((photo) => photo.id === id);
+      if (dialog.open && b.isConnected)
+        void openPhotoViewer(galleryPhotos, index, b, dialog);
     } else if (b.hasAttribute("data-exp-close")) dialog.close();
   });
   dialog.addEventListener("change", async (e) => {
@@ -1386,21 +1397,469 @@
     }
     render();
   });
-  const measurePhotoViewer = document.querySelector("#measure-photo-viewer"),
-    measurePhotoViewerImage = measurePhotoViewer?.querySelector("img");
-  function openMeasurePhoto(photo) {
-    const url = photoUrl(photo.blob);
-    measurePhotoViewerImage.src = url;
-    measurePhotoViewerImage.style.transform = "scale(1)";
-    measurePhotoViewer.showModal();
+  const viewer = document.querySelector("#measure-photo-viewer");
+  const stage = viewer.querySelector(".photo-viewer-stage"),
+    viewerImage = stage.querySelector("img"),
+    viewerClose = viewer.querySelector(".measure-photo-close"),
+    viewerPrev = viewer.querySelector("[data-viewer-prev]"),
+    viewerNext = viewer.querySelector("[data-viewer-next]"),
+    viewerOut = viewer.querySelector("[data-viewer-out]"),
+    viewerReset = viewer.querySelector("[data-viewer-reset]"),
+    viewerIn = viewer.querySelector("[data-viewer-in]"),
+    viewerShare = viewer.querySelector("[data-viewer-share]"),
+    viewerSave = viewer.querySelector("[data-viewer-save]"),
+    viewerCount = viewer.querySelector("[data-viewer-count]"),
+    viewerStatus = viewer.querySelector("[data-viewer-status]"),
+    saveHint = viewer.querySelector("#photo-viewer-save-hint");
+  const appleMobile =
+    /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const camera = { scale: 1, x: 0, y: 0, width: 0, height: 0 };
+  const pointers = new Map();
+  let viewerSession = null,
+    viewerUrl = "",
+    photoRequest = null,
+    lastTap = null,
+    lastTouchEnd = -Infinity;
+
+  function releasePointers() {
+    const ids = [...pointers.keys()];
+    pointers.clear();
+    for (const id of ids)
+      if (stage.hasPointerCapture(id)) stage.releasePointerCapture(id);
+    stage.removeAttribute("data-panning");
+    lastTap = null;
   }
-  measurePhotoViewer
-    ?.querySelector(".measure-photo-close")
-    ?.addEventListener("click", () => measurePhotoViewer.close());
-  measurePhotoViewerImage?.addEventListener("dblclick", () => {
-    const enlarged = measurePhotoViewerImage.style.transform === "scale(2)";
-    measurePhotoViewerImage.style.transform = enlarged
-      ? "scale(1)"
-      : "scale(2)";
+
+  function cancelPhotoRequest() {
+    if (photoRequest?.url) URL.revokeObjectURL(photoRequest.url);
+    photoRequest = null;
+  }
+
+  function closeViewer(restoreFocus = true) {
+    const opener = viewerSession?.opener;
+    viewerSession = null;
+    cancelPhotoRequest();
+    releasePointers();
+    viewerImage.removeAttribute("src");
+    viewerImage.alt = "";
+    if (viewerUrl) URL.revokeObjectURL(viewerUrl);
+    viewerUrl = "";
+    viewerStatus.textContent = "";
+    if (viewer.open) viewer.close();
+    if (restoreFocus && opener?.isConnected)
+      opener.focus({ preventScroll: true });
+  }
+
+  function drawPhoto() {
+    const { scale, width, height } = camera;
+    const maxX = Math.max(0, (width * scale - stage.clientWidth) / 2);
+    const maxY = Math.max(0, (height * scale - stage.clientHeight) / 2);
+    camera.x = Math.min(maxX, Math.max(-maxX, camera.x));
+    camera.y = Math.min(maxY, Math.max(-maxY, camera.y));
+    viewerImage.style.transform =
+      "translate(" + camera.x + "px, " + camera.y + "px) scale(" + scale + ")";
+    stage.toggleAttribute("data-zoomed", scale > 1);
+    viewerOut.disabled = scale <= 1;
+    viewerIn.disabled = scale >= 4;
+    viewerReset.textContent = Math.round(scale * 100) + " %";
+    viewerReset.setAttribute(
+      "aria-label",
+      "Ampliación " + viewerReset.textContent + ". Restablecer al 100 %",
+    );
+  }
+
+  function fitPhoto() {
+    const photo = viewerSession?.image;
+    if (!viewer.open || !photo) return;
+    const fit = Math.min(
+      stage.clientWidth / photo.naturalWidth,
+      stage.clientHeight / photo.naturalHeight,
+    );
+    camera.width = photo.naturalWidth * fit;
+    camera.height = photo.naturalHeight * fit;
+    viewerImage.style.width = camera.width + "px";
+    viewerImage.style.height = camera.height + "px";
+    drawPhoto();
+  }
+
+  function zoomPhoto(scale, anchor = { x: 0, y: 0 }, destination = anchor) {
+    scale = Math.min(4, Math.max(1, scale));
+    const ratio = scale / camera.scale;
+    camera.x = destination.x - (anchor.x - camera.x) * ratio;
+    camera.y = destination.y - (anchor.y - camera.y) * ratio;
+    camera.scale = scale;
+    drawPhoto();
+  }
+
+  function stagePoint(clientX, clientY) {
+    const rect = stage.getBoundingClientRect();
+    return {
+      x: clientX - rect.left - stage.clientWidth / 2,
+      y: clientY - rect.top - stage.clientHeight / 2,
+    };
+  }
+
+  function togglePhotoZoom(anchor) {
+    zoomPhoto(camera.scale > 1 ? 1 : 2, anchor);
+  }
+
+  function imageType(bytes) {
+    if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255)
+      return "image/jpeg";
+    if (
+      bytes.length >= 8 &&
+      [137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => bytes[i] === byte)
+    )
+      return "image/png";
+    return "";
+  }
+
+  async function photoFile(blob, name, image, type) {
+    if (!type) {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext("2d").drawImage(image, 0, 0);
+      blob = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
+      if (blob?.type !== "image/png")
+        throw Error("No se pudo convertir la imagen");
+      type = "image/png";
+    }
+    const stem = String(name || "")
+      .replace(/\.[a-z\d]{1,6}$/i, "")
+      .replace(/[\\/:*?"<>|\p{Cc}]/gu, "_")
+      .slice(0, 120)
+      .replace(/^[.\s]+|[.\s]+$/g, "");
+    return new File(
+      [blob],
+      (stem || "foto") + (type === "image/png" ? ".png" : ".jpg"),
+      { type },
+    );
+  }
+
+  function canSharePhoto(file) {
+    try {
+      return (
+        typeof navigator.share === "function" &&
+        (typeof navigator.canShare !== "function" ||
+          navigator.canShare({ files: [file] }))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function syncPhotoActions() {
+    const session = viewerSession;
+    const ready = Boolean(
+      session?.file && !session.loading && !session.sharing,
+    );
+    viewerShare.disabled = viewerSave.disabled = !ready;
+    saveHint.hidden = !appleMobile || !session?.file;
+    if (!saveHint.hidden)
+      saveHint.textContent = canSharePhoto(session.file)
+        ? "En el menú de Guardar, elige «Guardar imagen»."
+        : "Si la descarga no aparece en Fotos, búscala en Archivos.";
+  }
+
+  async function showViewerPhoto(session, index) {
+    const photo = session.items[index];
+    const request = { url: "" };
+    cancelPhotoRequest();
+    photoRequest = request;
+    const active = () =>
+      viewerSession === session &&
+      photoRequest === request &&
+      (!session.owner || (session.owner.open && session.opener.isConnected));
+    session.loading = true;
+    viewerStatus.textContent = "";
+    syncPhotoActions();
+    try {
+      if (!photo?.blob?.size) throw Error("Foto no disponible");
+      const type = imageType(
+        new Uint8Array(await photo.blob.slice(0, 8).arrayBuffer()),
+      );
+      if (!active()) return;
+      const source =
+        type && photo.blob.type !== type
+          ? new Blob([photo.blob], { type })
+          : photo.blob;
+      request.url = URL.createObjectURL(source);
+      const image = new Image();
+      image.src = request.url;
+      await image.decode();
+      if (!active()) return;
+
+      session.index = index;
+      session.image = image;
+      session.file = null;
+      session.loading = false;
+      syncPhotoActions();
+      releasePointers();
+      camera.scale = 1;
+      camera.x = camera.y = 0;
+      viewerImage.alt = photo.nombre || "Fotografía";
+      viewerImage.src = request.url;
+      if (viewerUrl) URL.revokeObjectURL(viewerUrl);
+      viewerUrl = request.url;
+      request.url = "";
+      viewerCount.textContent = index + 1 + " de " + session.items.length;
+      const focused = document.activeElement;
+      viewerPrev.disabled = index === 0;
+      viewerNext.disabled = index === session.items.length - 1;
+      if (!viewer.open) viewer.showModal();
+      else if (focused === viewerPrev && viewerPrev.disabled)
+        viewerNext.focus();
+      else if (focused === viewerNext && viewerNext.disabled)
+        viewerPrev.focus();
+      fitPhoto();
+
+      viewerStatus.textContent = "Preparando el archivo…";
+      try {
+        const file = await photoFile(photo.blob, photo.nombre, image, type);
+        if (active()) {
+          session.file = file;
+          viewerStatus.textContent = "";
+        }
+      } catch {
+        if (active())
+          viewerStatus.textContent =
+            "No se pudo preparar esta imagen para compartir o guardar.";
+      }
+    } catch {
+      if (!active()) return;
+      if (viewer.open)
+        viewerStatus.textContent = "No se pudo abrir esa fotografía.";
+      else {
+        closeViewer(false);
+        VSUI.notice("No se pudo abrir esa fotografía.");
+      }
+    } finally {
+      if (photoRequest === request) {
+        cancelPhotoRequest();
+        session.loading = false;
+        syncPhotoActions();
+      }
+    }
+  }
+
+  function openPhotoViewer(items, index, opener, owner = null) {
+    if (!items[index]?.blob?.size) {
+      VSUI.notice("La fotografía ya no está disponible.");
+      return;
+    }
+    closeViewer(false);
+    const session = {
+      items,
+      index,
+      opener,
+      owner,
+      image: null,
+      file: null,
+      loading: false,
+      sharing: false,
+    };
+    viewerSession = session;
+    return showViewerPhoto(session, index);
+  }
+
+  function moveViewerPhoto(step) {
+    const session = viewerSession;
+    if (!viewer.open || !session || session.loading) return;
+    const index = session.index + step;
+    if (index >= 0 && index < session.items.length)
+      void showViewerPhoto(session, index);
+  }
+
+  function downloadViewerPhoto(file, message) {
+    try {
+      VSDownloadFile(file);
+      viewerStatus.textContent = message;
+    } catch {
+      viewerStatus.textContent = "No se pudo iniciar la descarga.";
+    }
+  }
+
+  async function exportViewerPhoto(save) {
+    const session = viewerSession;
+    const file = session?.file;
+    if (!viewer.open || !file || session.loading || session.sharing) return;
+    const downloadMessage = save
+      ? appleMobile
+        ? "Descarga iniciada. Si la imagen no aparece en Fotos, búscala en Archivos."
+        : "Descarga iniciada."
+      : "Descarga iniciada. Adjunta el archivo en la aplicación que elijas.";
+    if ((save && !appleMobile) || !canSharePhoto(file)) {
+      downloadViewerPhoto(file, downloadMessage);
+      return;
+    }
+    session.sharing = true;
+    syncPhotoActions();
+    viewerStatus.textContent = save ? "Elige «Guardar imagen» en el menú." : "";
+    try {
+      await navigator.share({ files: [file] });
+    } catch (error) {
+      if (viewerSession !== session || session.file !== file) return;
+      if (error?.name === "AbortError") viewerStatus.textContent = "";
+      else if (
+        save ||
+        ["NotSupportedError", "NotAllowedError", "TypeError"].includes(
+          error?.name,
+        )
+      )
+        downloadViewerPhoto(file, downloadMessage);
+      else
+        viewerStatus.textContent =
+          "No se pudo abrir el menú. Puedes reintentar o descargar la imagen.";
+    } finally {
+      session.sharing = false;
+      if (viewerSession === session) syncPhotoActions();
+    }
+  }
+
+  viewerClose.addEventListener("click", () => closeViewer());
+  viewer.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeViewer();
   });
+  viewer.addEventListener("close", () => {
+    if (!viewer.open && viewerSession) closeViewer();
+  });
+  viewerPrev.addEventListener("click", () => moveViewerPhoto(-1));
+  viewerNext.addEventListener("click", () => moveViewerPhoto(1));
+  viewer.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    event.stopPropagation();
+    moveViewerPhoto(event.key === "ArrowLeft" ? -1 : 1);
+  });
+  viewerOut.addEventListener("click", () =>
+    zoomPhoto(camera.scale / Math.SQRT2),
+  );
+  viewerIn.addEventListener("click", () =>
+    zoomPhoto(camera.scale * Math.SQRT2),
+  );
+  viewerReset.addEventListener("click", () => zoomPhoto(1));
+  viewerShare.addEventListener("click", () => void exportViewerPhoto(false));
+  viewerSave.addEventListener("click", () => void exportViewerPhoto(true));
+  new ResizeObserver(fitPhoto).observe(stage);
+
+  stage.addEventListener(
+    "wheel",
+    (event) => {
+      if (!viewerSession?.image) return;
+      event.preventDefault();
+      const mode =
+        event.deltaMode === 1
+          ? 16
+          : event.deltaMode === 2
+            ? stage.clientHeight
+            : 1;
+      zoomPhoto(
+        camera.scale * Math.exp(-event.deltaY * mode * 0.002),
+        stagePoint(event.clientX, event.clientY),
+      );
+    },
+    { passive: false },
+  );
+  stage.addEventListener("dblclick", (event) => {
+    if (viewerSession?.image && performance.now() - lastTouchEnd > 400)
+      togglePhotoZoom(stagePoint(event.clientX, event.clientY));
+  });
+
+  function pointerGesture() {
+    const [first, second] = pointers.values();
+    return second
+      ? {
+          x: (first.x + second.x) / 2,
+          y: (first.y + second.y) / 2,
+          distance: Math.hypot(first.x - second.x, first.y - second.y),
+        }
+      : { x: first.x, y: first.y, distance: 0 };
+  }
+
+  stage.addEventListener("pointerdown", (event) => {
+    if (!viewerSession?.image || event.button !== 0 || pointers.size === 2)
+      return;
+    const point = stagePoint(event.clientX, event.clientY);
+    pointers.set(event.pointerId, {
+      ...point,
+      start: point,
+      time: performance.now(),
+      tap: event.pointerType === "touch",
+    });
+    if (pointers.size === 2) {
+      for (const pointer of pointers.values()) pointer.tap = false;
+      lastTap = null;
+    }
+    stage.setPointerCapture(event.pointerId);
+    stage.setAttribute("data-panning", "");
+  });
+  stage.addEventListener("pointermove", (event) => {
+    const pointer = pointers.get(event.pointerId);
+    if (!pointer) return;
+    const before = pointerGesture();
+    const point = stagePoint(event.clientX, event.clientY);
+    Object.assign(pointer, point);
+    if (Math.hypot(point.x - pointer.start.x, point.y - pointer.start.y) > 10)
+      pointer.tap = false;
+    const after = pointerGesture();
+    const ratio = before.distance > 0 ? after.distance / before.distance : 1;
+    zoomPhoto(camera.scale * ratio, before, after);
+  });
+
+  function endPhotoPointer(event) {
+    const pointer = pointers.get(event.pointerId);
+    if (!pointer) return;
+    pointers.delete(event.pointerId);
+    if (stage.hasPointerCapture(event.pointerId))
+      stage.releasePointerCapture(event.pointerId);
+    if (!pointers.size) stage.removeAttribute("data-panning");
+    if (event.pointerType !== "touch") return;
+    lastTouchEnd = performance.now();
+    const point = stagePoint(event.clientX, event.clientY);
+    if (
+      event.type !== "pointerup" ||
+      !pointer.tap ||
+      lastTouchEnd - pointer.time > 300 ||
+      Math.hypot(point.x - pointer.start.x, point.y - pointer.start.y) > 10
+    ) {
+      lastTap = null;
+      return;
+    }
+    if (
+      lastTap &&
+      lastTouchEnd - lastTap.time < 320 &&
+      Math.hypot(point.x - lastTap.x, point.y - lastTap.y) < 28
+    ) {
+      togglePhotoZoom(point);
+      lastTap = null;
+    } else lastTap = { ...point, time: lastTouchEnd };
+  }
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+    stage.addEventListener(type, endPhotoPointer);
+
+  window.VSPhotoViewer = {
+    openReference(image, opener) {
+      // Quote references already contain the PNG snapshot or the original data URL.
+      const source = image?.src.match(/^data:([^;,]+);base64,(.+)$/);
+      if (!source) {
+        VSUI.notice("La imagen de referencia no está disponible.");
+        return;
+      }
+      try {
+        const bytes = Uint8Array.from(atob(source[2]), (char) =>
+          char.charCodeAt(0),
+        );
+        const blob = new Blob([bytes], { type: source[1] });
+        return openPhotoViewer([{ blob, nombre: image.alt }], 0, opener);
+      } catch {
+        VSUI.notice("No se pudo abrir la imagen de referencia.");
+      }
+    },
+  };
 })();

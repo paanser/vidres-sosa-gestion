@@ -1811,13 +1811,7 @@
             : undefined,
         );
       } else if (b.hasAttribute("data-quote-reference")) {
-        const image = b.querySelector("img"),
-          viewer = document.querySelector("#measure-photo-viewer"),
-          enlarged = viewer.querySelector("img");
-        enlarged.src = image.src;
-        enlarged.alt = image.alt;
-        enlarged.style.transform = "scale(1)";
-        viewer.showModal();
+        VSPhotoViewer.openReference(b.querySelector("img"), b);
       } else if (b.id === "quote-measures-retry") {
         await loadMeasurePhotos(b.closest("#quote-measures"));
       } else if (b.id === "quote-new") {

@@ -567,11 +567,85 @@
         </div>
       </form>
     </dialog>
-    <dialog id="measure-photo-viewer" class="measure-photo-viewer">
-      <button type="button" class="measure-photo-close" aria-label="Cerrar">
-        Cerrar
-      </button>
-      <img alt="Foto de medidas ampliada" />
+    <dialog
+      id="measure-photo-viewer"
+      class="measure-photo-viewer"
+      aria-labelledby="photo-viewer-title"
+    >
+      <header class="photo-viewer-header">
+        <h2 id="photo-viewer-title">Visor de fotografías</h2>
+        <p data-viewer-count aria-live="polite" aria-atomic="true"></p>
+        <button
+          type="button"
+          class="measure-photo-close"
+          aria-label="Cerrar visor de fotografías"
+          autofocus
+        >
+          Cerrar
+        </button>
+      </header>
+      <div
+        class="photo-viewer-stage"
+        role="region"
+        aria-label="Imagen ampliada"
+      >
+        <img alt="" draggable="false" />
+      </div>
+      <footer class="photo-viewer-footer">
+        <div class="photo-viewer-controls">
+          <div
+            class="photo-viewer-group"
+            role="group"
+            aria-label="Navegar por las fotos"
+          >
+            <button type="button" data-viewer-prev>Anterior</button>
+            <button type="button" data-viewer-next>Siguiente</button>
+          </div>
+          <div
+            class="photo-viewer-group"
+            role="group"
+            aria-label="Ampliación de imagen"
+          >
+            <button
+              type="button"
+              data-viewer-out
+              aria-label="Reducir ampliación"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              data-viewer-reset
+              aria-label="Restablecer ampliación al 100 %"
+            >
+              100 %
+            </button>
+            <button
+              type="button"
+              data-viewer-in
+              aria-label="Aumentar ampliación"
+            >
+              +
+            </button>
+          </div>
+          <div
+            class="photo-viewer-group"
+            role="group"
+            aria-label="Archivo de imagen"
+          >
+            <button type="button" data-viewer-share>Compartir</button>
+            <button
+              type="button"
+              data-viewer-save
+              aria-describedby="photo-viewer-save-hint"
+            >
+              Guardar
+            </button>
+          </div>
+        </div>
+        <p id="photo-viewer-save-hint" hidden></p>
+        <p data-viewer-status role="status" aria-live="polite"></p>
+      </footer>
     </dialog>
     <dialog id="quote-material-catalog" aria-labelledby="quote-material-title">
       <div class="select-search-header">
@@ -1009,8 +1083,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261209-expediente"></script>
-    <script src="pwa.js?v=20261209-expediente"></script>
-    <script src="loader.js?v=20261209-expediente"></script>
+    <script src="auth.js?v=20261209-visor-fotos"></script>
+    <script src="pwa.js?v=20261209-visor-fotos"></script>
+    <script src="loader.js?v=20261209-visor-fotos"></script>
   </body>
 </html>

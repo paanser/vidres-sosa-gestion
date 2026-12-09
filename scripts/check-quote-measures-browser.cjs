@@ -1,6 +1,7 @@
 const selectBySearch = require("./search-select-browser.cjs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const checkPhotoViewer = require("./check-photo-viewer-browser.cjs");
 
 module.exports = async function checkQuoteMeasures(page, context, root) {
   const description = "Ventana: 100 × 80 cm\nRevisar <img> del croquis";
@@ -124,13 +125,11 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
     "[data-quote-paper] [data-quote-reference]",
   ]) {
     await page.locator(selector).click();
-    assert.equal(await page.locator("#measure-photo-viewer").isVisible(), true);
-    assert.equal(
-      await page
-        .locator("#measure-photo-viewer img")
-        .evaluate((img) => img.complete && img.naturalWidth > 0),
-      true,
-    );
+    await page.locator("#measure-photo-viewer").waitFor();
+    await page.waitForFunction(() => {
+      const image = document.querySelector("#measure-photo-viewer img");
+      return image.complete && image.naturalWidth > 0;
+    });
     await page.locator(".measure-photo-close").click();
   }
   await page.locator('[data-field="price"]').fill("100");
@@ -336,6 +335,7 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
   assert.equal(await concept.locator("img").count(), 0);
 
   const jobDialog = page.locator("#expediente");
+  await checkPhotoViewer(page, context, fixture);
   const quotesTab = jobDialog.locator('[data-exp-tab="presupuestos"]');
   const back = page.getByRole("button", { name: "← Volver al expediente" });
   const checkJobReturn = async () => {

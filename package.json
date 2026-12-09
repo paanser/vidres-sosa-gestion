@@ -5,6 +5,7 @@
     "format": "prettier --write .",
     "test": "node --test tests/*.test.cjs",
     "test:browser": "node scripts/check-browser.cjs",
+    "test:workerd": "node scripts/check-push-workerd.cjs",
     "check:secrets": "python3 scripts/check-secrets.py"
   },
   "devDependencies": {

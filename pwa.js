@@ -240,6 +240,51 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
     }
   };
 
+  const noticeReasons = new Map([
+    ["invalid_subscription", "Suscripción no válida"],
+    ["request_build", "No se pudo preparar el envío"],
+    ["signal_unsupported", "No se pudo configurar el plazo de envío"],
+    ["timeout", "El servicio tardó demasiado"],
+    ["network", "Falló la conexión con el servicio"],
+    ["http_400", "El servicio rechazó la solicitud"],
+    ["http_401", "El servicio no aceptó la identificación"],
+    ["http_403", "El servicio denegó el envío"],
+    ["http_404", "Suscripción no encontrada"],
+    ["http_410", "Suscripción caducada"],
+    ["http_429", "El servicio recibió demasiadas solicitudes"],
+    ["http_5xx", "Error del servicio de notificaciones"],
+    ["http_other", "Respuesta inesperada del servicio"],
+    ["cleanup_failed", "No se pudo retirar una suscripción obsoleta"],
+    ["not_attempted_deadline", "Sin intentar por fin del plazo"],
+    ["unknown", "Fallo sin clasificar"],
+  ]);
+
+  function noticeFailureSummary(reasons, failed) {
+    if (!Array.isArray(reasons) || reasons.length > noticeReasons.size)
+      return "";
+    const seen = new Set();
+    let remaining = failed;
+    const details = [];
+    for (const item of reasons) {
+      const { code, count } = item || {};
+      const label = noticeReasons.get(code);
+      if (
+        !label ||
+        seen.has(code) ||
+        !Number.isSafeInteger(count) ||
+        count <= 0 ||
+        count > remaining
+      )
+        return "";
+      seen.add(code);
+      remaining -= count;
+      details.push(label + ": " + count);
+    }
+    return remaining === 0 && details.length
+      ? " Motivos: " + details.join(". ") + "."
+      : "";
+  }
+
   const noticeMax = 200;
   let noticeDraft = "";
   let noticeStatus = "";
@@ -306,7 +351,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
       noticeStatus = "Enviando aviso…";
       updateNoticeView();
       try {
-        const { total, sent, failed } = await VSAuth.json(
+        const { total, sent, failed, reasons } = await VSAuth.json(
           "/notifications/send",
           "POST",
           { message },
@@ -325,7 +370,8 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
             total +
             " aceptados por el servicio de notificaciones. Fallidos: " +
             failed +
-            "."
+            "." +
+            (failed ? noticeFailureSummary(reasons, failed) : "")
           : "No hay dispositivos suscritos para recibir el aviso.";
         if (total && !failed) noticeDraft = "";
       } catch (error) {

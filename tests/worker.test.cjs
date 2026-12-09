@@ -1235,7 +1235,12 @@ test("avisos manuales: autenticación, método, texto y disponibilidad", async (
   for (const token of [a.token, e.token]) {
     const result = await send("🧰".repeat(200) + " ", token);
     assert.equal(result.status, 200);
-    assert.deepEqual(result.data, { total: 0, sent: 0, failed: 0 });
+    assert.deepEqual(result.data, {
+      total: 0,
+      sent: 0,
+      failed: 0,
+      reasons: [],
+    });
   }
   env.DB.db.prepare("UPDATE users SET active=0 WHERE id=?").run(e.user.id);
   assert.equal((await send("Hola", e.token)).status, 401);
@@ -1316,7 +1321,15 @@ test("avisos manuales: remitente incluido, texto literal, fallos y suscripciones
     e.token,
   );
   assert.equal(result.status, 200);
-  assert.deepEqual(result.data, { total: 6, sent: 2, failed: 4 });
+  assert.deepEqual(result.data, {
+    total: 6,
+    sent: 2,
+    failed: 4,
+    reasons: ["http_404", "http_410", "network", "timeout"].map((code) => ({
+      code,
+      count: 1,
+    })),
+  });
   assert.deepEqual(providerCalls.map(({ name }) => name).sort(), [
     "admin",
     "error",
@@ -1338,6 +1351,131 @@ test("avisos manuales: remitente incluido, texto literal, fallos y suscripciones
     ["admin", "error", "expired", "inactive", "sender", "timeout"].map(
       endpoint,
     ),
+  );
+});
+
+test("avisos manuales: conserva los resultados HTTP y cuenta cada fallo una vez", async (t) => {
+  const env = pushEnv();
+  const a = await admin(env);
+  const { createECDH, randomBytes } = require("node:crypto");
+  const webPush = require("web-push");
+  const keys = {
+    p256dh: createECDH("prime256v1").generateKeys().toString("base64url"),
+    auth: randomBytes(16).toString("base64url"),
+  };
+  const host = "https://fcm.googleapis.com/";
+  const statuses = [201, 302, 400, 401, 403, 404, 410, 429, 502];
+  const send = () =>
+    call(env, manualNoticePath, "POST", { message: "Hola" }, a.token);
+  for (const suffix of [...statuses, "build", "invalid"]) {
+    assert.equal(
+      (
+        await call(
+          env,
+          "/notifications",
+          "PUT",
+          { endpoint: host + suffix, keys },
+          a.token,
+        )
+      ).status,
+      200,
+    );
+  }
+  env.DB.db
+    .prepare("UPDATE push_subscriptions SET p256dh=? WHERE endpoint=?")
+    .run("fixture-only", host + "invalid");
+  env.DB.db
+    .exec(`CREATE TRIGGER test_cleanup_failure BEFORE DELETE ON push_subscriptions
+    WHEN OLD.endpoint LIKE '%/410' BEGIN SELECT RAISE(FAIL, 'fixture-private-marker'); END`);
+  const original = webPush.generateRequestDetails.bind(webPush);
+  t.mock.method(webPush, "generateRequestDetails", (subscription, ...args) => {
+    if (subscription.endpoint.endsWith("/build"))
+      throw Error("fixture-private-marker");
+    return original(subscription, ...args);
+  });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.redirect, "manual");
+    calls.push(url);
+    const status = Number(new URL(url).pathname.slice(1));
+    return {
+      status,
+      body: {
+        cancel() {
+          throw Error("fixture-private-marker");
+        },
+      },
+    };
+  });
+
+  const result = await send();
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data, {
+    total: 11,
+    sent: 1,
+    failed: 10,
+    reasons: [
+      "cleanup_failed",
+      "http_400",
+      "http_401",
+      "http_403",
+      "http_404",
+      "http_429",
+      "http_5xx",
+      "http_other",
+      "invalid_subscription",
+      "request_build",
+    ].map((code) => ({ code, count: 1 })),
+  });
+  assert.equal(calls.length, 9);
+  assert.equal(
+    env.DB.db.prepare("SELECT count(*) AS n FROM push_subscriptions").get().n,
+    10,
+  );
+  assert.doesNotMatch(
+    JSON.stringify(result.data),
+    /fixture-private-marker|fcm\.googleapis/,
+  );
+
+  const brokenSignal = t.mock.method(AbortSignal, "any", () => {
+    throw Error("fixture-private-marker");
+  });
+  const withoutSignal = await send();
+  assert.ok(
+    withoutSignal.data.reasons.some(
+      ({ code, count }) => code === "signal_unsupported" && count === 8,
+    ),
+  );
+  assert.equal(calls.length, 9);
+  brokenSignal.mock.restore();
+
+  const deadline = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms) =>
+    ms === 25000 ? deadline.signal : timeout(ms),
+  );
+  const provider = t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url, { signal }) => {
+      deadline.abort();
+      assert.ok(signal.aborted);
+      throw signal.reason;
+    },
+  );
+  const outcome = await send();
+  assert.equal(outcome.data.total, 10);
+  assert.equal(outcome.data.sent, 0);
+  assert.equal(outcome.data.failed, 10);
+  assert.ok(provider.mock.callCount() > 0);
+  assert.ok(outcome.data.reasons.some(({ code }) => code === "timeout"));
+  assert.deepEqual(
+    outcome.data.reasons.find(({ code }) => code === "not_attempted_deadline"),
+    { code: "not_attempted_deadline", count: 4 },
+  );
+  assert.equal(
+    outcome.data.reasons.reduce((sum, item) => sum + item.count, 0),
+    10,
   );
 });
 

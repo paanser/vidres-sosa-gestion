@@ -34,6 +34,15 @@ function checkedEndpoint(value) {
   return url.href;
 }
 
+function validSubscriptionKeys(p256dh, authKey) {
+  return (
+    typeof p256dh === "string" &&
+    /^B[A-Za-z0-9_-]{86}$/.test(p256dh) &&
+    typeof authKey === "string" &&
+    /^[A-Za-z0-9_-]{22}$/.test(authKey)
+  );
+}
+
 export async function notificationsRoute(req, db, auth, env) {
   if (!["POST", "PUT", "DELETE"].includes(req.method))
     fail(405, "Método no permitido");
@@ -64,12 +73,7 @@ export async function notificationsRoute(req, db, auth, env) {
   }
   if (!config) fail(503, "Las notificaciones aún no están disponibles");
   const { p256dh, auth: authKey } = body.keys || {};
-  if (
-    typeof p256dh !== "string" ||
-    !/^B[A-Za-z0-9_-]{86}$/.test(p256dh) ||
-    typeof authKey !== "string" ||
-    !/^[A-Za-z0-9_-]{22}$/.test(authKey)
-  )
+  if (!validSubscriptionKeys(p256dh, authKey))
     fail(400, "Claves de suscripción push no válidas");
   await atomic(db, auth, [
     db
@@ -113,21 +117,20 @@ export async function sendNotice(req, db, auth, env) {
     ),
   );
 
-  const { total, sent } = await broadcast(
+  return broadcast(
     db,
     config,
     { type: "manual-notice", message },
     AbortSignal.timeout(25000),
   );
-  return { total, sent, failed: total - sent };
 }
 
 export async function notifyJobs(db, env, type, count) {
   if (!["new-jobs", "pending-invoice"].includes(type)) return;
   const config = vapid(env);
   if (!config) return;
-  const { errors } = await broadcast(db, config, { type, count });
-  if (errors) console.warn({ event: "push_delivery_failed", failures: errors });
+  const result = await broadcast(db, config, { type, count });
+  if (result.failed) console.warn({ event: "push_delivery_failed", ...result });
 }
 
 async function broadcast(db, config, message, deadline) {
@@ -141,51 +144,99 @@ async function broadcast(db, config, message, deadline) {
     )
     .bind(new Date(Date.now() - 30 * 86400000).toISOString())
     .all();
-  let sent = 0,
-    errors = 0;
+  let sent = 0;
+  let offset = 0;
+  const counts = new Map();
   const payload = JSON.stringify(message);
-  for (
-    let offset = 0;
-    offset < results.length && !deadline?.aborted;
-    offset += 6
-  ) {
+  for (; offset < results.length && !deadline?.aborted; offset += 6) {
     const batch = await Promise.allSettled(
-      results.slice(offset, offset + 6).map(async (row) => {
-        const endpoint = checkedEndpoint(row.endpoint);
-        const request = webPush.generateRequestDetails(
-          { endpoint, keys: { p256dh: row.p256dh, auth: row.auth_key } },
-          payload,
-          { vapidDetails: config, TTL: 3600, urgency: "high" },
-        );
-        const headers = new Headers(request.headers);
-        headers.delete("Content-Length");
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers,
-          body: request.body,
-          redirect: "error",
-          signal: deadline
-            ? AbortSignal.any([deadline, AbortSignal.timeout(5000)])
-            : AbortSignal.timeout(5000),
-        });
-        await response.body?.cancel().catch(() => {});
-        if (response.ok) return true;
-        if (response.status === 404 || response.status === 410) {
-          await db
-            .prepare(
-              "DELETE FROM push_subscriptions WHERE endpoint=? AND token_hash=? AND p256dh=? AND auth_key=?",
-            )
-            .bind(endpoint, row.token_hash, row.p256dh, row.auth_key)
-            .run();
-          return false;
-        }
-        throw Error("El servicio push rechazó el envío");
-      }),
+      results
+        .slice(offset, offset + 6)
+        .map((row) => deliver(db, config, payload, row, deadline)),
     );
     for (const result of batch) {
-      if (result.status === "rejected") errors++;
-      else if (result.value) sent++;
+      const code = result.status === "fulfilled" ? result.value : "unknown";
+      if (code === null) sent++;
+      else counts.set(code, (counts.get(code) || 0) + 1);
     }
   }
-  return { total: results.length, sent, errors };
+  if (offset < results.length)
+    counts.set("not_attempted_deadline", results.length - offset);
+  const reasons = [...counts].sort().map(([code, count]) => ({ code, count }));
+  return {
+    total: results.length,
+    sent,
+    failed: results.length - sent,
+    reasons,
+  };
+}
+
+async function deliver(db, config, payload, row, deadline) {
+  let endpoint;
+  try {
+    endpoint = checkedEndpoint(row.endpoint);
+    if (!validSubscriptionKeys(row.p256dh, row.auth_key))
+      return "invalid_subscription";
+  } catch {
+    return "invalid_subscription";
+  }
+
+  let headers, body;
+  try {
+    const request = webPush.generateRequestDetails(
+      { endpoint, keys: { p256dh: row.p256dh, auth: row.auth_key } },
+      payload,
+      { vapidDetails: config, TTL: 3600, urgency: "high" },
+    );
+    headers = new Headers(request.headers);
+    headers.delete("Content-Length");
+    body = request.body;
+  } catch {
+    return "request_build";
+  }
+
+  let signal;
+  try {
+    const timeout = AbortSignal.timeout(5000);
+    signal = deadline ? AbortSignal.any([deadline, timeout]) : timeout;
+  } catch {
+    return "signal_unsupported";
+  }
+
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body,
+      // Workers requires fetch_redirect_error for "error". Never forward push
+      // credentials or encrypted content to a redirected destination.
+      redirect: "manual",
+      signal,
+    });
+  } catch (error) {
+    return signal.aborted || error?.name === "TimeoutError"
+      ? "timeout"
+      : "network";
+  }
+  const status = response.status;
+  try {
+    // Cleanup of the response stream must not hide a provider status.
+    await response.body?.cancel();
+  } catch {}
+  if (status >= 200 && status < 300) return null;
+  if (status === 404 || status === 410) {
+    try {
+      await db
+        .prepare(
+          "DELETE FROM push_subscriptions WHERE endpoint=? AND token_hash=? AND p256dh=? AND auth_key=?",
+        )
+        .bind(endpoint, row.token_hash, row.p256dh, row.auth_key)
+        .run();
+    } catch {
+      return "cleanup_failed";
+    }
+  }
+  if ([400, 401, 403, 404, 410, 429].includes(status)) return "http_" + status;
+  return status >= 500 && status < 600 ? "http_5xx" : "http_other";
 }

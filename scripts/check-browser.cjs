@@ -127,6 +127,36 @@ async function checkManualNotice(page, context, full) {
         )
         .waitFor();
       assert.equal(await field.inputValue(), " " + message + " ");
+      reply = {
+        total: 3,
+        sent: 1,
+        failed: 2,
+        reasons: [
+          { code: "http_403", count: 1 },
+          { code: "timeout", count: 1 },
+        ],
+      };
+      await button.click();
+      await status
+        .getByText(
+          "Motivos: El servicio denegó el envío: 1. El servicio tardó demasiado: 1.",
+        )
+        .waitFor();
+      reply = {
+        total: 4,
+        sent: 1,
+        failed: 3,
+        reasons: [{ code: "<b>fixture-private-marker</b>", count: 3 }],
+      };
+      await button.click();
+      await status
+        .getByText(
+          "1 de 4 aceptados por el servicio de notificaciones. Fallidos: 3.",
+          { exact: true },
+        )
+        .waitFor();
+      assert.equal(await status.locator("b").count(), 0);
+      assert.equal(await field.inputValue(), " " + message + " ");
       replyStatus = 429;
       reply = { error: "Límite de solicitudes alcanzado. <b>Espera</b>" };
       await button.click();
@@ -142,7 +172,7 @@ async function checkManualNotice(page, context, full) {
         )
         .waitFor();
       assert.equal(await field.inputValue(), " " + message + " ");
-      assert.equal(submissions.length, 4);
+      assert.equal(submissions.length, 6);
       disconnect = false;
       replyStatus = 200;
       reply = { total: 2, sent: 2, failed: 0 };

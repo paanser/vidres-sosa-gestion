@@ -145,7 +145,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
       prompt = document.createElement("section");
       prompt.className = "panel";
       prompt.innerHTML =
-        "<p>Permite las notificaciones para recibir avisos de nuevos partes en este móvil.</p>" +
+        "<p>Permite las notificaciones para recibir avisos de nuevos partes y de expedientes pendientes de facturar en este móvil.</p>" +
         '<button type="button" class="primary">Permitir avisos</button> ' +
         '<button type="button">Ahora no</button><p role="status" hidden></p>';
       const [allow, later] = prompt.querySelectorAll("button");

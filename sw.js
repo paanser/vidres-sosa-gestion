@@ -136,13 +136,19 @@ self.addEventListener("push", (event) => {
   } catch {
     return;
   }
-  if (payload?.type !== "new-jobs") return;
+  if (!["new-jobs", "pending-invoice"].includes(payload?.type)) return;
+  const pending = payload.type === "pending-invoice";
+  const title = pending ? "Pendiente de facturar" : "Partes de trabajo";
+  const body = pending
+    ? payload.count > 1
+      ? `${payload.count} expedientes han quedado pendientes de facturar.`
+      : "Un expediente ha quedado pendiente de facturar."
+    : payload.count > 1
+      ? `Se han creado ${payload.count} partes de trabajo.`
+      : "Se ha creado un nuevo parte de trabajo.";
   event.waitUntil(
-    self.registration.showNotification("Vidres Sosa · Partes de trabajo", {
-      body:
-        payload.count > 1
-          ? "Se han creado " + payload.count + " partes de trabajo."
-          : "Se ha creado un nuevo parte de trabajo.",
+    self.registration.showNotification("Vidres Sosa · " + title, {
+      body,
       icon: new URL("icons/app-vs-192.png", self.registration.scope).href,
     }),
   );
@@ -158,8 +164,10 @@ self.addEventListener("notificationclick", (event) => {
         includeUncontrolled: true,
       });
       const app = clients.find((client) => client.url.startsWith(scope));
-      if (app) await app.focus();
-      else await self.clients.openWindow(scope);
+      if (app) {
+        const focused = await app.focus();
+        focused.postMessage({ type: "refresh-after-notification" });
+      } else await self.clients.openWindow(scope);
     })(),
   );
 });

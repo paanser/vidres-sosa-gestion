@@ -166,7 +166,7 @@
     today,
     isClosed,
     isArchived,
-    awaitingPayment,
+    pendingInvoice,
     status,
   }) {
     const active = jobs.filter((j) => !isClosed(j) && !isArchived(j)),
@@ -180,6 +180,7 @@
         (count, job) => count + VSOperationsModel.alerts(job, today).length,
         0,
       );
+    const paymentAction = 'data-payment-focus="true"';
     const counts = [
       ["Trabajos activos", active.length, 'data-job-focus=""'],
       ["Para hoy", due.length, 'data-job-focus="today"'],
@@ -197,9 +198,9 @@
       ["Notas", pendingNotes.length],
       ["Por reclamar", followups.length],
       [
-        "Cobros pendientes",
-        jobs.filter(awaitingPayment).length,
-        'data-payment-focus="true"',
+        "Pendiente de facturar",
+        jobs.filter(pendingInvoice).length,
+        paymentAction,
       ],
       ["Avisos", alertCount, "data-home-alerts"],
       [
@@ -226,7 +227,7 @@
                 ' class="stat ' +
                 (label === "Críticos"
                   ? "critical-stat"
-                  : label === "Cobros pendientes"
+                  : action === paymentAction
                     ? "payment-stat"
                     : "") +
                 '"><small>' +

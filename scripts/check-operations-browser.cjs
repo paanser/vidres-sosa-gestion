@@ -324,7 +324,7 @@ module.exports = async (page, context, root) => {
   await page.locator('#content [data-id="VS-OPS"]').first().click();
   const expediente = page.locator("#expediente");
   await expediente
-    .getByRole("button", { name: "Estado ▾ Instalado pendiente de cobro" })
+    .getByRole("button", { name: "Estado ▾ Pendiente de facturar" })
     .waitFor();
 
   assert.equal(await expediente.locator("[data-operations-job]").count(), 0);

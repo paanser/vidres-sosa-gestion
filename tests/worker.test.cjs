@@ -962,7 +962,19 @@ test("inicio personal: preferencias aisladas por cuenta, persistencia y validaci
 
 test("los partes nuevos avisan a todos los móviles registrados tras el guardado", async (t) => {
   const { createECDH, randomBytes } = require("node:crypto");
-  const keys = require("web-push").generateVAPIDKeys();
+  const webPush = require("web-push");
+  const keys = webPush.generateVAPIDKeys();
+  const generate = webPush.generateRequestDetails.bind(webPush);
+  const payloads = new WeakMap();
+  t.mock.method(
+    webPush,
+    "generateRequestDetails",
+    (subscription, payload, options) => {
+      const request = generate(subscription, payload, options);
+      payloads.set(request.body, JSON.parse(payload));
+      return request;
+    },
+  );
   const env = {
     ...setup(),
     PUSH_PUBLIC_KEY: keys.publicKey,
@@ -1012,6 +1024,7 @@ test("los partes nuevos avisan a todos los móviles registrados tras el guardado
       endpoint,
       encoding: options.headers.get("Content-Encoding"),
       authorization: options.headers.get("Authorization"),
+      payload: payloads.get(options.body),
       revision: env.DB.db.prepare("SELECT revision FROM workspace").get()
         .revision,
     });
@@ -1038,6 +1051,7 @@ test("los partes nuevos avisan a todos los móviles registrados tras el guardado
   );
   for (const send of sends) {
     assert.equal(send.revision, 1);
+    assert.deepEqual(send.payload, { type: "new-jobs", count: 1 });
     assert.equal(send.encoding, "aes128gcm");
     assert.match(send.authorization, /^vapid /i);
   }
@@ -1048,6 +1062,61 @@ test("los partes nuevos avisan a todos los móviles registrados tras el guardado
   values["vidres-sosa-demo-v01"].push({ ...job, id: "VS-0002" });
   assert.equal((await save(0)).status, 409);
   assert.equal(pending.length, 0);
+
+  sends.length = 0;
+  const installed = "Instalado pendiente de cobro";
+  const invoiceJob = { ...job, estado: installed };
+  const jobsKey = "vidres-sosa-demo-v01";
+  const checkSave = async (revision, jobs, status, expected) => {
+    values[jobsKey] = jobs;
+    assert.equal((await save(revision)).status, status);
+    await Promise.all(pending.splice(0));
+    const received = sends.splice(0);
+    assert.deepEqual(
+      received
+        .map(({ payload }) => payload)
+        .sort((a, b) => a.type.localeCompare(b.type)),
+      expected,
+    );
+    for (const delivery of received)
+      assert.equal(delivery.revision, revision + 1);
+  };
+  const invoice = (count) => ({ type: "pending-invoice", count });
+  await checkSave(2, [invoiceJob], 200, [invoice(1)]);
+  await checkSave(
+    3,
+    [{ ...invoiceJob, descripcion: "Editado otra vez" }],
+    200,
+    [],
+  );
+  await checkSave(4, [{ ...invoiceJob, facturado: true }], 200, []);
+  await checkSave(5, [{ ...invoiceJob, facturado: false }], 200, [invoice(1)]);
+  await checkSave(6, [job], 200, []);
+  await checkSave(7, [{ ...invoiceJob, archivadoEn: "2026-12-01" }], 200, []);
+  await checkSave(8, [invoiceJob], 200, [invoice(1)]);
+  const jobsWithNew = [
+    invoiceJob,
+    { ...invoiceJob, id: "VS-0002" },
+    { ...job, id: "VS-0003", estado: "Colocado" },
+    { ...invoiceJob, id: "VS-0004", archivadoEn: "2026-12-01" },
+    { ...invoiceJob, id: "VS-0005", facturado: true },
+  ];
+  env.DB.db.exec(
+    "CREATE TRIGGER reject_test_save BEFORE UPDATE OF revision ON workspace BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END",
+  );
+  t.mock.method(console, "error", () => {});
+  await checkSave(9, jobsWithNew, 500, []);
+  assert.equal(
+    env.DB.db.prepare("SELECT revision FROM workspace").get().revision,
+    9,
+  );
+  env.DB.db.exec("DROP TRIGGER reject_test_save");
+  await checkSave(9, jobsWithNew, 200, [
+    { type: "new-jobs", count: 4 },
+    invoice(2),
+  ]);
+  await checkSave(9, jobsWithNew, 409, []);
+  await checkSave(10, jobsWithNew, 200, []);
   assert.equal(
     (await call(env, "/auth/logout", "POST", {}, token)).status,
     200,

@@ -691,6 +691,15 @@
         (Array.isArray(j.historial) ? j.historial.length : 0) +
         " movimientos registrados</p></section></div>" +
         '<section id="exp-summary-photos" class="exp-section exp-summary-photos" hidden></section>';
+      if (j.estado === "Instalado pendiente de cobro" && !j.archivadoEn) {
+        body.insertAdjacentHTML(
+          "beforeend",
+          '<section class="exp-section"><h3>Facturación</h3><label>' +
+            '<input type="checkbox" data-exp-invoiced ' +
+            (j.facturado ? "checked" : "") +
+            '> Facturado</label><p role="status" data-exp-invoice-status></p></section>',
+        );
+      }
       if (j.estado === "Finalizado" || j.archivadoEn) {
         body.insertAdjacentHTML(
           "beforeend",
@@ -1230,6 +1239,36 @@
     } else if (b.hasAttribute("data-exp-close")) dialog.close();
   });
   dialog.addEventListener("change", async (e) => {
+    const control = e.target;
+    if (control.matches("[data-exp-invoiced]")) {
+      const jobId = current;
+      const invoiced = control.checked;
+      const message = body.querySelector("[data-exp-invoice-status]");
+      control.disabled = true;
+      message.textContent = "Guardando…";
+      try {
+        await VSStorage.updateValues((values) => {
+          const job = values[VSStorage.keys.trabajos].find(
+            (item) => item.id === jobId,
+          );
+          if (
+            !job ||
+            job.archivadoEn ||
+            job.estado !== "Instalado pendiente de cobro"
+          )
+            throw Error("El expediente ya no está en este estado.");
+          job.facturado = invoiced;
+        });
+        window.vidresReloadData();
+        message.textContent = "Facturación actualizada.";
+      } catch (error) {
+        control.checked = !invoiced;
+        message.textContent = "No se pudo guardar: " + error.message;
+      } finally {
+        control.disabled = false;
+      }
+      return;
+    }
     if (e.target.dataset.expPhotoNote) {
       const photo = (await photos()).find(
         (item) => item.id === e.target.dataset.expPhotoNote,

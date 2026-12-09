@@ -106,14 +106,23 @@
       all: async () => structuredClone(values[keys.mediciones] || []),
       replace: (items) => write(keys.mediciones, items),
     },
-    refresh() {
+    refresh(canApply) {
       // Serialize with pending writes, including recovery after a conflict.
+      // A background refresh must also yield to edits or writes begun during the request.
       const result = queue.then(async () => {
+        if (canApply && (!canApply() || queue !== refreshTail)) return false;
         const state = await VSAuth.json("/api/state");
+        if (
+          canApply &&
+          (!canApply() || queue !== refreshTail || state.revision === revision)
+        )
+          return false;
         accept(state);
         setConflict(false);
+        return true;
       });
-      queue = result.catch(() => {});
+      const refreshTail = result.catch(() => {});
+      queue = refreshTail;
       return result;
     },
     runMutation: enqueue,

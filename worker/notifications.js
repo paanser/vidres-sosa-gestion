@@ -81,7 +81,8 @@ export async function notificationsRoute(req, db, auth, env) {
   return { ok: true };
 }
 
-export async function notifyNewJobs(db, env, count) {
+export async function notifyJobs(db, env, type, count) {
+  if (!["new-jobs", "pending-invoice"].includes(type)) return;
   const config = vapid(env);
   if (!config) return;
   const { results } = await db
@@ -95,7 +96,7 @@ export async function notifyNewJobs(db, env, count) {
     .bind(new Date(Date.now() - 30 * 86400000).toISOString())
     .all();
   let failures = 0;
-  const payload = JSON.stringify({ type: "new-jobs", count });
+  const payload = JSON.stringify({ type, count });
   for (let offset = 0; offset < results.length; offset += 6) {
     const batch = await Promise.allSettled(
       results.slice(offset, offset + 6).map(async (row) => {

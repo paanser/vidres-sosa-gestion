@@ -183,8 +183,13 @@
     energyMoney,
     energyRate,
     jobStatusLabel: (status) =>
-      ["Instalado", "Colocado", "Pendiente de cobro"].includes(status)
-        ? "Instalado pendiente de cobro"
+      [
+        "Instalado pendiente de cobro",
+        "Instalado",
+        "Colocado",
+        "Pendiente de cobro",
+      ].includes(status)
+        ? "Pendiente de facturar"
         : status,
     jobCreatedDate,
     jobMatchesCreation,

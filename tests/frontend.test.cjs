@@ -649,3 +649,64 @@ test("comprobar sesión conserva contenido y almacenamiento ante red o 5xx y rei
     assert.equal(a.classes.has("authenticated"), false);
   }
 });
+
+test("el service worker muestra ambos avisos y actualiza la ventana al pulsarlos", async () => {
+  const handlers = {};
+  const notifications = [];
+  const messages = [];
+  const focused = {
+    url: "https://app.example/",
+    async focus() {
+      return this;
+    },
+    postMessage(data) {
+      messages.push(data.type);
+    },
+  };
+  const self = {
+    registration: {
+      scope: focused.url,
+      showNotification(title, options) {
+        notifications.push([title, options.body]);
+      },
+    },
+    clients: { matchAll: async () => [focused] },
+    addEventListener(type, handler) {
+      handlers[type] = handler;
+    },
+  };
+  load(vm.createContext({ self, URL }), "sw.js");
+  for (const payload of [
+    { type: "new-jobs", count: 2 },
+    { type: "pending-invoice", count: 1 },
+    { type: "pending-invoice", count: 3 },
+    { type: "ignored", count: 1 },
+  ])
+    handlers.push({ data: { json: () => payload }, waitUntil() {} });
+  assert.deepEqual(notifications, [
+    ["Vidres Sosa · Partes de trabajo", "Se han creado 2 partes de trabajo."],
+    [
+      "Vidres Sosa · Pendiente de facturar",
+      "Un expediente ha quedado pendiente de facturar.",
+    ],
+    [
+      "Vidres Sosa · Pendiente de facturar",
+      "3 expedientes han quedado pendientes de facturar.",
+    ],
+  ]);
+  let closed = false;
+  let click;
+  handlers.notificationclick({
+    notification: {
+      close() {
+        closed = true;
+      },
+    },
+    waitUntil(promise) {
+      click = promise;
+    },
+  });
+  await click;
+  assert.equal(closed, true);
+  assert.deepEqual(messages, ["refresh-after-notification"]);
+});

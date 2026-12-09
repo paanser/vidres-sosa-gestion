@@ -1336,10 +1336,8 @@ async function checkMobileFields(page) {
   const listStatus = page.getByRole("combobox", {
     name: "Cambiar estado de " + closedJob.id,
   });
-  await listStatus.selectOption({ label: "Instalado pendiente de cobro" });
-  await page
-    .getByText(/Estado actualizado a Instalado pendiente de cobro/)
-    .waitFor();
+  await listStatus.selectOption({ label: "Pendiente de facturar" });
+  await page.getByText(/Estado actualizado a Pendiente de facturar/).waitFor();
   assert.equal(await listStatus.count(), 0);
   await page.locator(".advanced-work-filters summary").click();
   await page.locator("#job-scope").selectOption("cobros");
@@ -1408,6 +1406,135 @@ async function checkMobileFields(page) {
   assert.equal(
     await savedQuotes.filter({ visible: true }).count(),
     await savedQuotes.count(),
+  );
+
+  const invoiceStatus = "Instalado pendiente de cobro";
+  await page.evaluate(async () => {
+    const key = VSStorage.keys.trabajos;
+    window.invoiceFixtureJobs = VSStorage.read(key, []);
+    const job = {
+      cliente: "Prueba de facturación",
+      descripcion: "Expediente de prueba",
+      estado: "Pendiente",
+    };
+    await VSStorage.write(key, [
+      ...window.invoiceFixtureJobs,
+      { ...job, id: "invoice-quick" },
+      { ...job, id: "invoice-form" },
+      {
+        ...job,
+        id: "invoice-archived",
+        estado: "Instalado pendiente de cobro",
+        archivadoEn: "2026-12-01",
+      },
+      {
+        ...job,
+        id: "invoice-paid",
+        estado: "Instalado pendiente de cobro",
+        facturado: true,
+      },
+    ]);
+    vidresReloadData();
+  });
+  const goInvoiceHome = () => page.locator('#nav [data-page="inicio"]').click();
+  await goInvoiceHome();
+  const tile = page.locator("[data-payment-focus].payment-stat");
+  await tile.waitFor();
+  const initialInvoices = Number(await tile.locator("b").textContent());
+  const waitInvoices = (increment) =>
+    tile
+      .getByText(String(initialInvoices + increment), { exact: true })
+      .waitFor();
+  assert.equal(
+    await tile.locator("small").textContent(),
+    "Pendiente de facturar",
+  );
+  await page.locator('[data-job-focus=""]').click();
+  await page
+    .locator('[data-job-status="invoice-quick"]')
+    .selectOption(invoiceStatus);
+  await page.getByText(/Estado actualizado a Pendiente de facturar/).waitFor();
+  await goInvoiceHome();
+  await waitInvoices(1);
+  await page.evaluate(() => vidresOpenJobEditor("invoice-form"));
+  await page.locator("#form [name=estado]").selectOption(invoiceStatus);
+  await page.locator("#form button[type=submit]").click();
+  await page.locator("#editor").waitFor({ state: "hidden" });
+  await goInvoiceHome();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await waitInvoices(2);
+    assert.equal(
+      await tile.evaluate(
+        (el) => el.offsetWidth > 0 && el.scrollWidth <= el.clientWidth,
+      ),
+      true,
+    );
+    await tile.click();
+    await page
+      .getByRole("heading", { name: "Pendiente de facturar", exact: true })
+      .waitFor();
+    assert.equal(await page.locator(".job-card").count(), initialInvoices + 2);
+    assert.deepEqual(
+      await page
+        .locator('[data-job-status^="invoice-"]')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.dataset.jobStatus).sort(),
+        ),
+      ["invoice-form", "invoice-quick"],
+    );
+    await goInvoiceHome();
+  }
+  await tile.click();
+  await page
+    .locator('.job-card button[data-id="invoice-quick"]')
+    .first()
+    .click();
+  await page.getByRole("checkbox", { name: "Facturado" }).check();
+  await page
+    .locator("[data-exp-invoice-status]")
+    .getByText("Facturación actualizada.")
+    .waitFor();
+  await page.locator("[data-exp-close]").click();
+  await goInvoiceHome();
+  await waitInvoices(1);
+
+  await page.evaluate(async () => {
+    const state = await VSAuth.json("/api/state");
+    state.values[VSStorage.keys.trabajos].find(
+      (job) => job.id === "invoice-quick",
+    ).facturado = false;
+    await VSAuth.json("/api/state", "PUT", state);
+    vidresOpenJobEditor("invoice-form");
+  });
+  const invoiceDraft = page.locator("#form [name=descripcion]");
+  await invoiceDraft.fill("Borrador sin guardar");
+  const stateChecks = requests.filter(
+    (request) => request === "/api/state",
+  ).length;
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    navigator.serviceWorker.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: "refresh-after-notification" },
+      }),
+    );
+  });
+  assert.equal(await invoiceDraft.inputValue(), "Borrador sin guardar");
+  assert.equal(
+    requests.filter((request) => request === "/api/state").length,
+    stateChecks,
+  );
+  assert.equal(await page.locator("#editor").isVisible(), true);
+  await page.evaluate(() => document.querySelector("#editor").close());
+  await waitInvoices(2);
+  await page.evaluate(async () => {
+    await VSStorage.write(VSStorage.keys.trabajos, window.invoiceFixtureJobs);
+    delete window.invoiceFixtureJobs;
+    vidresReloadData();
+  });
+  console.log(
+    "PASS pendiente de facturar, lista y formulario, actualización al volver y borrador conservado",
   );
 
   await fs.mkdir(path.join(root, "test-results"), { recursive: true });

@@ -198,14 +198,10 @@ window.vidresAppReady = (async () => {
       "Pendiente de cobro",
       "Finalizado",
     ].includes(j.estado);
-  const awaitingPayment = (j) =>
+  const pendingInvoice = (j) =>
     !isArchived(j) &&
-    [
-      "Instalado pendiente de cobro",
-      "Instalado",
-      "Colocado",
-      "Pendiente de cobro",
-    ].includes(j.estado);
+    !j.facturado &&
+    j.estado === "Instalado pendiente de cobro";
   const isArchived = (j) => Boolean(j.archivadoEn);
   const localToday = () => {
     const d = new Date();
@@ -355,7 +351,7 @@ window.vidresAppReady = (async () => {
       '</select></label></div><details class="advanced-work-filters"><summary>Más filtros</summary><div class="work-filters"><label>Mostrar<select id="job-scope">' +
       [
         ["activos", "Activos"],
-        ["cobros", "Pendientes de cobro"],
+        ["cobros", "Pendiente de facturar"],
         ["finalizados", "Finalizados sin archivar"],
         ["archivo", "Archivo"],
         ["todos", "Todos los trabajos"],
@@ -809,7 +805,9 @@ window.vidresAppReady = (async () => {
             ? "Archivo de trabajos"
             : jobScope === "finalizados"
               ? "Trabajos finalizados"
-              : "Trabajos activos",
+              : jobScope === "cobros"
+                ? "Pendiente de facturar"
+                : "Trabajos activos",
       criticos: "Trabajos críticos",
       clientes: "Clientes",
       proveedores: "Proveedores",
@@ -864,7 +862,7 @@ window.vidresAppReady = (async () => {
               today: localToday(),
               isClosed,
               isArchived,
-              awaitingPayment,
+              pendingInvoice,
               status,
             })) +
         homeSettingsHtml(homeView, homePreferences, homeNotice);
@@ -884,7 +882,7 @@ window.vidresAppReady = (async () => {
               : jobScope === "finalizados"
                 ? j.estado === "Finalizado" && !isArchived(j)
                 : jobScope === "cobros"
-                  ? awaitingPayment(j)
+                  ? pendingInvoice(j)
                   : !isClosed(j) && !isArchived(j))) &&
           VSMilestones.matches(
             j,
@@ -1132,6 +1130,7 @@ window.vidresAppReady = (async () => {
     page = p;
     search = "";
     render();
+    if (foregroundRefreshRequested) void refreshForeground();
   };
   // Internal navigation never sends the standalone PWA to an external history entry.
   const backHint = document.createElement("div");
@@ -1536,6 +1535,45 @@ window.vidresAppReady = (async () => {
       conflictRefresh.disabled = false;
     }
   });
+  let foregroundRefreshRequested = false;
+  let foregroundRefreshInProgress = false;
+  const canRefreshForeground = () =>
+    page === "inicio" &&
+    !document.hidden &&
+    !document.querySelector("dialog[open]") &&
+    !VSStorage.hasConflict();
+  async function refreshForeground() {
+    if (!canRefreshForeground() || foregroundRefreshInProgress) return;
+    foregroundRefreshInProgress = true;
+    foregroundRefreshRequested = false;
+    try {
+      const updated = await VSStorage.refresh(canRefreshForeground);
+      if (updated) window.vidresReloadData();
+      else if (!canRefreshForeground()) foregroundRefreshRequested = true;
+    } catch {
+      foregroundRefreshRequested = true;
+    } finally {
+      foregroundRefreshInProgress = false;
+    }
+  }
+  function requestForegroundRefresh() {
+    foregroundRefreshRequested = true;
+    void refreshForeground();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) requestForegroundRefresh();
+  });
+  document.addEventListener(
+    "close",
+    () => {
+      if (foregroundRefreshRequested) void refreshForeground();
+    },
+    true,
+  );
+  navigator.serviceWorker?.addEventListener("message", (event) => {
+    if (event.data?.type === "refresh-after-notification")
+      requestForegroundRefresh();
+  });
   // Refresh list views without closing the session or replacing open editors.
   const refreshIndicator = document.createElement("div");
   refreshIndicator.className = "pull-refresh";
@@ -1864,8 +1902,9 @@ window.vidresAppReady = (async () => {
     if (e.target.closest("[data-payment-focus]")) {
       jobScope = "cobros";
       jobFocus = "";
-      search = "";
       filters = emptyJobFilters();
+      milestoneFilter = "";
+      milestoneCompletion = "done";
       window.vidresNavigate("trabajos");
       return;
     }

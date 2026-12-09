@@ -732,7 +732,20 @@ function preserveOmittedCollections(input, values, previous) {
     )
       config[field] = previous[KEYS.configuracion][field];
 }
-export async function saveState(req, db, auth, onNewJobs) {
+function isPendingInvoice(job) {
+  return Boolean(
+    job &&
+    !job.archivadoEn &&
+    !job.facturado &&
+    [
+      "Instalado pendiente de cobro",
+      "Instalado",
+      "Colocado",
+      "Pendiente de cobro",
+    ].includes(job.estado),
+  );
+}
+export async function saveState(req, db, auth, onNotification) {
   const b = await readJSON(req, 8_000_000);
   if (!Number.isSafeInteger(b.revision) || b.revision < 0)
     fail(400, "Revisión no válida");
@@ -748,12 +761,18 @@ export async function saveState(req, db, auth, onNewJobs) {
       values[KEYS.numeracion][year] || 0,
     );
   await atomic(db, auth, stateStatements(db, values), { revision: b.revision });
-  if (onNewJobs) {
-    const previousIds = new Set(old.values[KEYS.trabajos].map((job) => job.id));
-    const count = values[KEYS.trabajos].filter(
-      (job) => !previousIds.has(job.id),
+  if (onNotification) {
+    const previousJobs = new Map(
+      old.values[KEYS.trabajos].map((job) => [job.id, job]),
+    );
+    const jobs = values[KEYS.trabajos];
+    const newCount = jobs.filter((job) => !previousJobs.has(job.id)).length;
+    const pendingCount = jobs.filter(
+      (job) =>
+        isPendingInvoice(job) && !isPendingInvoice(previousJobs.get(job.id)),
     ).length;
-    if (count) onNewJobs(count);
+    if (newCount) onNotification("new-jobs", newCount);
+    if (pendingCount) onNotification("pending-invoice", pendingCount);
   }
   return { revision: b.revision + 1, values };
 }

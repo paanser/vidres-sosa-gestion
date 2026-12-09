@@ -11,7 +11,7 @@ import { D1Files } from "./d1-files.js";
 import { maintenance } from "./maintenance.js";
 import { interpret } from "./ai.js";
 import { facturadirectaRoute } from "./facturadirecta.js";
-import { notificationsRoute, notifyNewJobs } from "./notifications.js";
+import { notificationsRoute, notifyJobs } from "./notifications.js";
 export default {
   async scheduled(controller, env, ctx) {
     const db = env.DB?.withSession
@@ -148,9 +148,9 @@ export default {
               db,
               auth,
               ctx &&
-                ((count) => {
+                ((type, count) => {
                   ctx.waitUntil(
-                    notifyNewJobs(db, env, count).catch(() =>
+                    notifyJobs(db, env, type, count).catch(() =>
                       console.warn({ event: "push_broadcast_failed" }),
                     ),
                   );

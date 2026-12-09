@@ -1797,10 +1797,10 @@ textarea:focus {
 
 /* Expediente de trabajo: ventana amplia y navegación por secciones */
 #expediente {
-  width: min(1280px, 96vw);
+  width: min(1160px, 95vw);
   max-width: none;
-  height: min(850px, 94dvh);
-  max-height: 94dvh;
+  height: min(920px, 92dvh);
+  max-height: 92dvh;
   padding: 0;
   border-radius: 18px;
   overflow: hidden;
@@ -1817,33 +1817,51 @@ textarea:focus {
 #expediente .exp-header {
   --exp-action-size: 44px;
   margin: 0;
-  padding: 23px 27px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: start;
-  gap: var(--vs-space-12);
-  border-bottom: 1px solid #dae6dd;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  border-bottom: 1px solid var(--vs-border);
   background: var(--vs-surface);
+}
+.exp-heading {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.exp-heading-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--vs-muted);
+  font-size: var(--vs-font-12);
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
 }
 .exp-header h2 {
   margin: 5px 0 0;
   overflow-wrap: anywhere;
 }
-.exp-header [data-exp-reference] {
-  display: block;
-  margin-top: 3px;
-  color: var(--vs-muted);
-  font-size: 0.75em;
+.exp-header [data-exp-reference],
+.exp-quote-reference {
+  padding: 2px 8px;
+  border: 1px solid #c6dfd0;
+  border-radius: 999px;
+  background: #e8f3ec;
+  color: #15523e;
+  overflow-wrap: anywhere;
+  text-transform: none;
 }
 .exp-header-actions {
-  display: grid;
-  grid-template-columns:
-    minmax(0, 1.15fr) minmax(0, 1.05fr) minmax(0, 0.65fr)
-    minmax(0, 0.55fr);
-  gap: var(--vs-space-8);
-  grid-column: 2;
-  grid-row: 1;
-  align-self: center;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
 }
 .exp-header [data-exp-edit],
 .exp-header .exp-secondary-action {
@@ -1859,8 +1877,7 @@ textarea:focus {
 .exp-header .exp-secondary-action {
   display: grid;
   place-items: center;
-  width: 100%;
-  height: 100%;
+  min-width: var(--exp-action-size);
   padding: 6px var(--vs-space-8);
   background: var(--vs-surface-accent);
   border: 1px solid var(--vs-border-strong);
@@ -1870,10 +1887,26 @@ textarea:focus {
 .exp-header [aria-expanded="true"] {
   background: #dfece3;
 }
+.exp-action-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--vs-border);
+}
 .exp-header [data-exp-close] {
-  grid-column: 3;
-  grid-row: 1;
-  height: auto;
+  display: grid;
+  place-items: center;
+  width: var(--exp-action-size);
+  height: var(--exp-action-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--vs-radius-8);
+  background: transparent;
+  color: var(--vs-green);
+  font-size: 28px;
+  line-height: 1;
+}
+.exp-header [data-exp-close]:hover {
+  background: var(--vs-surface-accent);
 }
 .exp-more {
   position: relative;
@@ -1913,10 +1946,10 @@ textarea:focus {
   flex: 0 0 auto;
   width: auto;
   gap: var(--vs-space-4);
-  padding: 4px 12px calc(4px + env(safe-area-inset-bottom));
+  padding: 0 12px;
   background: var(--vs-surface);
   border: 0;
-  border-top: 1px solid var(--vs-border);
+  border-bottom: 1px solid var(--vs-border);
   overflow-x: auto;
 }
 #expediente .exp-tabs button {
@@ -1930,7 +1963,7 @@ textarea:focus {
   padding: 4px 6px;
   background: transparent;
   border: 0;
-  border-radius: var(--vs-radius-8);
+  border-radius: var(--vs-radius-8) var(--vs-radius-8) 0 0;
   color: #355749;
   font-size: max(var(--vs-font-12), calc(13px * var(--vs-reading-scale)));
   font-weight: 650;
@@ -1953,9 +1986,9 @@ textarea:focus {
   color: var(--vs-green);
 }
 #expediente .exp-tabs button.selected {
-  background: #e6f2e9;
-  color: var(--vs-green);
-  box-shadow: inset 0 0 0 1px #bcdac7;
+  background: #f1f8f4;
+  color: #15523e;
+  box-shadow: inset 0 -3px #15523e;
 }
 #expediente .exp-tabs button:focus-visible {
   outline: 2px solid var(--vs-green);
@@ -1966,11 +1999,18 @@ textarea:focus {
     display: grid;
     grid-template-columns: repeat(7, minmax(44px, 1fr));
     gap: 0;
+    padding-block: 4px calc(4px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--vs-border);
+    border-bottom: 0;
     padding-inline: max(5px, env(safe-area-inset-left))
       max(5px, env(safe-area-inset-right));
   }
   #expediente .exp-tabs button {
     padding: 0;
+    border-radius: var(--vs-radius-8);
+  }
+  #expediente .exp-tabs button.selected {
+    box-shadow: inset 0 0 0 1px #bcdac7;
   }
   .exp-tab-label {
     position: absolute;
@@ -1991,8 +2031,8 @@ textarea:focus {
 .exp-details {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 13px;
-  margin-bottom: var(--vs-space-20);
+  gap: 8px;
+  margin-bottom: 14px;
 }
 .exp-details > div,
 .exp-section,
@@ -2002,20 +2042,151 @@ textarea:focus {
   border-radius: var(--vs-radius-12);
   padding: var(--vs-space-20);
 }
+.exp-details > div {
+  padding: 10px 14px;
+}
 .exp-details small {
   display: block;
   color: #5a7362;
   font-size: 13px;
-  margin-bottom: 7px;
+  margin-bottom: 4px;
 }
 .exp-details strong {
-  font-size: 17px;
+  font-size: var(--vs-font-14);
   overflow-wrap: anywhere;
+}
+.exp-details .exp-status-pill {
+  max-width: 100%;
+  white-space: normal;
 }
 .exp-two {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.exp-col-stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.exp-col-stack .exp-section p {
+  margin-block: 0;
+}
+.exp-location {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--vs-border);
+}
+.exp-location dl {
+  display: flex;
+  flex: 1 1 180px;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  min-width: 0;
+  margin: 0;
+}
+.exp-location a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--vs-border-strong);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface-accent);
+  color: var(--vs-green);
+  font-weight: 650;
+}
+.exp-location a:hover {
+  background: #e8f3ec;
+}
+.exp-location dt,
+.exp-activity dt {
+  color: var(--vs-muted);
+  font-size: var(--vs-font-12);
+  font-weight: 650;
+}
+.exp-location dd,
+.exp-activity dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.exp-summary-quotes article + article {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--vs-border);
+}
+.exp-summary-quotes h4 {
+  margin: 0 0 8px;
+}
+.exp-summary-quotes ul {
+  margin: 0 0 12px;
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+.exp-quote-totals,
+.exp-activity {
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface-subtle);
+}
+.exp-quote-totals {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+}
+.exp-quote-totals span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+.exp-quote-totals span:last-child strong {
+  color: #15523e;
+}
+.exp-activity {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+}
+.exp-activity dd {
+  color: var(--vs-green);
+  font-size: var(--vs-font-20);
+  font-weight: 750;
+}
+@media (max-width: 860px) {
+  #expediente .exp-header {
+    padding: 12px 14px;
+  }
+  .exp-body {
+    padding: 14px;
+  }
+  .exp-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .exp-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .exp-section {
+    padding: 14px;
+  }
+}
+@media (max-width: 480px) {
+  .exp-header-actions {
+    flex: 1 1 100%;
+  }
+  .exp-header-actions > button:not([data-exp-close]) {
+    flex: 1 0 44px;
+    min-width: 0;
+    align-self: stretch;
+    padding-inline: 4px;
+  }
 }
 .exp-section h3 {
   font-size: 19px;
@@ -2151,30 +2322,6 @@ textarea:focus {
     height: 100dvh;
     max-height: 100dvh;
     border-radius: 0;
-  }
-  #expediente .exp-header {
-    padding: 15px;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .exp-header [data-exp-close] {
-    grid-column: 2;
-  }
-  .exp-header-actions {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .exp-body {
-    padding: 14px;
-  }
-  .exp-details {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .exp-details > div,
-  .exp-section {
-    padding: 14px;
-  }
-  .exp-two {
-    grid-template-columns: 1fr;
   }
   .exp-gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));

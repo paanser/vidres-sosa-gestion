@@ -816,20 +816,12 @@
     <dialog id="expediente" aria-labelledby="exp-title">
       <div class="exp-shell">
         <header class="exp-header">
-          <div>
-            <p class="muted">EXPEDIENTE DE TRABAJO</p>
-            <h2 id="exp-title">
-              <span data-exp-client></span> <span data-exp-reference></span>
-            </h2>
+          <div class="exp-heading">
+            <p class="exp-heading-meta">
+              Expediente de trabajo <span data-exp-reference></span>
+            </p>
+            <h2 id="exp-title"><span data-exp-client></span></h2>
           </div>
-          <button
-            type="button"
-            class="exp-secondary-action"
-            data-exp-close
-            aria-label="Cerrar expediente"
-          >
-            Cerrar
-          </button>
           <div class="exp-header-actions">
             <button type="button" data-exp-edit class="primary">
               Editar trabajo
@@ -867,6 +859,15 @@
                 <button type="button" data-exp-delete>Eliminar trabajo</button>
               </div>
             </div>
+            <span class="exp-action-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              data-exp-close
+              aria-label="Cerrar expediente"
+              autofocus
+            >
+              <span aria-hidden="true">×</span>
+            </button>
           </div>
         </header>
         <dialog id="exp-sheet-dialog" aria-labelledby="exp-sheet-title">
@@ -885,12 +886,6 @@
             hidden
           ></div>
         </dialog>
-        <div
-          id="exp-body"
-          class="exp-body"
-          role="tabpanel"
-          aria-labelledby="exp-tab-resumen"
-        ></div>
         <nav
           class="exp-tabs"
           aria-label="Secciones del expediente"
@@ -1004,12 +999,18 @@
             <span class="exp-tab-label">Historial</span>
           </button>
         </nav>
+        <div
+          id="exp-body"
+          class="exp-body"
+          role="tabpanel"
+          aria-labelledby="exp-tab-resumen"
+        ></div>
       </div>
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261209-diagnostico-push"></script>
-    <script src="pwa.js?v=20261209-diagnostico-push"></script>
-    <script src="loader.js?v=20261209-diagnostico-push"></script>
+    <script src="auth.js?v=20261209-expediente"></script>
+    <script src="pwa.js?v=20261209-expediente"></script>
+    <script src="loader.js?v=20261209-expediente"></script>
   </body>
 </html>

@@ -9,7 +9,19 @@
     jobReference = dialog.querySelector("[data-exp-reference]"),
     moreButton = dialog.querySelector("[data-exp-more]"),
     moreActions = dialog.querySelector("#exp-more-actions"),
-    tabs = [...dialog.querySelectorAll("[data-exp-tab]")];
+    tabList = dialog.querySelector(".exp-tabs"),
+    tabs = [...tabList.querySelectorAll("[data-exp-tab]")];
+  const mobileLayout = window.matchMedia("(max-width: 860px)");
+  function positionTabs() {
+    const focusedTab = tabList.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+    if (mobileLayout.matches) body.after(tabList);
+    else body.before(tabList);
+    focusedTab?.focus({ preventScroll: true });
+  }
+  if (mobileLayout.matches) positionTabs();
+  mobileLayout.addEventListener("change", positionTabs);
   let current = null,
     tab = "resumen",
     revision = 0;
@@ -590,17 +602,36 @@
     const quotes = window.vidresQuotesForJob(jobId);
     if (!quotes.length) return "";
 
-    return `<h3>Presupuestos</h3>
+    return `<section class="exp-section exp-summary-quotes">
+      <h3>Presupuestos</h3>
       ${quotes
         .map(
           (q) => `<article data-exp-quote-summary>
-            <h4>Presupuesto ${esc(q.id)}</h4>
+            <h4>Presupuesto <span class="exp-quote-reference">${esc(q.id)}</span></h4>
             <ul>${q.descriptions.map((description) => `<li>${esc(description)}</li>`).join("")}</ul>
-            <p>Total sin IVA · <strong>${money(q.base)}</strong><br>
-            Total con IVA · <strong>${money(q.total)}</strong></p>
+            <p class="exp-quote-totals">
+              <span>Total sin IVA <strong>${money(q.base)}</strong></span>
+              <span>Total con IVA <strong>${money(q.total)}</strong></span>
+            </p>
           </article>`,
         )
-        .join("")}`;
+        .join("")}
+    </section>`;
+  }
+
+  function summaryLocation({ direccion, poblacion }) {
+    const fields = [
+      ["Dirección", direccion],
+      ["Población", poblacion],
+    ].filter(([, value]) => value);
+    if (!fields.length) return "";
+    const query = encodeURIComponent(
+      fields.map(([, value]) => value).join(", "),
+    );
+    return `<div class="exp-location">
+      <dl>${fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
+      <a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&amp;query=${query}">Abrir en mapas <span aria-hidden="true">↗</span></a>
+    </div>`;
   }
 
   async function render() {
@@ -628,8 +659,8 @@
       (m) => m.trabajo === current,
     );
     const detail =
-      '<div class="exp-details"><div><button type="button" class="exp-status-trigger" data-exp-status-open aria-expanded="false" aria-controls="exp-status-editor"><small>Estado ▾</small><strong class="' +
-      (j.estado === "Crítico" ? "critical-heading" : "") +
+      '<div class="exp-details"><div><button type="button" class="exp-status-trigger" data-exp-status-open aria-expanded="false" aria-controls="exp-status-editor"><small>Estado ▾</small><strong class="pill exp-status-pill ' +
+      VSHomeView.statusClass(j.estado) +
       '">' +
       esc(VSUtils.jobStatusLabel(j.estado)) +
       "</strong></button>" +
@@ -664,33 +695,28 @@
       return;
     }
     if (tab === "resumen") {
-      body.innerHTML =
-        VSMilestones.badges(j) +
-        detail +
-        '<div class="exp-two"><section class="exp-section"><h3>Descripción del trabajo</h3><p>' +
-        esc(j.descripcion) +
-        "</p>" +
-        quoteSummary(j.id) +
-        "<h3>Dirección</h3><p>" +
-        esc(j.direccion || "No indicada") +
-        "</p><h3>Población</h3><p>" +
-        esc(j.poblacion || "No indicada") +
-        "</p>" +
-        (j.direccion || j.poblacion
-          ? '<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=' +
-            encodeURIComponent(
-              [j.direccion, j.poblacion].filter(Boolean).join(", "),
-            ) +
-            '">Abrir en mapas</a>'
-          : "") +
-        '</section><section class="exp-section"><h3>Notas</h3><p>' +
-        esc(j.notas || "Sin notas") +
-        "</p><h3>Resumen</h3><p>" +
-        measures.length +
-        " piezas medidas · " +
-        (Array.isArray(j.historial) ? j.historial.length : 0) +
-        " movimientos registrados</p></section></div>" +
-        '<section id="exp-summary-photos" class="exp-section exp-summary-photos" hidden></section>';
+      body.innerHTML = `${VSMilestones.badges(j)}${detail}
+        <div class="exp-two">
+          <div class="exp-col-stack">
+            <section class="exp-section">
+              <h3>Descripción del trabajo</h3>
+              <p>${esc(j.descripcion)}</p>
+              ${summaryLocation(j)}
+            </section>
+            ${quoteSummary(j.id)}
+          </div>
+          <div class="exp-col-stack">
+            <section class="exp-section"><h3>Notas</h3><p>${esc(j.notas || "Sin notas")}</p></section>
+            <section class="exp-section">
+              <h3>Resumen de actividad</h3>
+              <dl class="exp-activity">
+                <div><dt>Piezas medidas</dt><dd>${measures.length}</dd></div>
+                <div><dt>Movimientos registrados</dt><dd>${Array.isArray(j.historial) ? j.historial.length : 0}</dd></div>
+              </dl>
+            </section>
+          </div>
+        </div>
+        <section id="exp-summary-photos" class="exp-section exp-summary-photos" hidden></section>`;
       if (j.estado === "Instalado pendiente de cobro" && !j.archivadoEn) {
         body.insertAdjacentHTML(
           "beforeend",
@@ -1023,7 +1049,7 @@
     };
     if (await openQuote(returnToJob)) dialog.close();
   }
-  dialog.querySelector(".exp-tabs").addEventListener("keydown", (event) => {
+  tabList.addEventListener("keydown", (event) => {
     const index = tabs.indexOf(event.target);
     if (index === -1) return;
     let next;

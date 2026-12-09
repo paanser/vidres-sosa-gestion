@@ -823,6 +823,7 @@ window.vidresAppReady = (async () => {
       "ajustes-cuenta": "Mi cuenta y sesión",
       "ajustes-flotantes": "Botones flotantes",
       "ajustes-notificaciones": "Notificaciones",
+      "ajustes-avisos": "Avisos",
       "ajustes-ia": "Dictado e inteligencia artificial",
       usuarios: "Gestión de usuarios",
       produccion: "Producción",
@@ -964,6 +965,10 @@ window.vidresAppReady = (async () => {
     } else if (page === "ajustes-notificaciones") {
       $("#content").innerHTML = window.vidresSettingsBack();
       window.vidresPushSettings($("#content"));
+      return;
+    } else if (page === "ajustes-avisos") {
+      $("#content").innerHTML = window.vidresSettingsBack();
+      window.vidresManualNoticeSettings($("#content"));
       return;
     } else if (page === "ajustes-cuenta") {
       $("#content").innerHTML = window.vidresSettingsBack();

@@ -146,8 +146,9 @@
       [
         "ajustes-notificaciones",
         "Notificaciones",
-        "Recibir avisos de nuevos partes en este dispositivo",
+        "Activar o desactivar las notificaciones en este dispositivo",
       ],
+      ["ajustes-avisos", "Avisos", "Enviar un aviso a los móviles suscritos"],
       [
         "ajustes-ia",
         "Dictado e inteligencia artificial",

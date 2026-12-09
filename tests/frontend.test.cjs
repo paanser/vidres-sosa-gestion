@@ -650,7 +650,7 @@ test("comprobar sesión conserva contenido y almacenamiento ante red o 5xx y rei
   }
 });
 
-test("el service worker muestra ambos avisos y actualiza la ventana al pulsarlos", async () => {
+test("el service worker muestra avisos automáticos y manuales y actualiza la ventana al pulsarlos", async () => {
   const handlers = {};
   const notifications = [];
   const messages = [];
@@ -680,9 +680,24 @@ test("el service worker muestra ambos avisos y actualiza la ventana al pulsarlos
     { type: "new-jobs", count: 2 },
     { type: "pending-invoice", count: 1 },
     { type: "pending-invoice", count: 3 },
+    { type: "manual-notice", message: "<b> & 🧰\nVidrio" },
+    { type: "manual-notice", message: "  " },
+    { type: "manual-notice", message: 7 },
+    { type: "manual-notice", message: "\u0000Aviso" },
+    { type: "manual-notice" },
+    { type: "manual-notice", message: "🧰".repeat(201) },
     { type: "ignored", count: 1 },
+    null,
   ])
     handlers.push({ data: { json: () => payload }, waitUntil() {} });
+  handlers.push({
+    data: {
+      json() {
+        throw Error("JSON");
+      },
+    },
+    waitUntil() {},
+  });
   assert.deepEqual(notifications, [
     ["Vidres Sosa · Partes de trabajo", "Se han creado 2 partes de trabajo."],
     [
@@ -693,6 +708,7 @@ test("el service worker muestra ambos avisos y actualiza la ventana al pulsarlos
       "Vidres Sosa · Pendiente de facturar",
       "3 expedientes han quedado pendientes de facturar.",
     ],
+    ["Vidres Sosa · Aviso", "<b> & 🧰\nVidrio"],
   ]);
   let closed = false;
   let click;

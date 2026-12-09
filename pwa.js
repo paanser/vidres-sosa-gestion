@@ -145,7 +145,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
       prompt = document.createElement("section");
       prompt.className = "panel";
       prompt.innerHTML =
-        "<p>Permite las notificaciones para recibir avisos de nuevos partes y de expedientes pendientes de facturar en este móvil.</p>" +
+        "<p>Permite las notificaciones para recibir avisos de nuevos partes, expedientes pendientes de facturar y mensajes del equipo en este móvil.</p>" +
         '<button type="button" class="primary">Permitir avisos</button> ' +
         '<button type="button">Ahora no</button><p role="status" hidden></p>';
       const [allow, later] = prompt.querySelectorAll("button");
@@ -181,7 +181,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
     panel.className = "panel";
     panel.innerHTML = `
       <h2>Notificaciones</h2>
-      <p>Recibe un aviso en este dispositivo cuando se cree un parte de trabajo.</p>
+      <p>Recibe avisos de nuevos partes, expedientes pendientes de facturar y mensajes del equipo en este dispositivo.</p>
       <p>En iPhone y iPad, abre la aplicación desde la pantalla de inicio.</p>
       <button type="button" class="primary" hidden></button>
       <button type="button" hidden>Desactivar avisos</button>
@@ -238,5 +238,105 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
       status.textContent =
         "No se pudo comprobar el estado de los avisos. " + error.message;
     }
+  };
+
+  const noticeMax = 200;
+  let noticeDraft = "";
+  let noticeStatus = "";
+  let sendingNotice = false;
+  let updateNoticeView = () => {};
+
+  window.vidresManualNoticeSettings = (root) => {
+    const panel = document.createElement("section");
+    panel.className = "panel";
+    panel.innerHTML = `
+      <form id="manual-notice-form">
+        <label for="manual-notice-message">Texto del aviso</label>
+        <textarea id="manual-notice-message" name="message" rows="4" required
+          aria-describedby="manual-notice-count manual-notice-help"></textarea>
+        <p id="manual-notice-count" class="muted"></p>
+        <p id="manual-notice-help">El aviso puede verse en la pantalla bloqueada.</p>
+        <button type="submit" class="primary" disabled>Enviar aviso</button>
+        <p role="status" aria-live="polite"></p>
+      </form>`;
+    root.append(panel);
+    const form = panel.querySelector("form");
+    const field = form.elements.message;
+    const counter = panel.querySelector("#manual-notice-count");
+    const submit = panel.querySelector("button");
+    const status = panel.querySelector('[role="status"]');
+    const readDraft = () => {
+      const normalized = noticeDraft
+        .replace(/\r\n?/g, "\n")
+        .replace(/\t/g, " ");
+      const message = normalized.trim();
+      return {
+        message,
+        length: [...message].length,
+        invalid:
+          /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]|\p{Surrogate}/u.test(
+            normalized,
+          ),
+      };
+    };
+    updateNoticeView = () => {
+      const { length, invalid } = readDraft();
+      if (field.value !== noticeDraft) field.value = noticeDraft;
+      field.readOnly = sendingNotice;
+      const tooLong = length > noticeMax;
+      submit.disabled = sendingNotice || !length || tooLong || invalid;
+      field.setAttribute("aria-invalid", String(tooLong || invalid));
+      counter.textContent = length + " / " + noticeMax + " caracteres";
+      status.textContent = invalid
+        ? "El aviso contiene caracteres no válidos."
+        : tooLong
+          ? "Reduce el aviso a 200 caracteres."
+          : noticeStatus;
+    };
+    field.addEventListener("input", () => {
+      noticeDraft = field.value;
+      noticeStatus = "";
+      updateNoticeView();
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const { message, length, invalid } = readDraft();
+      if (sendingNotice || !length || length > noticeMax || invalid) return;
+      sendingNotice = true;
+      noticeStatus = "Enviando aviso…";
+      updateNoticeView();
+      try {
+        const { total, sent, failed } = await VSAuth.json(
+          "/notifications/send",
+          "POST",
+          { message },
+          { signal: AbortSignal.timeout(35000) },
+        );
+        if (
+          ![total, sent, failed].every(
+            (n) => Number.isSafeInteger(n) && n >= 0,
+          ) ||
+          sent + failed !== total
+        )
+          throw Error("Respuesta de envío no válida");
+        noticeStatus = total
+          ? sent +
+            " de " +
+            total +
+            " aceptados por el servicio de notificaciones. Fallidos: " +
+            failed +
+            "."
+          : "No hay dispositivos suscritos para recibir el aviso.";
+        if (total && !failed) noticeDraft = "";
+      } catch (error) {
+        noticeStatus = [400, 401, 403, 413, 429, 503].includes(error.status)
+          ? error.message
+          : "No se pudo confirmar el envío. El aviso podría haberse enviado.";
+      } finally {
+        sendingNotice = false;
+        updateNoticeView();
+      }
+    });
+    updateNoticeView();
   };
 })();

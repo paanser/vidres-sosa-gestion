@@ -1126,3 +1126,275 @@ test("los partes nuevos avisan a todos los móviles registrados tras el guardado
     0,
   );
 });
+
+const manualNoticePath = "/notifications/send";
+const pushEnv = () => {
+  const keys = require("web-push").generateVAPIDKeys();
+  return {
+    ...setup(),
+    PUSH_PUBLIC_KEY: keys.publicKey,
+    PUSH_PRIVATE_KEY: keys.privateKey,
+    PUSH_SUBJECT: "mailto:push@example.com",
+  };
+};
+async function noticeEmployee(env, token, username) {
+  const body = {
+    nombre: username,
+    usuario: username,
+    password: "employee-fixture",
+    rol: "empleado",
+  };
+  assert.equal(
+    (await call(env, "/admin/users", "POST", body, token)).status,
+    200,
+  );
+  const login = await call(env, "/auth/login", "POST", body);
+  assert.equal(login.status, 200);
+  return login.data;
+}
+
+test("avisos manuales: autenticación, método, texto y disponibilidad", async () => {
+  const env = pushEnv();
+  const send = (message, token) =>
+    call(env, manualNoticePath, "POST", { message }, token);
+  assert.equal((await send("Hola")).status, 401);
+  const pending = await call(env, "/auth/login", "POST", {
+    usuario: "pau",
+    password: env.ADMIN_INITIAL_PASSWORD,
+  });
+  assert.equal((await send("Hola", pending.data.token)).status, 403);
+  const a = await admin(env);
+  const e = await noticeEmployee(env, a.token, "avisos-operario");
+  assert.equal(
+    (await call(env, manualNoticePath, "GET", undefined, e.token)).status,
+    405,
+  );
+  assert.equal(
+    (
+      await call(
+        env,
+        manualNoticePath + "/",
+        "POST",
+        { message: "Hola" },
+        e.token,
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await call(
+        env,
+        manualNoticePath + "/x",
+        "POST",
+        { message: "Hola" },
+        e.token,
+      )
+    ).status,
+    404,
+  );
+  const badJSON = new Request("https://worker.invalid" + manualNoticePath, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + e.token,
+      "Content-Type": "application/json",
+    },
+    body: '{"message":',
+  });
+  assert.equal((await worker.fetch(badJSON, env)).status, 400);
+  for (const invalid of [
+    42,
+    undefined,
+    " ",
+    "\r\n\t",
+    "\u000bHola",
+    "A\u0085B",
+    "\ud800",
+    "🧰".repeat(201),
+  ])
+    assert.equal((await send(invalid, e.token)).status, 400);
+  assert.equal((await send("x".repeat(4096), e.token)).status, 413);
+  assert.equal(
+    (
+      await call(
+        { ...env, PUSH_PRIVATE_KEY: "" },
+        manualNoticePath,
+        "POST",
+        { message: "Hola" },
+        e.token,
+      )
+    ).status,
+    503,
+  );
+  assert.equal(
+    env.DB.db
+      .prepare("SELECT count(*) n FROM quotas WHERE key LIKE 'push-manual:%'")
+      .get().n,
+    0,
+  );
+  for (const token of [a.token, e.token]) {
+    const result = await send("🧰".repeat(200) + " ", token);
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.data, { total: 0, sent: 0, failed: 0 });
+  }
+  env.DB.db.prepare("UPDATE users SET active=0 WHERE id=?").run(e.user.id);
+  assert.equal((await send("Hola", e.token)).status, 401);
+});
+
+test("avisos manuales: remitente incluido, texto literal, fallos y suscripciones caducadas", async (t) => {
+  const env = pushEnv();
+  const a = await admin(env);
+  const e = await noticeEmployee(env, a.token, "avisos-remitente");
+  const inactive = await noticeEmployee(env, a.token, "avisos-inactivo");
+  const expired = await noticeEmployee(env, a.token, "avisos-caducado");
+  const { createECDH, randomBytes } = require("node:crypto");
+  const endpoint = (name) => "https://fcm.googleapis.com/fcm/send/" + name;
+  for (const [name, account] of [
+    ["sender", e],
+    ["admin", a],
+    ["missing", e],
+    ["gone", a],
+    ["error", a],
+    ["timeout", e],
+    ["inactive", inactive],
+    ["expired", expired],
+  ]) {
+    const client = createECDH("prime256v1");
+    const keys = {
+      p256dh: client.generateKeys().toString("base64url"),
+      auth: randomBytes(16).toString("base64url"),
+    };
+    assert.equal(
+      (
+        await call(
+          env,
+          "/notifications",
+          "PUT",
+          { endpoint: endpoint(name), keys },
+          account.token,
+        )
+      ).status,
+      200,
+    );
+  }
+  env.DB.db
+    .prepare("UPDATE users SET active=0 WHERE id=?")
+    .run(inactive.user.id);
+  env.DB.db
+    .prepare("UPDATE sessions SET last_used=? WHERE user_id=?")
+    .run(new Date(Date.now() - 31 * 86400000).toISOString(), expired.user.id);
+
+  const providerCalls = [];
+  const original = require("web-push").generateRequestDetails.bind(
+    require("web-push"),
+  );
+  const payloads = new WeakMap();
+  t.mock.method(
+    require("web-push"),
+    "generateRequestDetails",
+    (subscription, payload, options) => {
+      const request = original(subscription, payload, options);
+      payloads.set(request.body, JSON.parse(payload));
+      return request;
+    },
+  );
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const name = new URL(url).pathname.split("/").at(-1);
+    providerCalls.push({ name, payload: payloads.get(options.body) });
+    assert.ok(options.signal instanceof AbortSignal);
+    if (name === "timeout") throw new DOMException("Timeout", "TimeoutError");
+    if (name === "error") throw Error("Fallo de red simulado");
+    return new Response(null, {
+      status: { sender: 201, admin: 204, missing: 404, gone: 410 }[name],
+    });
+  });
+  const result = await call(
+    env,
+    manualNoticePath,
+    "POST",
+    { message: " <b> & 🧰\r\n\tVidrio " },
+    e.token,
+  );
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data, { total: 6, sent: 2, failed: 4 });
+  assert.deepEqual(providerCalls.map(({ name }) => name).sort(), [
+    "admin",
+    "error",
+    "gone",
+    "missing",
+    "sender",
+    "timeout",
+  ]);
+  for (const { payload } of providerCalls)
+    assert.deepEqual(payload, {
+      type: "manual-notice",
+      message: "<b> & 🧰\n Vidrio",
+    });
+  assert.deepEqual(
+    env.DB.db
+      .prepare("SELECT endpoint FROM push_subscriptions ORDER BY endpoint")
+      .all()
+      .map((row) => row.endpoint),
+    ["admin", "error", "expired", "inactive", "sender", "timeout"].map(
+      endpoint,
+    ),
+  );
+});
+
+test("avisos manuales: las cuotas concurrentes son atómicas, separadas y caducan", async (t) => {
+  const env = pushEnv();
+  const a = await admin(env);
+  const e = await noticeEmployee(env, a.token, "avisos-cuota");
+  const batch = env.DB.batch.bind(env.DB);
+  let queue = Promise.resolve();
+  t.mock.method(env.DB, "batch", (statements) => {
+    // D1 serializes whole batch transactions. Mirror that in the SQLite test adapter.
+    const result = queue.then(() => batch(statements));
+    queue = result.catch(() => {});
+    return result;
+  });
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const send = (token) =>
+    call(env, manualNoticePath, "POST", { message: "Hola" }, token);
+  const minute = Math.floor(now / 60000);
+  const key = "push-manual:" + minute + ":";
+  const setQuota = env.DB.db.prepare("INSERT INTO quotas VALUES(?,?,?)");
+  setQuota.run("ai-minute:fixture", 8, now + 120000);
+
+  const first = await Promise.all(
+    Array.from({ length: 8 }, () => send(a.token)),
+  );
+  assert.deepEqual(
+    first.map((item) => item.status).sort(),
+    [200, 200, 200, 200, 200, 429, 429, 429],
+  );
+  assert.match(first.find((item) => item.status === 429).data.error, /Límite/);
+  const quota = (name) =>
+    env.DB.db
+      .prepare("SELECT count, expires_at FROM quotas WHERE key=?")
+      .get(name);
+  assert.equal(quota(key + "global").count, 5);
+  assert.equal(quota(key + "user:" + a.user.id).count, 5);
+  assert.equal(quota(key + "global").expires_at, (minute + 2) * 60000);
+
+  env.DB.db
+    .prepare("UPDATE quotas SET count=29 WHERE key=?")
+    .run(key + "global");
+  const second = await Promise.all(
+    Array.from({ length: 3 }, () => send(e.token)),
+  );
+  assert.deepEqual(second.map((item) => item.status).sort(), [200, 429, 429]);
+  assert.equal(quota(key + "user:" + e.user.id).count, 1);
+  assert.equal(quota(key + "global").count, 30);
+  assert.equal(quota("ai-minute:fixture").count, 8);
+  now = (minute + 3) * 60000;
+  assert.equal((await send(a.token)).status, 200);
+  const { maintenance } = await import("../worker/maintenance.js");
+  await maintenance({
+    ...env,
+    FILES: { list: async () => ({ objects: [], truncated: false }) },
+  });
+  assert.equal(quota(key + "global"), undefined);
+  assert.equal(quota(key + "user:" + a.user.id), undefined);
+});

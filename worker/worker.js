@@ -11,7 +11,7 @@ import { D1Files } from "./d1-files.js";
 import { maintenance } from "./maintenance.js";
 import { interpret } from "./ai.js";
 import { facturadirectaRoute } from "./facturadirecta.js";
-import { notificationsRoute, notifyJobs } from "./notifications.js";
+import { notificationsRoute, notifyJobs, sendNotice } from "./notifications.js";
 export default {
   async scheduled(controller, env, ctx) {
     const db = env.DB?.withSession
@@ -51,7 +51,8 @@ export default {
       const db = env.DB.withSession
         ? env.DB.withSession("first-primary")
         : env.DB;
-      const path = new URL(req.url).pathname.replace(/\/$/, "") || "/";
+      const pathname = new URL(req.url).pathname;
+      const path = pathname.replace(/\/$/, "") || "/";
       if (path === "/auth/login" && req.method === "POST")
         return json(await login(req, db, env));
       const auth = await authenticate(req, db);
@@ -137,6 +138,8 @@ export default {
         path.startsWith("/api/facturadirecta/quotes/")
       )
         return json(await facturadirectaRoute(req, db, auth, env, path));
+      if (pathname === "/notifications/send")
+        return json(await sendNotice(req, db, auth, env));
       if (path === "/notifications")
         return json(await notificationsRoute(req, db, auth, env));
       if (path === "/api/state") {

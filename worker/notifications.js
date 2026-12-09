@@ -81,10 +81,56 @@ export async function notificationsRoute(req, db, auth, env) {
   return { ok: true };
 }
 
+export async function sendNotice(req, db, auth, env) {
+  if (req.method !== "POST") fail(405, "Método no permitido");
+  const { message: raw } = await readJSON(req, 4096);
+  if (typeof raw !== "string") fail(400, "Escribe un aviso");
+  const normalized = raw.replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+  if (
+    /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]|\p{Surrogate}/u.test(normalized)
+  )
+    fail(400, "El aviso contiene caracteres no válidos");
+  const message = normalized.trim();
+  if (!message || [...message].length > 200)
+    fail(400, "El aviso debe tener entre 1 y 200 caracteres");
+
+  const config = vapid(env);
+  if (!config) fail(503, "Las notificaciones aún no están disponibles");
+  const minute = Math.floor(Date.now() / 60000);
+  const scope = "push-manual:" + minute + ":";
+  await atomic(
+    db,
+    auth,
+    [
+      ["global", 30],
+      ["user:" + auth.user.id, 5],
+    ].map(([key, limit]) =>
+      db
+        .prepare(
+          "INSERT INTO quotas(key,count,expires_at) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN count<? THEN count+1 ELSE -1 END",
+        )
+        .bind(scope + key, (minute + 2) * 60000, limit),
+    ),
+  );
+
+  const { total, sent } = await broadcast(
+    db,
+    config,
+    { type: "manual-notice", message },
+    AbortSignal.timeout(25000),
+  );
+  return { total, sent, failed: total - sent };
+}
+
 export async function notifyJobs(db, env, type, count) {
   if (!["new-jobs", "pending-invoice"].includes(type)) return;
   const config = vapid(env);
   if (!config) return;
+  const { errors } = await broadcast(db, config, { type, count });
+  if (errors) console.warn({ event: "push_delivery_failed", failures: errors });
+}
+
+async function broadcast(db, config, message, deadline) {
   const { results } = await db
     .prepare(
       `SELECT p.endpoint,p.token_hash,p.p256dh,p.auth_key FROM push_subscriptions p
@@ -95,9 +141,14 @@ export async function notifyJobs(db, env, type, count) {
     )
     .bind(new Date(Date.now() - 30 * 86400000).toISOString())
     .all();
-  let failures = 0;
-  const payload = JSON.stringify({ type, count });
-  for (let offset = 0; offset < results.length; offset += 6) {
+  let sent = 0,
+    errors = 0;
+  const payload = JSON.stringify(message);
+  for (
+    let offset = 0;
+    offset < results.length && !deadline?.aborted;
+    offset += 6
+  ) {
     const batch = await Promise.allSettled(
       results.slice(offset, offset + 6).map(async (row) => {
         const endpoint = checkedEndpoint(row.endpoint);
@@ -113,9 +164,12 @@ export async function notifyJobs(db, env, type, count) {
           headers,
           body: request.body,
           redirect: "error",
-          signal: AbortSignal.timeout(5000),
+          signal: deadline
+            ? AbortSignal.any([deadline, AbortSignal.timeout(5000)])
+            : AbortSignal.timeout(5000),
         });
-        await response.body?.cancel();
+        await response.body?.cancel().catch(() => {});
+        if (response.ok) return true;
         if (response.status === 404 || response.status === 410) {
           await db
             .prepare(
@@ -123,12 +177,15 @@ export async function notifyJobs(db, env, type, count) {
             )
             .bind(endpoint, row.token_hash, row.p256dh, row.auth_key)
             .run();
-        } else if (!response.ok) {
-          throw Error("El servicio push rechazó el envío");
+          return false;
         }
+        throw Error("El servicio push rechazó el envío");
       }),
     );
-    failures += batch.filter((result) => result.status === "rejected").length;
+    for (const result of batch) {
+      if (result.status === "rejected") errors++;
+      else if (result.value) sent++;
+    }
   }
-  if (failures) console.warn({ event: "push_delivery_failed", failures });
+  return { total: results.length, sent, errors };
 }

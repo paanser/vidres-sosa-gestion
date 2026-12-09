@@ -1,6 +1,6 @@
 "use strict";
 const RELEASE = "__BUILD_VERSION__";
-const VERSION = RELEASE.startsWith("__") ? "20261207-inicio-previo" : RELEASE;
+const VERSION = RELEASE.startsWith("__") ? "20261209-avisos" : RELEASE;
 const PREFIX = "vidres-sosa:" + self.registration.scope + ":",
   CACHE = PREFIX + VERSION;
 const ASSETS = [
@@ -136,6 +136,18 @@ self.addEventListener("push", (event) => {
   } catch {
     return;
   }
+  if (payload?.type === "manual-notice") {
+    const message = payload.message;
+    if (
+      typeof message !== "string" ||
+      !message.trim() ||
+      [...message].length > 200 ||
+      /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]|\p{Surrogate}/u.test(message)
+    )
+      return;
+    showPush(event, "Aviso", message);
+    return;
+  }
   if (!["new-jobs", "pending-invoice"].includes(payload?.type)) return;
   const pending = payload.type === "pending-invoice";
   const title = pending ? "Pendiente de facturar" : "Partes de trabajo";
@@ -146,13 +158,17 @@ self.addEventListener("push", (event) => {
     : payload.count > 1
       ? `Se han creado ${payload.count} partes de trabajo.`
       : "Se ha creado un nuevo parte de trabajo.";
+  showPush(event, title, body);
+});
+
+function showPush(event, title, body) {
   event.waitUntil(
     self.registration.showNotification("Vidres Sosa · " + title, {
       body,
       icon: new URL("icons/app-vs-192.png", self.registration.scope).href,
     }),
   );
-});
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

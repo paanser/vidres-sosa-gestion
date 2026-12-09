@@ -28,6 +28,144 @@ async function checkMobileFields(page) {
     "Campos móviles legibles y dentro de pantalla",
   );
 }
+
+async function checkManualNotice(page, context, full) {
+  const tile = page.locator('[data-tool-go="ajustes-avisos"]');
+  assert.equal(
+    await tile.evaluate((el) => el.previousElementSibling.dataset.toolGo),
+    "ajustes-notificaciones",
+  );
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tile.click();
+  await page.getByRole("heading", { name: "Avisos", exact: true }).waitFor();
+  const field = page.getByRole("textbox", { name: "Texto del aviso" });
+  const button = page.getByRole("button", {
+    name: "Enviar aviso",
+    exact: true,
+  });
+  const form = page.locator("#manual-notice-form");
+  const status = form.getByRole("status");
+  assert.equal(await field.isVisible(), true);
+  assert.equal(await button.isDisabled(), true);
+  assert.equal(
+    await page
+      .getByText("El aviso puede verse en la pantalla bloqueada.", {
+        exact: true,
+      })
+      .isVisible(),
+    true,
+  );
+  await checkMobileFields(page);
+
+  const submissions = [];
+  const url =
+    "https://vidres-sosa-ia.pausosagomez.workers.dev/notifications/send";
+  const send = () =>
+    form.dispatchEvent("submit", { bubbles: true, cancelable: true });
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let reply = { total: 0, sent: 0, failed: 0 };
+  let replyStatus = 200;
+  let disconnect = false;
+  const intercept = async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    submissions.push(route.request().postDataJSON());
+    if (full && submissions.length === 1) await gate;
+    if (disconnect) return route.abort("failed");
+    return route.fulfill({
+      status: replyStatus,
+      json: reply,
+      headers: { "Access-Control-Allow-Origin": "https://paanser.github.io" },
+    });
+  };
+  await context.route(url, intercept);
+  try {
+    await field.fill("   ");
+    assert.equal(await button.isDisabled(), true);
+    await send();
+    assert.equal(submissions.length, 0);
+    if (full) {
+      await field.fill("🧰".repeat(201));
+      assert.equal(await button.isDisabled(), true);
+      assert.equal(await field.getAttribute("aria-invalid"), "true");
+      assert.equal(
+        await page.locator("#manual-notice-count").textContent(),
+        "201 / 200 caracteres",
+      );
+      await send();
+      assert.equal(submissions.length, 0);
+      await field.fill("🧰".repeat(200));
+      assert.equal(await button.isEnabled(), true);
+      assert.equal(
+        await page.locator("#manual-notice-count").textContent(),
+        "200 / 200 caracteres",
+      );
+    }
+    const message = "<b> & 🧰";
+    await field.fill(" " + message + " ");
+    await button.click();
+    if (full) {
+      await status.getByText("Enviando aviso…").waitFor();
+      assert.equal(await button.isDisabled(), true);
+      await send();
+      release();
+    }
+    await status
+      .getByText("No hay dispositivos suscritos para recibir el aviso.")
+      .waitFor();
+    assert.deepEqual(submissions, [{ message }]);
+
+    if (full) {
+      reply = { total: 2, sent: 1, failed: 1 };
+      await button.click();
+      await status
+        .getByText(
+          "1 de 2 aceptados por el servicio de notificaciones. Fallidos: 1.",
+        )
+        .waitFor();
+      assert.equal(await field.inputValue(), " " + message + " ");
+      replyStatus = 429;
+      reply = { error: "Límite de solicitudes alcanzado. <b>Espera</b>" };
+      await button.click();
+      await status.getByText(reply.error, { exact: true }).waitFor();
+      assert.equal(await status.locator("b").count(), 0);
+      assert.equal(await field.inputValue(), " " + message + " ");
+      disconnect = true;
+      await button.click();
+      await status
+        .getByText(
+          "No se pudo confirmar el envío. El aviso podría haberse enviado.",
+          { exact: true },
+        )
+        .waitFor();
+      assert.equal(await field.inputValue(), " " + message + " ");
+      assert.equal(submissions.length, 4);
+      disconnect = false;
+      replyStatus = 200;
+      reply = { total: 2, sent: 2, failed: 0 };
+      await button.click();
+      await status
+        .getByText(
+          "2 de 2 aceptados por el servicio de notificaciones. Fallidos: 0.",
+        )
+        .waitFor();
+      assert.equal(await field.inputValue(), "");
+      assert.equal(await button.isDisabled(), true);
+    }
+    await page
+      .getByRole("button", { name: "← Volver a Ajustes", exact: true })
+      .click();
+    await tile.waitFor();
+  } finally {
+    release();
+    await context.unroute(url, intercept);
+    await page.setViewportSize(viewport);
+  }
+}
+
 (async () => {
   const worker = (await import("../worker/worker.js")).default,
     env = setup(),
@@ -1636,6 +1774,7 @@ async function checkMobileFields(page) {
   assert.equal(await page.locator(".user-list").count(), 0);
   assert.equal(await page.locator("#cfg-unit").count(), 0);
   assert.equal(requests.includes("/admin/users"), false);
+  await checkManualNotice(page, context, true);
   await page.locator('[data-tool-go="usuarios"]').click();
   await page
     .getByRole("heading", {
@@ -1880,6 +2019,10 @@ async function checkMobileFields(page) {
     .waitFor({ state: "detached" });
   await page.locator("[data-page=ajustes]").click();
   await page.locator(".settings-home").waitFor();
+  await checkManualNotice(page, context, false);
+  console.log(
+    "PASS Avisos en ambos roles, Unicode, envío único, resultados y errores en móvil",
+  );
   assert.equal(await page.locator('[data-tool-go="usuarios"]').count(), 0);
   await page.locator('[data-tool-go="ajustes-copias"]').click();
   assert.equal(await page.locator("#backup-import").count(), 0);

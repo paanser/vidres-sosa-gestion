@@ -11,8 +11,11 @@
     importId,
     ...metadata
   }) => metadata;
-  async function getBlob(item) {
-    const response = await VSAuth.request("/api/files/" + item.id);
+  async function getBlob(item, signal) {
+    const response = await VSAuth.request(
+      "/api/files/" + encodeURIComponent(item.id),
+      { signal },
+    );
     return response.blob();
   }
   async function all(kind, filter = {}) {
@@ -26,6 +29,34 @@
         )
         .map(async (item) => ({ ...clean(item), blob: await getBlob(item) })),
     );
+  }
+
+  async function readPhotoWithDeadline(signal, delay, read) {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.throwIfAborted();
+    signal?.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(abort, delay);
+    try {
+      return await read(controller.signal);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
+  }
+  async function measurePhotoMetadata(jobId, signal) {
+    // Refresh the list without replacing the cache used by concurrent writes.
+    const { files } = await readPhotoWithDeadline(signal, 15000, (signal) =>
+      VSAuth.json("/api/files", "GET", undefined, { signal }),
+    );
+    return files
+      .filter(
+        (item) =>
+          item.kind === "photos" &&
+          item.trabajo === jobId &&
+          item.tipo === "medidas",
+      )
+      .map(({ id, nombre, nota, fecha }) => ({ id, nombre, nota, fecha }));
   }
   async function uploadInner(kind, item, importId) {
     const old = cache.find((x) => x.id === item.id),
@@ -113,6 +144,145 @@
       img.src = url;
     });
   }
+
+  function rasterType(bytes) {
+    const ascii = (start, end) =>
+      String.fromCharCode(...bytes.slice(start, end));
+    if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255)
+      return "image/jpeg";
+    if ([137, 80, 78, 71, 13, 10, 26, 10].every((n, i) => bytes[i] === n))
+      return "image/png";
+    if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+    if (["GIF87a", "GIF89a"].includes(ascii(0, 6))) return "image/gif";
+    if (ascii(0, 2) === "BM") return "image/bmp";
+    if (ascii(4, 8) === "ftyp") {
+      const brands = [ascii(8, 12)];
+      for (let i = 16; i + 4 <= bytes.length; i += 4)
+        brands.push(ascii(i, i + 4));
+      if (brands.some((brand) => ["avif", "avis"].includes(brand)))
+        return "image/avif";
+      if (
+        brands.some((brand) =>
+          ["heic", "heix", "hevc", "hevx", "mif1"].includes(brand),
+        )
+      )
+        return "image/heic";
+    }
+    throw Error("Formato de imagen no reconocido.");
+  }
+  function plainJpeg(bytes) {
+    // Reuse standard canvas JPEGs. Convert files with EXIF, comments or other metadata.
+    for (let i = 2; i + 4 < bytes.length; ) {
+      const marker = bytes[i + 1];
+      if (bytes[i] !== 255) return false;
+      if (marker === 218) return true;
+      const length = bytes[i + 2] * 256 + bytes[i + 3];
+      if (length < 2 || i + 2 + length > bytes.length || marker === 254)
+        return false;
+      if (
+        marker >= 224 &&
+        marker <= 239 &&
+        !(
+          marker === 224 &&
+          length === 16 &&
+          String.fromCharCode(...bytes.slice(i + 4, i + 9)) === "JFIF\0"
+        )
+      )
+        return false;
+      i += 2 + length;
+    }
+    return false;
+  }
+  function blobDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(Error("No se pudo leer la imagen."));
+      reader.readAsDataURL(blob);
+    });
+  }
+  async function prepareMeasurePhoto(blob, { thumbnail = false, signal } = {}) {
+    const bytes = new Uint8Array(
+      await blob.slice(0, thumbnail ? 128 : 65536).arrayBuffer(),
+    );
+    const type = rasterType(bytes.subarray(0, 128));
+    if (type === "image/jpeg") {
+      const tail = new Uint8Array(await blob.slice(-2).arrayBuffer());
+      if (tail[0] !== 255 || tail[1] !== 217)
+        throw Error("Imagen JPEG incompleta.");
+    }
+    signal?.throwIfAborted();
+    const source = blob.type === type ? blob : new Blob([blob], { type });
+    let bitmap, image, url;
+    const stopDecode = () => image?.removeAttribute("src");
+    try {
+      if (typeof createImageBitmap === "function") {
+        try {
+          // The decoder applies EXIF once; the canvas only scales the result.
+          bitmap = await createImageBitmap(source, {
+            imageOrientation: "from-image",
+          });
+        } catch {
+          signal?.throwIfAborted();
+          // Some browsers support more image formats in <img> than in ImageBitmap.
+        }
+      }
+      signal?.throwIfAborted();
+      if (!bitmap) {
+        image = new Image();
+        url = URL.createObjectURL(source);
+        signal?.addEventListener("abort", stopDecode, { once: true });
+        image.src = url;
+        await image.decode();
+      }
+      signal?.throwIfAborted();
+      const originalWidth = bitmap?.width ?? image.naturalWidth;
+      const originalHeight = bitmap?.height ?? image.naturalHeight;
+      if (
+        ![originalWidth, originalHeight].every(
+          (n) => Number.isSafeInteger(n) && n > 0,
+        )
+      )
+        throw Error("Dimensiones de imagen no válidas.");
+      const maxSide = thumbnail ? 160 : 2000;
+      const scale = Math.min(
+        1,
+        maxSide / Math.max(originalWidth, originalHeight),
+      );
+      const width = Math.max(1, Math.round(originalWidth * scale));
+      const height = Math.max(1, Math.round(originalHeight * scale));
+      let dataUrl;
+      if (
+        !thumbnail &&
+        scale === 1 &&
+        type === "image/jpeg" &&
+        plainJpeg(bytes)
+      ) {
+        dataUrl = await blobDataUrl(source);
+      } else {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d", { alpha: false });
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, width, height);
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(bitmap || image, 0, 0, width, height);
+        dataUrl = canvas.toDataURL("image/jpeg", thumbnail ? 0.75 : 0.9);
+        canvas.width = canvas.height = 0;
+      }
+      signal?.throwIfAborted();
+      if (!dataUrl?.startsWith("data:image/jpeg;base64,/9j/"))
+        throw Error("No se pudo convertir la imagen a JPEG.");
+      return { dataUrl, format: "JPEG", width, height };
+    } finally {
+      bitmap?.close();
+      if (url) {
+        signal?.removeEventListener("abort", stopDecode);
+        URL.revokeObjectURL(url);
+      }
+    }
+  }
   window.VSFiles = {
     ready,
     all,
@@ -123,6 +293,10 @@
     remove,
     replace,
     compressImage,
+    measurePhotoMetadata,
+    measurePhotoBlob: (item, signal) =>
+      readPhotoWithDeadline(signal, 30000, (signal) => getBlob(item, signal)),
+    prepareMeasurePhoto,
     upload,
     clear() {
       cache = [];

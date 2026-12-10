@@ -951,17 +951,47 @@
           <header class="exp-sheet-heading">
             <h2 id="exp-sheet-title">Hoja de visita</h2>
             <form method="dialog">
-              <button type="submit" aria-label="Cerrar hoja de visita">
+              <button
+                type="submit"
+                aria-label="Cerrar hoja de visita"
+                autofocus
+              >
                 Cerrar
               </button>
             </form>
           </header>
-          <div
-            id="exp-sheet-result"
+
+          <p
+            id="exp-sheet-status"
+            class="muted"
             role="status"
-            aria-live="polite"
+            tabindex="-1"
             hidden
-          ></div>
+          ></p>
+          <div id="exp-sheet-recovery" class="exp-sheet-actions" hidden>
+            <button type="button" data-sheet-retry>Reintentar</button>
+            <button type="button" data-sheet-omit>Generar sin fotos</button>
+          </div>
+          <form id="exp-sheet-options" aria-label="Fotos de medidas" hidden>
+            <label class="exp-sheet-include">
+              <input type="checkbox" data-sheet-include />
+              <span data-sheet-include-label></span>
+            </label>
+            <fieldset class="exp-sheet-photos">
+              <legend>Fotos disponibles</legend>
+              <div class="exp-sheet-photo-list"></div>
+            </fieldset>
+            <p
+              data-sheet-selection-message
+              class="muted"
+              role="status"
+              hidden
+            ></p>
+            <button type="submit" class="primary" data-sheet-generate>
+              Generar PDF
+            </button>
+          </form>
+          <div id="exp-sheet-result" hidden></div>
         </dialog>
         <nav
           class="exp-tabs"
@@ -1086,8 +1116,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261210-mediciones-bloc"></script>
-    <script src="pwa.js?v=20261210-mediciones-bloc"></script>
-    <script src="loader.js?v=20261210-mediciones-bloc"></script>
+    <script src="auth.js?v=20261210-fotos-hoja-visita"></script>
+    <script src="pwa.js?v=20261210-fotos-hoja-visita"></script>
+    <script src="loader.js?v=20261210-fotos-hoja-visita"></script>
   </body>
 </html>

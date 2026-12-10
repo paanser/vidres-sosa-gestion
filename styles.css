@@ -5148,6 +5148,7 @@ html {
 }
 #exp-sheet-dialog {
   width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   box-sizing: border-box;
   padding: var(--vs-space-20);
@@ -5175,20 +5176,98 @@ html {
   min-width: 44px;
   min-height: 44px;
 }
-#exp-sheet-result[hidden] {
+
+#exp-sheet-dialog [hidden] {
   display: none;
 }
-
-#exp-sheet-result button,
+.exp-sheet-include,
+.exp-sheet-photo {
+  display: flex;
+  align-items: center;
+  gap: var(--vs-space-12);
+  min-height: 44px;
+}
+.exp-sheet-include {
+  font-weight: 700;
+}
+#exp-sheet-options input[type="checkbox"] {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: var(--vs-green);
+}
+.exp-sheet-photos {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: var(--vs-space-8) 0 var(--vs-space-12);
+}
+.exp-sheet-photos legend {
+  margin-bottom: var(--vs-space-4);
+  padding: 0;
+  font-size: var(--vs-font-14);
+}
+.exp-sheet-photo-list {
+  display: grid;
+  gap: var(--vs-space-8);
+  max-height: min(45dvh, 360px);
+  overflow: auto;
+  padding: 3px;
+  overscroll-behavior: contain;
+}
+.exp-sheet-photo {
+  min-width: 0;
+  padding: 6px var(--vs-space-8);
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface-subtle);
+}
+.exp-sheet-photo-description {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.exp-sheet-photo-description span {
+  font-size: var(--vs-font-14);
+}
+.exp-sheet-thumb {
+  flex: 0 0 72px;
+  display: grid;
+  place-items: center;
+  height: 56px;
+  background: var(--vs-surface-accent);
+  border-radius: var(--vs-radius-8);
+  font-size: 11px;
+  text-align: center;
+}
+.exp-sheet-thumb img {
+  display: block;
+  width: 72px;
+  height: 56px;
+  object-fit: contain;
+}
+#exp-sheet-status,
+#exp-sheet-result p {
+  margin: 0 0 var(--vs-space-8);
+}
+.exp-sheet-actions,
+#exp-sheet-result {
+  margin-bottom: var(--vs-space-8);
+}
+#exp-sheet-dialog button {
+  min-height: 44px;
+  margin: var(--vs-space-4) var(--vs-space-4) 0 0;
+}
+#exp-sheet-dialog button:focus-visible,
+#exp-sheet-dialog input:focus-visible {
+  outline: 2px solid var(--vs-green);
+  outline-offset: 2px;
+}
 #operations-pdf button {
   margin: var(--vs-space-4) 6px 0 0;
-}
-#exp-sheet-result p {
-  margin: 0 0 6px;
-}
-#exp-sheet-result button:focus-visible {
-  outline: 3px solid var(--vs-green);
-  outline-offset: 3px;
 }
 
 /* Preferencias personales del inicio */

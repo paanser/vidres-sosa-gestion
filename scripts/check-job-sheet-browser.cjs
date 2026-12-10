@@ -1,0 +1,306 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const { inflateSync } = require("node:zlib");
+
+function pageCommands(bytes) {
+  const pdf = bytes.toString("latin1");
+  return Array.from(
+    pdf.matchAll(
+      /<<\s*\/Length (\d+)\s*\/Filter \/FlateDecode\s*>>\s*stream\r?\n/g,
+    ),
+    (stream) => {
+      const start = stream.index + stream[0].length;
+      return inflateSync(
+        bytes.subarray(start, start + Number(stream[1])),
+      ).toString("latin1");
+    },
+  ).join("\n");
+}
+
+// These uploads and jobs live only in the browser runner's simulated server.
+module.exports = async function checkJobSheetPhotos(page) {
+  const exp = page.locator("#expediente");
+  const modal = page.locator("#exp-sheet-dialog");
+  const result = modal.locator("#exp-sheet-result");
+  const launcher = exp.locator("[data-exp-sheet]");
+  const close = modal.getByRole("button", { name: "Cerrar hoja de visita" });
+  const generate = modal.getByRole("button", {
+    name: "Generar PDF",
+    exact: true,
+  });
+  const include = modal.getByRole("checkbox", {
+    name: "Añadir fotos de medidas al PDF",
+    exact: true,
+  });
+  const ids = await page.evaluate(
+    async (first) => {
+      const currentJob = vidresGetJobs().find((job) => job.id === first);
+      const second = "VS-PRUEBA-HOJA-2";
+      await VSStorage.write(VSStorage.keys.trabajos, [
+        ...vidresGetJobs(),
+        { ...currentJob, id: second, cliente: "Hoja sin fotos de medidas" },
+      ]);
+      vidresReloadData();
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 140;
+      canvas.height = 80;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fcdb88";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#15523e";
+      ctx.fillRect(0, 0, 70, 30);
+      ctx.font = "16px sans-serif";
+      ctx.fillText("850 mm", 50, 60);
+      const jpeg = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg"),
+      );
+      // EXIF orientation 6: the 140 × 80 source is displayed 80 × 140.
+      const exif = Uint8Array.from([
+        255, 225, 0, 34, 69, 120, 105, 102, 0, 0, 73, 73, 42, 0, 8, 0, 0, 0, 1,
+        0, 18, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+      ]);
+      const rotated = new Blob([jpeg.slice(0, 2), exif, jpeg.slice(2)], {
+        type: "image/png",
+      });
+      const corrupt = new Blob(
+        [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0])],
+        { type: "image/png" },
+      );
+      const save = async (trabajo, tipo, nombre, blob, fecha, nota = "") =>
+        (
+          await VSFiles.put("photos", {
+            id: crypto.randomUUID(),
+            trabajo,
+            tipo,
+            nombre,
+            blob,
+            fecha,
+            nota,
+          })
+        ).id;
+      const tilted = await save(
+        first,
+        "medidas",
+        "Medida EXIF.png",
+        rotated,
+        "2020-01-02",
+        "NOTA_PRIVADA <img>",
+      );
+      const normal = await save(
+        first,
+        "normal",
+        "Foto general excluida.jpg",
+        jpeg,
+        "2020-01-01",
+      );
+      const external = await save(
+        second,
+        "normal",
+        "Foto de otro trabajo.jpg",
+        jpeg,
+        "2020-01-01",
+      );
+      return {
+        first,
+        second,
+        tilted,
+        normal,
+        external,
+        corrupt: await save(
+          first,
+          "medidas",
+          "Prueba de imagen dañada.png",
+          corrupt,
+          "2020-01-03",
+        ),
+      };
+    },
+    await exp.locator("[data-exp-reference]").textContent(),
+  );
+
+  const chooseJob = async (job) => {
+    if (await modal.isVisible()) await close.click();
+    if (await exp.isVisible()) await exp.locator("[data-exp-close]").click();
+    await page
+      .locator('.job-card [data-id="' + job + '"]')
+      .first()
+      .click();
+    assert.equal(await exp.locator("[data-exp-reference]").textContent(), job);
+  };
+  const savePdf = async () => {
+    const pending = page.waitForEvent("download");
+    await result
+      .getByRole("button", { name: "Guardar PDF", exact: true })
+      .click();
+    const file = await pending;
+    const bytes = await fs.readFile(await file.path());
+    assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
+    return bytes;
+  };
+  const resultReady = () =>
+    result.getByRole("button", { name: "Guardar PDF", exact: true }).waitFor();
+  const options = modal.locator(".exp-sheet-photo-list input");
+  await launcher.click();
+  await include.waitFor();
+  assert.equal(await include.isChecked(), true);
+  assert.deepEqual(
+    await options
+      .evaluateAll((list) => list.map((el) => el.getAttribute("aria-label")))
+      .then((list) => list.slice(0, 2)),
+    ["Incluir Medida EXIF.png", "Incluir Prueba de imagen dañada.png"],
+  );
+  assert.equal(await options.count(), 3);
+  assert.equal(
+    await modal.getByText("NOTA_PRIVADA <img>", { exact: true }).count(),
+    1,
+  );
+  assert.equal(
+    await modal.locator(".exp-sheet-photo-description img").count(),
+    0,
+  );
+  for (const index of [0, 1, 2]) await options.nth(index).uncheck();
+  assert.equal(await generate.isDisabled(), true);
+  await modal.getByText(/Selecciona al menos una foto/).waitFor();
+  await include.uncheck();
+  await generate.click();
+  let bytes = await savePdf();
+  assert.doesNotMatch(pageCommands(bytes), /Foto de medidas/);
+  assert.doesNotMatch(bytes.toString("latin1"), /\/Subtype \/Image/);
+  await result.getByRole("button", { name: "Volver a opciones" }).click();
+  assert.equal(await include.isChecked(), false);
+  await include.check();
+  assert.equal(await generate.isDisabled(), true);
+
+  const tilted = modal.getByRole("checkbox", {
+    name: "Incluir Medida EXIF.png",
+    exact: true,
+  });
+  const corrupt = modal.getByRole("checkbox", {
+    name: "Incluir Prueba de imagen dañada.png",
+    exact: true,
+  });
+  await tilted.check();
+  await corrupt.check();
+  await generate.click();
+  await modal.getByText(/No se pudo preparar .*imagen dañada/).waitFor();
+  assert.equal(await result.isVisible(), false);
+  await corrupt.uncheck();
+
+  const tiltedUrl = "**/api/files/" + ids.tilted;
+  const unavailable = async (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: "No disponible" },
+      headers: { "Access-Control-Allow-Origin": "https://paanser.github.io" },
+    });
+  await page.route(tiltedUrl, unavailable);
+  await modal.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await modal.getByText(/No se pudo preparar .*Medida EXIF/).waitFor();
+  await page.unroute(tiltedUrl, unavailable);
+  await modal.getByRole("button", { name: "Reintentar", exact: true }).click();
+  bytes = await savePdf();
+  assert.match(pageCommands(bytes), /Foto de medidas 1 de 1/);
+  assert.doesNotMatch(
+    pageCommands(bytes),
+    /NOTA_PRIVADA|Medida EXIF|\/api\/files/,
+  );
+  assert.match(
+    bytes.toString("latin1"),
+    /\/Subtype \/Image\s+\/Width 80\s+\/Height 140/,
+  );
+
+  await result.getByRole("button", { name: "Volver a opciones" }).click();
+  // Produce a PDF containing two selected images and number them in stable order.
+  await options.nth(2).check();
+  await generate.click();
+  bytes = await savePdf();
+  const commands = pageCommands(bytes);
+  const title1 = commands.indexOf("Foto de medidas 1 de 2");
+  const title2 = commands.indexOf("Foto de medidas 2 de 2");
+  assert.ok(title1 >= 0 && title2 > title1);
+  assert.ok((commands.match(/\/I\d+ Do/g) || []).length >= 2);
+
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 750 });
+    if (await result.isVisible())
+      await result.getByRole("button", { name: "Volver a opciones" }).click();
+    const bounds = await modal.boundingBox();
+    assert.ok(
+      bounds.x >= 0 &&
+        bounds.x + bounds.width <= width &&
+        bounds.y + bounds.height <= 750,
+    );
+    assert.ok(await generate.isVisible());
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "hidden" });
+  assert.equal(
+    await launcher.evaluate((el) => el === document.activeElement),
+    true,
+  );
+
+  const listUrl = "**/api/files";
+  const listOffline = (route) => route.abort("internetdisconnected");
+  await page.route(listUrl, listOffline);
+  await launcher.click();
+  await modal
+    .getByText("No se pudo consultar la lista de fotos de medidas.")
+    .waitFor();
+  await modal.getByRole("button", { name: "Generar sin fotos" }).click();
+  await resultReady();
+  assert.doesNotMatch(pageCommands(await savePdf()), /Foto de medidas/);
+  await page.unroute(listUrl, listOffline);
+  await result.getByRole("button", { name: "Volver a opciones" }).click();
+  await include.waitFor();
+
+  // Hold a selected image response, close, and open another expediente.
+  await modal.locator('[data-sheet-thumb="0"]:visible').waitFor();
+  await options.nth(1).uncheck();
+  await options.nth(2).uncheck();
+  let started, release;
+  const reached = new Promise((resolve) => {
+    started = resolve;
+  });
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const hold = async (route) => {
+    started();
+    await gate;
+    await route.fallback().catch(() => {});
+  };
+  await page.route(tiltedUrl, hold);
+  await generate.click();
+  await reached;
+  await modal.getByText("Preparando foto 1 de 1…").waitFor();
+  assert.equal(await result.isVisible(), false);
+  await chooseJob(ids.second);
+  await launcher.click();
+  await resultReady();
+  release();
+  await page.unroute(tiltedUrl, hold);
+  assert.equal(
+    await generate.isVisible(),
+    false,
+    "Con cero fotos no hay paso de opciones",
+  );
+  assert.doesNotMatch(pageCommands(await savePdf()), /Foto de medidas/);
+
+  await chooseJob(ids.first);
+  await page.evaluate(async (ids) => {
+    await VSStorage.refresh();
+    await VSFiles.refresh();
+    for (const id of [ids.tilted, ids.normal, ids.external, ids.corrupt])
+      await VSFiles.remove("photos", id);
+    await VSStorage.write(
+      VSStorage.keys.trabajos,
+      vidresGetJobs().filter((job) => job.id !== ids.second),
+    );
+    vidresReloadData();
+  }, ids);
+  console.log(
+    "PASS hoja de visita: cero, una y varias fotos, EXIF, PDF real, errores, selección, cancelación y foco",
+  );
+};

@@ -28,7 +28,17 @@
     { op: "h", c: [] },
   ];
   // Vector lines stay visible even when printing without background graphics.
-  function build(job, client = {}, company = {}, measurements = []) {
+
+  function build(
+    job,
+    client = {},
+    company = {},
+    measurements = [],
+    options = {},
+  ) {
+    const { measurePhotos = [] } = options;
+    if (!Array.isArray(measurePhotos))
+      throw Error("Lista de fotos de medidas no válida.");
     const doc = new jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
     const left = 15,
       width = 180,
@@ -91,7 +101,8 @@
     field("Trabajo a realizar", job.descripcion);
     if (text(job.notas).trim()) field("Observaciones", job.notas);
     // A filled sheet uses the available first-page space; blank sheets retain room to write.
-    if (bottom - y < (measurements.length ? 75 : 142)) next();
+    if (bottom - y < (measurements.length || measurePhotos.length ? 75 : 142))
+      next();
     function grid() {
       y += 2;
       doc.text(
@@ -216,6 +227,60 @@
         cursor += height + 2;
       }
       cursor += 3;
+    }
+
+    for (const [index, photo] of measurePhotos.entries()) {
+      const title = `Foto de medidas ${index + 1} de ${measurePhotos.length}`;
+      try {
+        const {
+          dataUrl,
+          format,
+          width: pixelsWide,
+          height: pixelsHigh,
+        } = photo;
+        if (
+          !["JPEG", "PNG"].includes(format) ||
+          typeof dataUrl !== "string" ||
+          !dataUrl.startsWith(
+            "data:image/" + format.toLowerCase() + ";base64,",
+          ) ||
+          ![pixelsWide, pixelsHigh].every(
+            (n) => Number.isSafeInteger(n) && n > 0,
+          )
+        )
+          throw Error("Imagen no válida");
+        const size = doc.getImageProperties(dataUrl);
+        if (
+          size.fileType !== format ||
+          size.width !== pixelsWide ||
+          size.height !== pixelsHigh
+        )
+          throw Error("Dimensiones o formato no válidos");
+
+        const idealHeight = ((width - 10) * pixelsHigh) / pixelsWide;
+        const gapAfterTitle = 5;
+        const available = () =>
+          area.top + area.height - 4 - cursor - gapAfterTitle;
+        if (available() < Math.min(60, idealHeight)) continueGrid();
+        const height = Math.min(idealHeight, available());
+        const imageWidth = (height * pixelsWide) / pixelsHigh;
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(fontSize);
+        doc.setTextColor(30);
+        doc.text(title, left + 5, cursor);
+        doc.addImage(
+          dataUrl,
+          format,
+          left + (width - imageWidth) / 2,
+          cursor + gapAfterTitle,
+          imageWidth,
+          height,
+        );
+        cursor += gapAfterTitle + height + 5;
+      } catch {
+        throw Error(title + ": imagen no válida.");
+      }
     }
     const pages = doc.getNumberOfPages();
     for (let page = 1; page <= pages; page++) {

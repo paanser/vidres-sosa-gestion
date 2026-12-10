@@ -264,11 +264,22 @@ async function checkManualNotice(page, context, full) {
         }),
         env,
       );
-      await route.fulfill({
-        status: r.status,
-        headers: Object.fromEntries(r.headers),
-        body: Buffer.from(await r.arrayBuffer()),
-      });
+
+      try {
+        await route.fulfill({
+          status: r.status,
+          headers: Object.fromEntries(r.headers),
+          body: Buffer.from(await r.arrayBuffer()),
+        });
+      } catch (error) {
+        // Closing the sheet can abort a pending metadata or image GET.
+        if (
+          original.method() !== "GET" ||
+          !/\/api\/files(?:\/|$)/.test(new URL(original.url()).pathname) ||
+          !error.message.includes("Route is already handled")
+        )
+          throw error;
+      }
     },
   );
   await context.addInitScript(() => {
@@ -1775,6 +1786,14 @@ async function checkManualNotice(page, context, full) {
     tabsBeforeSheet,
     "La hoja de visita no desplaza los menús del expediente",
   );
+  const singlePhoto = page.getByRole("checkbox", {
+    name: "Añadir foto de medidas al PDF",
+    exact: true,
+  });
+  await singlePhoto.waitFor();
+  assert.equal(await singlePhoto.isChecked(), true);
+  await page.locator("#exp-sheet-options img").waitFor();
+  await page.getByRole("button", { name: "Generar PDF", exact: true }).click();
   const sheet = page.locator("#exp-sheet-result");
   await sheet
     .getByText(
@@ -1843,6 +1862,7 @@ async function checkManualNotice(page, context, full) {
   console.log(
     "PASS hoja de visita PDF sin desplazar menús, cierre y Escape a 390/768/1440 px",
   );
+  await require("./check-job-sheet-browser.cjs")(page);
   await expTabs.getByRole("tab", { name: "Documentos" }).click();
   await page.locator("[data-exp-new-letter]").click();
   const letterDownload = page.waitForEvent("download");

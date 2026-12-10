@@ -25,25 +25,236 @@
   let current = null,
     tab = "resumen",
     revision = 0;
-  const sheetResult = dialog.querySelector("#exp-sheet-result");
-  const sheetDialog = dialog.querySelector("#exp-sheet-dialog");
+
+  const sheetDialog = dialog.querySelector("#exp-sheet-dialog"),
+    sheetResult = sheetDialog.querySelector("#exp-sheet-result"),
+    sheetStatus = sheetDialog.querySelector("#exp-sheet-status"),
+    sheetRecovery = sheetDialog.querySelector("#exp-sheet-recovery"),
+    sheetOptions = sheetDialog.querySelector("#exp-sheet-options"),
+    sheetInclude = sheetOptions.querySelector("[data-sheet-include]"),
+    sheetPhotoList = sheetOptions.querySelector(".exp-sheet-photo-list"),
+    sheetSelectionMessage = sheetOptions.querySelector(
+      "[data-sheet-selection-message]",
+    ),
+    sheetGenerate = sheetOptions.querySelector("[data-sheet-generate]"),
+    sheetRetry = sheetRecovery.querySelector("[data-sheet-retry]"),
+    sheetOmit = sheetRecovery.querySelector("[data-sheet-omit]");
+  let sheetSession = null;
+
+  function activeSheet(session) {
+    return (
+      sheetSession === session &&
+      dialog.open &&
+      sheetDialog.open &&
+      current === session.job.id
+    );
+  }
+
+  function sheetMessage(message, focus = false) {
+    sheetStatus.textContent = message;
+    sheetStatus.hidden = !message;
+    if (focus && message) sheetStatus.focus();
+  }
+
+  function stopThumbnails(session) {
+    session.thumbnails?.controller.abort();
+    session.thumbnails?.observer.disconnect();
+    session.thumbnails = null;
+  }
+
+  function clearSheet() {
+    if (sheetSession) {
+      stopThumbnails(sheetSession);
+      sheetSession.controller.abort();
+      sheetSession = null;
+    }
+    if (sheetDialog.open) sheetDialog.close();
+    sheetPhotoList.replaceChildren();
+    sheetResult.replaceChildren();
+    sheetOptions.hidden = sheetRecovery.hidden = sheetResult.hidden = true;
+    sheetMessage("");
+  }
+
   sheetDialog.addEventListener("click", (event) => event.stopPropagation());
   sheetDialog.addEventListener("close", (event) => {
     event.stopPropagation();
-    if (!sheetDialog.open) clearSheet();
+    if (sheetDialog.open) return;
+    const session = sheetSession;
+    clearSheet();
+    if (
+      session?.opener.isConnected &&
+      dialog.open &&
+      current === session.job.id
+    )
+      session.opener.focus({ preventScroll: true });
   });
-  function clearSheet() {
-    if (sheetDialog.open) sheetDialog.close();
+
+  function selectPhotos(session) {
+    const choices = session.photos || [];
+    if (!sheetInclude.checked) return [];
+    if (choices.length === 1) return choices;
+    return Array.from(
+      sheetPhotoList.querySelectorAll("input:checked"),
+      (choice) => choices[Number(choice.value)],
+    );
+  }
+
+  function syncSheetSelection(session) {
+    const empty = sheetInclude.checked && !selectPhotos(session).length;
+    sheetPhotoList.closest("fieldset").disabled = !sheetInclude.checked;
+    sheetSelectionMessage.textContent = empty
+      ? "Selecciona al menos una foto o desmarca la opción de añadir fotos."
+      : "";
+    sheetSelectionMessage.hidden = !empty;
+    sheetGenerate.disabled = empty || session.busy;
+  }
+
+  function showThumbnails(session) {
+    stopThumbnails(session);
+    const previews = Array.from(
+      sheetPhotoList.querySelectorAll("[data-sheet-thumb]:not([src])"),
+    );
+    if (!previews.length) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const waiting = new Set();
+    let loading = false;
+    async function next() {
+      if (loading) return;
+      loading = true;
+      try {
+        for (const tile of waiting) {
+          waiting.delete(tile);
+          const element = tile.querySelector("img");
+          if (!activeSheet(session) || signal.aborted) return;
+          observer.unobserve(tile);
+          const placeholder = element.nextElementSibling;
+          try {
+            const photo = session.photos[Number(element.dataset.sheetThumb)];
+            const blob = await VSFiles.measurePhotoBlob(photo, signal);
+            const { dataUrl } = await VSFiles.prepareMeasurePhoto(blob, {
+              thumbnail: true,
+              signal,
+            });
+            if (!activeSheet(session) || signal.aborted) return;
+            element.src = dataUrl;
+            element.hidden = false;
+            placeholder.hidden = true;
+          } catch {
+            if (!activeSheet(session) || signal.aborted) return;
+            placeholder.textContent = "Sin miniatura";
+          }
+        }
+      } finally {
+        loading = false;
+      }
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) waiting.add(entry.target);
+          else waiting.delete(entry.target);
+        }
+        void next();
+      },
+      { root: sheetPhotoList },
+    );
+    session.thumbnails = { controller, observer };
+    // Observe the placeholder tile, whose size is known before the image is loaded.
+    for (const image of previews) observer.observe(image.parentElement);
+  }
+
+  function renderSheetOptions(session, focus = false) {
+    sheetRecovery.hidden = sheetResult.hidden = true;
+    sheetResult.replaceChildren();
+    sheetMessage("");
+    sheetOptions.hidden = false;
+    syncSheetSelection(session);
+    showThumbnails(session);
+    if (focus) sheetInclude.focus();
+  }
+
+  async function loadSheetPhotos(session, focus = false) {
+    session.busy = true;
+    sheetRecovery.hidden = sheetResult.hidden = true;
+    sheetResult.replaceChildren();
+    sheetMessage("Buscando fotos de medidas…", focus);
+    try {
+      const photos = await VSFiles.measurePhotoMetadata(
+        session.job.id,
+        session.controller.signal,
+      );
+      if (!activeSheet(session)) return;
+      session.photos = photos.sort(
+        (a, b) =>
+          String(a.fecha || "").localeCompare(String(b.fecha || "")) ||
+          a.id.localeCompare(b.id),
+      );
+      session.busy = false;
+      if (!photos.length) {
+        void generateSheet(session, false, focus);
+        return;
+      }
+      const multiple = photos.length > 1;
+      sheetInclude.checked = true;
+      sheetOptions.querySelector("[data-sheet-include-label]").textContent =
+        multiple
+          ? "Añadir fotos de medidas al PDF"
+          : "Añadir foto de medidas al PDF";
+      sheetPhotoList.innerHTML = photos
+        .map((photo, index) => {
+          const name = esc(photo.nombre || `Foto de medidas ${index + 1}`);
+          const info = `<span class="exp-sheet-photo-description">
+          <strong>${name}</strong>
+          ${photo.nota ? `<span class="muted">${esc(photo.nota)}</span>` : ""}
+        </span>`;
+          const thumb = `<span class="exp-sheet-thumb">
+          <img data-sheet-thumb="${index}" alt="" hidden />
+          <span aria-hidden="true">${VSUtils.icon("camara")}</span>
+        </span>`;
+          return multiple
+            ? `<label class="exp-sheet-photo"><input type="checkbox" value="${index}" aria-label="Incluir ${name}" checked />${thumb}${info}</label>`
+            : `<div class="exp-sheet-photo">${thumb}${info}</div>`;
+        })
+        .join("");
+      renderSheetOptions(session, focus);
+    } catch {
+      if (!activeSheet(session)) return;
+      session.busy = false;
+      sheetRecovery.hidden = sheetOmit.hidden = false;
+      sheetMessage("No se pudo consultar la lista de fotos de medidas.", focus);
+    }
+  }
+
+  async function generateSheet(session, include, focus = true) {
+    if (!activeSheet(session) || session.busy) return;
+    const selected = include ? selectPhotos(session) : [];
+    if (
+      session.photos?.length &&
+      include &&
+      sheetInclude.checked &&
+      !selected.length
+    )
+      return;
+    session.busy = true;
+    stopThumbnails(session);
+    sheetOptions.hidden = sheetRecovery.hidden = true;
     sheetResult.replaceChildren();
     sheetResult.hidden = true;
-  }
-  function showSheet() {
-    clearSheet();
-    sheetResult.hidden = false;
-    sheetDialog.showModal();
+    sheetMessage("Preparando la hoja de visita…", focus);
+    let readingPhoto = null;
     try {
-      const job = getJob();
-      if (!job) throw Error("El expediente ya no existe.");
+      const { signal } = session.controller;
+      const measurePhotos = [];
+      for (const [index, photo] of selected.entries()) {
+        readingPhoto = photo.nombre || `Foto de medidas ${index + 1}`;
+        sheetMessage(`Preparando foto ${index + 1} de ${selected.length}…`);
+        const blob = await VSFiles.measurePhotoBlob(photo, signal);
+        measurePhotos.push(await VSFiles.prepareMeasurePhoto(blob, { signal }));
+        if (!activeSheet(session)) return;
+      }
+      readingPhoto = null;
+      const { job } = session;
       const client = VSStorage.read("vidres-clientes-v1", []).find(
         (c) =>
           String(c.nombre || "")
@@ -60,6 +271,7 @@
         client,
         company,
         VSStorage.measurements.get().filter((m) => m.trabajo === job.id),
+        { measurePhotos },
       ).output("blob");
       const filename =
         "visita-" + String(job.id).replace(/[^a-z0-9_-]/gi, "-") + ".pdf";
@@ -69,9 +281,69 @@
         file,
         "Tu hoja de visita está lista para compartir como archivo adjunto.",
       );
-    } catch (error) {
-      sheetResult.textContent = "No se pudo preparar la hoja: " + error.message;
+      if (session.photos?.length || session.photos === null) {
+        const back = document.createElement("button");
+        back.type = "button";
+        back.textContent = "Volver a opciones";
+        back.onclick = () =>
+          session.photos
+            ? renderSheetOptions(session, true)
+            : void loadSheetPhotos(session, true);
+        sheetResult.append(back);
+      }
+      sheetResult.hidden = false;
+      sheetMessage("");
+      if (focus) sheetResult.querySelector("button")?.focus();
+    } catch {
+      if (!activeSheet(session)) return;
+      sheetOptions.hidden = !session.photos?.length;
+      sheetRecovery.hidden = false;
+      sheetOmit.hidden = !selected.length;
+      sheetMessage(
+        readingPhoto
+          ? `No se pudo preparar «${readingPhoto}». Puedes reintentar, excluirla o generar sin fotos.`
+          : "No se pudo generar la hoja de visita.",
+        focus,
+      );
+      if (!sheetOptions.hidden) showThumbnails(session);
+    } finally {
+      session.busy = false;
+      if (activeSheet(session) && !sheetOptions.hidden)
+        syncSheetSelection(session);
     }
+  }
+
+  sheetOptions.addEventListener("change", () => {
+    if (sheetSession) syncSheetSelection(sheetSession);
+  });
+  sheetOptions.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (sheetSession) void generateSheet(sheetSession, true);
+  });
+  sheetRetry.addEventListener("click", () => {
+    if (!sheetSession || sheetSession.busy) return;
+    if (sheetSession.photos === null) void loadSheetPhotos(sheetSession, true);
+    else if (!sheetGenerate.disabled || !sheetSession.photos.length)
+      void generateSheet(sheetSession, true);
+    else sheetInclude.focus();
+  });
+  sheetOmit.addEventListener("click", () => {
+    if (sheetSession) void generateSheet(sheetSession, false);
+  });
+
+  function showSheet(opener) {
+    const job = getJob();
+    if (!job) return;
+    clearSheet();
+    const session = {
+      job,
+      opener,
+      photos: null,
+      controller: new AbortController(),
+    };
+    sheetSession = session;
+    sheetDialog.showModal();
+    void loadSheetPhotos(session);
   }
   const photoUrls = new Set();
   let galleryPhotos = [];
@@ -1169,7 +1441,7 @@
     ) {
       await createResponsibilityLetter();
     } else if (b.hasAttribute("data-exp-sheet")) {
-      showSheet();
+      showSheet(b);
     } else if (b.hasAttribute("data-exp-status-open")) {
       const editor = body.querySelector("#exp-status-editor");
       editor.hidden = !editor.hidden;

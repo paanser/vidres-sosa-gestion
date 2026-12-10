@@ -1786,12 +1786,11 @@ async function checkManualNotice(page, context, full) {
     tabsBeforeSheet,
     "La hoja de visita no desplaza los menús del expediente",
   );
-  const singlePhoto = page.getByRole("checkbox", {
-    name: "Añadir foto de medidas al PDF",
-    exact: true,
+  const vectorMode = page.getByRole("radio", {
+    name: /Dibujo vectorizado/,
   });
-  await singlePhoto.waitFor();
-  assert.equal(await singlePhoto.isChecked(), true);
+  await vectorMode.waitFor();
+  assert.equal(await vectorMode.isChecked(), true);
   await page.locator("#exp-sheet-options img").waitFor();
   await page.getByRole("button", { name: "Generar PDF", exact: true }).click();
   const sheet = page.locator("#exp-sheet-result");

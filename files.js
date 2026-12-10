@@ -267,10 +267,7 @@
     }
     return rgba;
   }
-  async function prepareMeasurePhoto(
-    blob,
-    { thumbnail = false, scanner = false, maxSide: customMaxSide, signal } = {},
-  ) {
+  async function decodeMeasureSource(blob, { thumbnail = false, signal } = {}) {
     const bytes = new Uint8Array(
       await blob.slice(0, thumbnail ? 128 : 65536).arrayBuffer(),
     );
@@ -313,6 +310,66 @@
         )
       )
         throw Error("Dimensiones de imagen no válidas.");
+      return {
+        bytes,
+        type,
+        source,
+        originalWidth,
+        originalHeight,
+        drawable: bitmap || image,
+        cleanup() {
+          bitmap?.close();
+          if (url) {
+            signal?.removeEventListener("abort", stopDecode);
+            URL.revokeObjectURL(url);
+          }
+        },
+      };
+    } catch (error) {
+      bitmap?.close();
+      if (url) {
+        signal?.removeEventListener("abort", stopDecode);
+        URL.revokeObjectURL(url);
+      }
+      throw error;
+    }
+  }
+  async function decodeMeasurePhotoPixels(
+    blob,
+    { maxSide = 1100, signal } = {},
+  ) {
+    const decoded = await decodeMeasureSource(blob, { signal });
+    const canvas = document.createElement("canvas");
+    try {
+      const scale = Math.min(
+        1,
+        maxSide / Math.max(decoded.originalWidth, decoded.originalHeight),
+      );
+      const width = Math.max(1, Math.round(decoded.originalWidth * scale));
+      const height = Math.max(1, Math.round(decoded.originalHeight * scale));
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(decoded.drawable, 0, 0, width, height);
+      signal?.throwIfAborted();
+      const imgData = ctx.getImageData(0, 0, width, height);
+      return { rgba: imgData.data, width, height };
+    } finally {
+      canvas.width = canvas.height = 0;
+      decoded.cleanup();
+    }
+  }
+  async function prepareMeasurePhoto(
+    blob,
+    { thumbnail = false, scanner = false, maxSide: customMaxSide, signal } = {},
+  ) {
+    const decoded = await decodeMeasureSource(blob, { thumbnail, signal });
+    try {
+      const { bytes, type, source, originalWidth, originalHeight, drawable } =
+        decoded;
       const useScanner = Boolean(scanner && !thumbnail);
       const maxSide = thumbnail
         ? 160
@@ -333,7 +390,7 @@
           ctx.fillStyle = "#fff";
           ctx.fillRect(0, 0, width, height);
           ctx.imageSmoothingQuality = "high";
-          ctx.drawImage(bitmap || image, 0, 0, width, height);
+          ctx.drawImage(drawable, 0, 0, width, height);
           const imgData = ctx.getImageData(0, 0, width, height);
           scanMeasureInk(imgData.data, width, height);
           signal?.throwIfAborted();
@@ -362,7 +419,7 @@
         ctx.fillStyle = "#fff";
         ctx.fillRect(0, 0, width, height);
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(bitmap || image, 0, 0, width, height);
+        ctx.drawImage(drawable, 0, 0, width, height);
         dataUrl = canvas.toDataURL("image/jpeg", thumbnail ? 0.75 : 0.9);
         canvas.width = canvas.height = 0;
       }
@@ -371,11 +428,7 @@
         throw Error("No se pudo convertir la imagen a JPEG.");
       return { dataUrl, format: "JPEG", width, height };
     } finally {
-      bitmap?.close();
-      if (url) {
-        signal?.removeEventListener("abort", stopDecode);
-        URL.revokeObjectURL(url);
-      }
+      decoded.cleanup();
     }
   }
   window.VSFiles = {
@@ -391,6 +444,7 @@
     measurePhotoMetadata,
     measurePhotoBlob: (item, signal) =>
       readPhotoWithDeadline(signal, 30000, (signal) => getBlob(item, signal)),
+    decodeMeasurePhotoPixels,
     prepareMeasurePhoto,
     scanMeasureInk,
     upload,

@@ -972,17 +972,150 @@
             <button type="button" data-sheet-retry>Reintentar</button>
             <button type="button" data-sheet-omit>Generar sin fotos</button>
           </div>
-          <form id="exp-sheet-options" aria-label="Fotos de medidas" hidden>
-            <label class="exp-sheet-include">
-              <input type="checkbox" data-sheet-include />
-              <span data-sheet-include-label></span>
-            </label>
-            <fieldset class="exp-sheet-photos">
+          <form
+            id="exp-sheet-options"
+            aria-label="Opciones de hoja de visita"
+            hidden
+          >
+            <fieldset class="exp-sheet-modes" data-sheet-modes>
+              <legend>Contenido de la cuadrícula</legend>
+              <label class="exp-sheet-mode-card" data-sheet-mode-card="vector">
+                <input
+                  type="radio"
+                  name="sheet-mode"
+                  value="vector"
+                  data-sheet-mode
+                  checked
+                />
+                <span>
+                  <strong>Dibujo vectorizado</strong>
+                  <small class="muted">
+                    Trazos y números limpios sobre la cuadrícula sin fondo
+                  </small>
+                </span>
+              </label>
+              <label class="exp-sheet-mode-card" data-sheet-mode-card="photo">
+                <input
+                  type="radio"
+                  name="sheet-mode"
+                  value="photo"
+                  data-sheet-mode
+                />
+                <span>
+                  <strong>Foto adjunta</strong>
+                  <small class="muted">
+                    Imagen original o modo escáner + lectura con IA
+                  </small>
+                </span>
+              </label>
+              <label
+                class="exp-sheet-mode-card"
+                data-sheet-mode-card="saved"
+                hidden
+              >
+                <input
+                  type="radio"
+                  name="sheet-mode"
+                  value="saved"
+                  data-sheet-mode
+                />
+                <span>
+                  <strong data-sheet-saved-title>
+                    Medidas y croquis guardados
+                  </strong>
+                  <small class="muted">
+                    Imprime las piezas registradas en el expediente
+                  </small>
+                </span>
+              </label>
+              <label class="exp-sheet-mode-card" data-sheet-mode-card="empty">
+                <input
+                  type="radio"
+                  name="sheet-mode"
+                  value="empty"
+                  data-sheet-mode
+                />
+                <span>
+                  <strong>Cuadrícula vacía</strong>
+                  <small class="muted">
+                    Hoja limpia de 5 mm para apuntar medidas a mano
+                  </small>
+                </span>
+              </label>
+            </fieldset>
+
+            <fieldset class="exp-sheet-photos" data-sheet-photos-group>
               <legend>Fotos disponibles</legend>
               <div class="exp-sheet-photo-list"></div>
             </fieldset>
+
+            <section
+              class="exp-sheet-vector-panel"
+              data-sheet-vector-panel
+              hidden
+              aria-label="Vista previa vectorizada"
+            >
+              <div class="exp-sheet-vector-head">
+                <strong>Vista previa sobre cuadrícula</strong>
+                <div class="exp-sheet-vector-nav" data-vector-nav hidden>
+                  <button
+                    type="button"
+                    data-vector-prev
+                    aria-label="Foto anterior"
+                  >
+                    ‹
+                  </button>
+                  <span data-vector-index>1 / 1</span>
+                  <button
+                    type="button"
+                    data-vector-next
+                    aria-label="Foto siguiente"
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
+              <div class="exp-sheet-vector-stage">
+                <canvas data-vector-preview width="360" height="220"></canvas>
+              </div>
+              <p data-vector-status class="muted" role="status"></p>
+              <div class="exp-sheet-sensitivity">
+                <label for="exp-sheet-sensitivity-input">
+                  <span>Sensibilidad del trazo</span>
+                  <output
+                    data-vector-sensitivity-label
+                    for="exp-sheet-sensitivity-input"
+                  >
+                    Normal (50 %)
+                  </output>
+                </label>
+                <input
+                  id="exp-sheet-sensitivity-input"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value="50"
+                  data-vector-sensitivity
+                />
+                <div
+                  class="exp-sheet-presets"
+                  role="group"
+                  aria-label="Ajustes rápidos de sensibilidad"
+                >
+                  <button type="button" data-vector-preset="25">
+                    Limpiar papel
+                  </button>
+                  <button type="button" data-vector-preset="50">Normal</button>
+                  <button type="button" data-vector-preset="80">
+                    Lápiz flojo
+                  </button>
+                </div>
+              </div>
+            </section>
+
             <div class="exp-sheet-print-settings" data-sheet-print-settings>
-              <label class="exp-sheet-size-label">
+              <label class="exp-sheet-size-label" data-sheet-size-wrap>
                 Tamaño en la cuadrícula
                 <select data-sheet-photo-size>
                   <option value="small">Pequeña (compacta)</option>
@@ -990,11 +1123,18 @@
                   <option value="large">Grande (ancho completo)</option>
                 </select>
               </label>
-              <label class="exp-sheet-scanner">
+              <label class="exp-sheet-scanner" data-sheet-scanner-wrap>
                 <input type="checkbox" data-sheet-scanner />
                 <span>Modo escáner (solo tinta de boli sobre cuadrícula)</span>
               </label>
+              <label class="exp-sheet-scanner" data-sheet-measures-wrap hidden>
+                <input type="checkbox" data-sheet-include-measures checked />
+                <span data-sheet-measures-label>
+                  Incluir también piezas guardadas del expediente
+                </span>
+              </label>
             </div>
+
             <div data-sheet-ai-ready class="exp-sheet-ai-ready" hidden>
               <span>Notas revisadas listas para incluir en la cuadrícula.</span>
               <button type="button" data-sheet-ai-edit>Editar notas</button>
@@ -1172,8 +1312,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261210-pdf-escaner-ia"></script>
-    <script src="pwa.js?v=20261210-pdf-escaner-ia"></script>
-    <script src="loader.js?v=20261210-pdf-escaner-ia"></script>
+    <script src="auth.js?v=20261210-hoja-visita-vectorial"></script>
+    <script src="pwa.js?v=20261210-hoja-visita-vectorial"></script>
+    <script src="loader.js?v=20261210-hoja-visita-vectorial"></script>
   </body>
 </html>

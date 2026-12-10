@@ -45,7 +45,7 @@ jobs:
       - name: Preparar archivos públicos
         run: |
           mkdir public
-          cp index.html styles.css manifest.json version.json loader.js auth.js users.js migration.js ui.js utils.js storage.js calculations.js files.js backup.js material-catalog.js supplier-order-schema.js supplier-orders.js materials.js tariffs.js tools.js brand-logo.js quote-pdf.js milestones.js facturadirecta.js quote-documents.js quote-list.js quotes.js sketch.js job-measures.js app-home.js app-measurements.js app.js ai-config.js voice.js enhancements.js job-sheet-pdf.js expediente.js operations-model.js operations.js pwa.js sw.js public/
+          cp index.html styles.css manifest.json version.json loader.js auth.js users.js migration.js ui.js utils.js storage.js calculations.js files.js backup.js material-catalog.js supplier-order-schema.js supplier-orders.js materials.js tariffs.js tools.js brand-logo.js quote-pdf.js milestones.js facturadirecta.js quote-documents.js quote-list.js quotes.js sketch.js job-measures.js app-home.js app-measurements.js app.js ai-config.js voice.js enhancements.js measure-vector.js job-sheet-pdf.js expediente.js operations-model.js operations.js pwa.js sw.js public/
           mkdir public/vendor
           cp vendor/jspdf.umd.min.js vendor/jspdf.plugin.autotable.min.js vendor/jspdf-LICENSE.txt vendor/jspdf-autotable-LICENSE.txt vendor/inter-latin-variable.woff2 vendor/inter-LICENSE.txt vendor/README.md public/vendor/
           cp -R icons public/icons
@@ -98,7 +98,7 @@ jobs:
           if (emptyLogin.status !== 400 || emptyLogin.headers.get("access-control-allow-origin") !== origin) throw Error("La ruta de inicio de sesión no respondió como se esperaba (" + emptyLogin.status + ")");
           const unknownSession = await fetch(auth, { headers: { Origin: origin, Authorization: "Bearer " + randomBytes(32).toString("hex") }, signal: AbortSignal.timeout(15000) });
           if (unknownSession.status !== 401 || unknownSession.headers.get("access-control-allow-origin") !== origin) throw Error("La comprobación de sesión con la base de datos ha fallado (" + unknownSession.status + ")");
-          for (const asset of ["supplier-order-schema.js", "supplier-orders.js", "operations.js", "operations-model.js", "milestones.js", "job-sheet-pdf.js", "ui.js", "app-home.js", "app-measurements.js", "quote-documents.js", "quote-list.js"]) {
+          for (const asset of ["supplier-order-schema.js", "supplier-orders.js", "operations.js", "operations-model.js", "milestones.js", "measure-vector.js", "job-sheet-pdf.js", "ui.js", "app-home.js", "app-measurements.js", "quote-documents.js", "quote-list.js"]) {
             const response = await fetch(base + asset + "?v=" + revision, { signal: AbortSignal.timeout(15000) });
             if (!response.ok || !(response.headers.get("content-type") || "").includes("javascript")) throw Error("Recurso público ausente: " + asset);
           }

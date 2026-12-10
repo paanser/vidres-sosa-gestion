@@ -58,6 +58,7 @@ function loadAsset(element, start, label) {
     "app",
     "voice",
     "enhancements",
+    "measure-vector",
     "job-sheet-pdf",
     "expediente",
     "operations",

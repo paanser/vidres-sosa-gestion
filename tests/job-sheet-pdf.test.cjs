@@ -403,3 +403,179 @@ test("cleanNotes pinta las notas transcritas revisadas dentro de la cuadrícula 
   });
   assert.ok(longDoc.getNumberOfPages() >= 2);
 });
+
+const VSMeasureVector = require("../measure-vector.js");
+
+function makeSynthImage(w, h, paintFn) {
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const bg = Math.round(130 + (x / w) * 105);
+      rgba[i] = bg;
+      rgba[i + 1] = bg;
+      rgba[i + 2] = bg;
+      rgba[i + 3] = 255;
+      paintFn?.(rgba, x, y, i, w, h);
+    }
+  }
+  return rgba;
+}
+
+test("VSMeasureVector extrae contornos y huecos sobre degradado e ignora motas", () => {
+  const w = 120;
+  const h = 100;
+  const rgba = makeSynthImage(w, h, (buf, x, y, i) => {
+    // Mota aislada de 1 px
+    if (x === 10 && y === 10) {
+      buf[i] = buf[i + 1] = buf[i + 2] = 20;
+    }
+    // Rectángulo hueco (marco) de 4 px de grosor
+    const inOuter = x >= 30 && x <= 80 && y >= 25 && y <= 75;
+    const inInner = x >= 35 && x <= 75 && y >= 30 && y <= 70;
+    if (inOuter && !inInner) {
+      buf[i] = 25;
+      buf[i + 1] = 35;
+      buf[i + 2] = 110;
+    }
+  });
+  const drawing = VSMeasureVector.vectorizeRgba(rgba, w, h, {
+    sensitivity: 50,
+  });
+  assert.equal(drawing.kind, "contours");
+  assert.ok(
+    drawing.paths.length >= 2,
+    "Debe extraer contorno exterior y hueco interior",
+  );
+  assert.ok(drawing.bounds.minX >= 25 && drawing.bounds.maxX <= 85);
+});
+
+test("VSMeasureVector detecta lápiz flojo al subir la sensibilidad", () => {
+  const w = 100;
+  const h = 80;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      let val = 210;
+      if (x >= 25 && x <= 75 && y >= 36 && y <= 40) val = 190; // trazo tenue sobre fondo 210
+      rgba[i] = rgba[i + 1] = rgba[i + 2] = val;
+      rgba[i + 3] = 255;
+    }
+  }
+  const field = VSMeasureVector.buildInkField(rgba, w, h);
+  const low = VSMeasureVector.vectorizeField(field, { sensitivity: 20 });
+  const high = VSMeasureVector.vectorizeField(field, { sensitivity: 80 });
+  assert.equal(low.paths.length, 0);
+  assert.ok(high.paths.length >= 1);
+});
+
+test("VSMeasureVector respeta techo de vértices y descarta mancha sólida de borde", () => {
+  const w = 120;
+  const h = 100;
+  const ink = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      // Mancha sólida tocando el borde izquierdo (> 8% del área)
+      if (x <= 30 && y <= 50) ink[y * w + x] = 200;
+      // Marco hueco interior en x >= 60
+      const inOuter = x >= 60 && x <= 100 && y >= 30 && y <= 70;
+      const inInner = x >= 65 && x <= 95 && y >= 35 && y <= 65;
+      if (inOuter && !inInner) ink[y * w + x] = 200;
+    }
+  }
+  const drawing = VSMeasureVector.vectorizeField(
+    { width: w, height: h, ink },
+    { sensitivity: 50, maxVertices: 200 },
+  );
+  assert.ok(drawing.vertexCount <= 200);
+  assert.ok(drawing.paths.length >= 1);
+  // El marco interior (x >= 60) debe sobrevivir tras descartar la mancha del borde (x <= 30)
+  assert.ok(drawing.bounds.minX >= 50);
+});
+
+test("VSJobSheetPDF.build dibuja vectorDrawings con f* sin /Subtype /Image, respeta photoSize y pagina", () => {
+  const makeDrawing = (w, h) => ({
+    kind: "contours",
+    width: w,
+    height: h,
+    bounds: { minX: 10, minY: 10, maxX: w - 10, maxY: h - 10 },
+    paths: [
+      [
+        [10, 10],
+        [w - 10, 10],
+        [w - 10, h - 10],
+        [10, h - 10],
+      ],
+    ],
+  });
+  const docSmall = build({ id: "VEC-S" }, {}, {}, [], {
+    vectorDrawings: [makeDrawing(400, 300)],
+    photoSize: "small",
+  });
+  const docLarge = build({ id: "VEC-L" }, {}, {}, [], {
+    vectorDrawings: [makeDrawing(400, 300)],
+    photoSize: "large",
+  });
+  const pdfSmall = docSmall.output();
+  const cmdSmall = docSmall.internal.pages[1].join("\n");
+  assert.ok(!pdfSmall.includes("/Subtype /Image"));
+  assert.ok(cmdSmall.includes("f*"));
+  assert.ok(cmdSmall.includes("Dibujo de medidas 1 de 1"));
+  assert.ok(docLarge.output("arraybuffer").byteLength < 120000);
+
+  // Varios dibujos grandes deben paginar con continueGrid()
+  const multiDoc = build({ id: "VEC-M" }, {}, {}, [], {
+    vectorDrawings: [
+      makeDrawing(400, 350),
+      makeDrawing(400, 350),
+      makeDrawing(400, 350),
+    ],
+    photoSize: "large",
+  });
+  assert.ok(multiDoc.getNumberOfPages() >= 2);
+});
+
+test("gridMode empty omite piezas guardadas, notas y dibujos dejando cuadrícula limpia", () => {
+  const doc = build(
+    { id: "EMPTY-1" },
+    {},
+    {},
+    [
+      {
+        ancho: 100,
+        alto: 80,
+        cantidad: 1,
+        tipo: "Templado",
+        croquis: { notes: "CROQUIS_OCULTO" },
+      },
+    ],
+    {
+      gridMode: "empty",
+      cleanNotes: "NOTA_OCULTA",
+    },
+  );
+  const commands = doc.internal.pages.flat().join("\n");
+  const pdf = doc.output();
+  assert.ok(!commands.includes("Pieza 1"));
+  assert.ok(!commands.includes("CROQUIS_OCULTO"));
+  assert.ok(!commands.includes("NOTA_OCULTA"));
+  assert.ok(!pdf.includes("/Subtype /Image"));
+  assert.ok(commands.includes("MEDIDAS, CROQUIS Y ANOTACIONES"));
+});
+
+test("VSJobSheetPDF.build valida vectorDrawings y gridMode de forma defensiva", () => {
+  assert.throws(
+    () => build({ id: "ERR-1" }, {}, {}, [], { gridMode: "otro" }),
+    /Modo de cuadrícula no válido/,
+  );
+  assert.throws(
+    () =>
+      build({ id: "ERR-2" }, {}, {}, [], {
+        vectorDrawings: [
+          { kind: "contours", width: 100, height: 100, paths: [] },
+        ],
+      }),
+    /dibujo vectorial no válido/,
+  );
+});

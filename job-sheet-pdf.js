@@ -38,11 +38,17 @@
   ) {
     const {
       measurePhotos = [],
+      vectorDrawings = [],
+      gridMode = "content",
       photoSize = "large",
       cleanNotes = "",
     } = options;
+    if (!["content", "empty"].includes(gridMode))
+      throw Error("Modo de cuadrícula no válido.");
     if (!Array.isArray(measurePhotos))
       throw Error("Lista de fotos de medidas no válida.");
+    if (!Array.isArray(vectorDrawings))
+      throw Error("Lista de dibujos vectoriales no válida.");
     const PHOTO_SIZES = {
       small: { maxWidth: 95, maxHeight: 55, minBreakHeight: 35 },
       medium: { maxWidth: 135, maxHeight: 85, minBreakHeight: 50 },
@@ -50,9 +56,15 @@
     };
     const photoPreset = PHOTO_SIZES[photoSize];
     if (!photoPreset) throw Error("Tamaño de foto no válido.");
-    const trimmedNotes = String(cleanNotes || "")
-      .replace(/\t/g, " ")
-      .trim();
+    const isEmptyGrid = gridMode === "empty";
+    const activeMeasurements = isEmptyGrid ? [] : measurements;
+    const activeMeasurePhotos = isEmptyGrid ? [] : measurePhotos;
+    const activeVectorDrawings = isEmptyGrid ? [] : vectorDrawings;
+    const trimmedNotes = isEmptyGrid
+      ? ""
+      : String(cleanNotes || "")
+          .replace(/\t/g, " ")
+          .trim();
     const doc = new jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
     const left = 15,
       width = 180,
@@ -117,7 +129,12 @@
     // A filled sheet uses the available first-page space; blank sheets retain room to write.
     if (
       bottom - y <
-      (measurements.length || measurePhotos.length || trimmedNotes ? 75 : 142)
+      (activeMeasurements.length ||
+      activeMeasurePhotos.length ||
+      activeVectorDrawings.length ||
+      trimmedNotes
+        ? 75
+        : 142)
     )
       next();
     function grid() {
@@ -168,7 +185,7 @@
     const fontSize = 9;
     const lineHeight = 4;
     doc.setFontSize(fontSize);
-    const pieces = measurements.map((piece, index) => {
+    const pieces = activeMeasurements.map((piece, index) => {
       const details = [
         piece.ancho != null && piece.ancho !== ""
           ? `Ancho: ${piece.ancho} cm`
@@ -266,8 +283,109 @@
       cursor += 3;
     }
 
-    for (const [index, photo] of measurePhotos.entries()) {
-      const title = `Foto de medidas ${index + 1} de ${measurePhotos.length}`;
+    const vectorApi =
+      activeVectorDrawings.length &&
+      (typeof module !== "undefined" && module.exports
+        ? require("./measure-vector.js")
+        : window.VSMeasureVector);
+    for (const [index, drawing] of activeVectorDrawings.entries()) {
+      const title = `Dibujo de medidas ${index + 1} de ${activeVectorDrawings.length}`;
+      if (
+        !drawing ||
+        drawing.kind !== "contours" ||
+        !Number.isSafeInteger(drawing.width) ||
+        drawing.width <= 0 ||
+        !Number.isSafeInteger(drawing.height) ||
+        drawing.height <= 0 ||
+        !Array.isArray(drawing.paths) ||
+        !drawing.paths.length
+      )
+        throw Error(title + ": dibujo vectorial no válido.");
+      for (const path of drawing.paths) {
+        if (
+          !Array.isArray(path) ||
+          path.length < 3 ||
+          path.some(
+            (pt) =>
+              !Array.isArray(pt) ||
+              pt.length < 2 ||
+              !Number.isFinite(pt[0]) ||
+              !Number.isFinite(pt[1]),
+          )
+        )
+          throw Error(title + ": trazos vectoriales no válidos.");
+      }
+
+      const cropTop =
+        drawing.bounds &&
+        Number.isFinite(drawing.bounds.minY) &&
+        Number.isFinite(drawing.bounds.maxY) &&
+        drawing.bounds.maxY > drawing.bounds.minY
+          ? Math.max(0, Math.min(drawing.bounds.minY, drawing.height - 1))
+          : 0;
+      const cropBottom =
+        drawing.bounds &&
+        Number.isFinite(drawing.bounds.minY) &&
+        Number.isFinite(drawing.bounds.maxY) &&
+        drawing.bounds.maxY > drawing.bounds.minY
+          ? Math.max(cropTop + 1, Math.min(drawing.bounds.maxY, drawing.height))
+          : drawing.height;
+      const cropHeight = cropBottom - cropTop;
+
+      const baseScale = Math.min(
+        photoPreset.maxWidth / drawing.width,
+        photoPreset.maxHeight / drawing.height,
+      );
+      const idealHeight = cropHeight * baseScale;
+      const gapAfterTitle = 5;
+      const available = () =>
+        area.top + area.height - 4 - cursor - gapAfterTitle;
+      if (available() < Math.min(photoPreset.minBreakHeight, idealHeight))
+        continueGrid();
+      const drawHeight = Math.min(idealHeight, available());
+      const scale = drawHeight / cropHeight;
+      const drawWidth = drawing.width * scale;
+      const offsetX = left + (width - drawWidth) / 2;
+      const offsetY = cursor + gapAfterTitle;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(fontSize);
+      doc.setTextColor(30);
+      doc.text(title, left + 5, cursor);
+
+      const batches = vectorApi.batchPathsForPdf(drawing.paths, 4000);
+      doc.saveGraphicsState();
+      doc.setFillColor(24, 32, 30);
+      for (const batch of batches) {
+        const ops = [];
+        for (const path of batch) {
+          ops.push({
+            op: "m",
+            c: [
+              offsetX + path[0][0] * scale,
+              offsetY + (path[0][1] - cropTop) * scale,
+            ],
+          });
+          for (let i = 1; i < path.length; i++) {
+            ops.push({
+              op: "l",
+              c: [
+                offsetX + path[i][0] * scale,
+                offsetY + (path[i][1] - cropTop) * scale,
+              ],
+            });
+          }
+          ops.push({ op: "h", c: [] });
+        }
+        doc.path(ops);
+        doc.fillEvenOdd();
+      }
+      doc.restoreGraphicsState();
+      cursor += gapAfterTitle + drawHeight + 5;
+    }
+
+    for (const [index, photo] of activeMeasurePhotos.entries()) {
+      const title = `Foto de medidas ${index + 1} de ${activeMeasurePhotos.length}`;
       try {
         const {
           dataUrl,

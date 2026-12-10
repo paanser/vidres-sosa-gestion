@@ -1,6 +1,8 @@
 "use strict";
 const RELEASE = "__BUILD_VERSION__";
-const VERSION = RELEASE.startsWith("__") ? "20261210-pdf-escaner-ia" : RELEASE;
+const VERSION = RELEASE.startsWith("__")
+  ? "20261210-hoja-visita-vectorial"
+  : RELEASE;
 const PREFIX = "vidres-sosa:" + self.registration.scope + ":",
   CACHE = PREFIX + VERSION;
 const ASSETS = [
@@ -43,6 +45,7 @@ const ASSETS = [
   "ai-config.js",
   "voice.js",
   "enhancements.js",
+  "measure-vector.js",
   "job-sheet-pdf.js",
   "expediente.js",
   "operations-model.js",

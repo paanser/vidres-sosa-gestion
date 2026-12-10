@@ -24,6 +24,7 @@ on:
       - scripts/check-operations-browser.cjs
       - operations.js
       - expediente.js
+      - measure-vector.js
       - job-sheet-pdf.js
       - utils.js
       - quote-pdf.js
@@ -64,6 +65,7 @@ on:
       - scripts/check-operations-browser.cjs
       - operations.js
       - expediente.js
+      - measure-vector.js
       - job-sheet-pdf.js
       - utils.js
       - quote-pdf.js

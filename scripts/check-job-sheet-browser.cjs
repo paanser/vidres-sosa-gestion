@@ -28,10 +28,9 @@ module.exports = async function checkJobSheetPhotos(page) {
     name: "Generar PDF",
     exact: true,
   });
-  const include = modal.getByRole("checkbox", {
-    name: "Añadir fotos de medidas al PDF",
-    exact: true,
-  });
+  const vectorMode = modal.getByRole("radio", { name: /Dibujo vectorizado/ });
+  const photoMode = modal.getByRole("radio", { name: /Foto adjunta/ });
+  const emptyMode = modal.getByRole("radio", { name: /Cuadrícula vacía/ });
   const ids = await page.evaluate(
     async (first) => {
       const currentJob = vidresGetJobs().find((job) => job.id === first);
@@ -142,8 +141,10 @@ module.exports = async function checkJobSheetPhotos(page) {
     result.getByRole("button", { name: "Guardar PDF", exact: true }).waitFor();
   const options = modal.locator(".exp-sheet-photo-list input");
   await launcher.click();
-  await include.waitFor();
-  assert.equal(await include.isChecked(), true);
+  await vectorMode.waitFor();
+  assert.equal(await vectorMode.isChecked(), true);
+  assert.equal(await photoMode.isVisible(), true);
+  assert.equal(await emptyMode.isVisible(), true);
   assert.deepEqual(
     await options
       .evaluateAll((list) => list.map((el) => el.getAttribute("aria-label")))
@@ -159,18 +160,58 @@ module.exports = async function checkJobSheetPhotos(page) {
     await modal.locator(".exp-sheet-photo-description img").count(),
     0,
   );
-  for (const index of [0, 1, 2]) await options.nth(index).uncheck();
-  assert.equal(await generate.isDisabled(), true);
-  await modal.getByText(/Selecciona al menos una foto/).waitFor();
-  await include.uncheck();
+
+  // Vista previa vectorizada y sensibilidad
+  await modal
+    .locator("[data-vector-status]")
+    .getByText(/contornos detectados/)
+    .waitFor();
+  const hasInkPixels = await modal
+    .locator("[data-vector-preview]")
+    .evaluate((canvas) => {
+      const data = canvas
+        .getContext("2d")
+        .getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] < 60 && data[i + 1] < 60 && data[i + 2] < 60) return true;
+      }
+      return false;
+    });
+  assert.equal(hasInkPixels, true);
+  await modal.getByRole("button", { name: "Lápiz flojo" }).click();
+  await modal
+    .locator("[data-vector-sensitivity-label]")
+    .getByText("Lápiz flojo (80 %)")
+    .waitFor();
+
+  // Generar PDF vectorial con Medida EXIF.png
+  await options.nth(1).uncheck();
+  await options.nth(2).uncheck();
   await generate.click();
   let bytes = await savePdf();
-  assert.doesNotMatch(pageCommands(bytes), /Foto de medidas/);
+  assert.match(pageCommands(bytes), /Dibujo de medidas 1 de 1/);
+  assert.match(pageCommands(bytes), /\bf\*/);
+  assert.doesNotMatch(bytes.toString("latin1"), /\/Subtype \/Image/);
+  assert.doesNotMatch(
+    pageCommands(bytes),
+    /NOTA_PRIVADA|Medida EXIF|\/api\/files/,
+  );
+  await result.getByRole("button", { name: "Volver a opciones" }).click();
+  await vectorMode.waitFor();
+
+  // Cuadrícula vacía
+  await emptyMode.check();
+  await generate.click();
+  bytes = await savePdf();
+  assert.doesNotMatch(pageCommands(bytes), /Foto de medidas|Dibujo de medidas/);
   assert.doesNotMatch(bytes.toString("latin1"), /\/Subtype \/Image/);
   await result.getByRole("button", { name: "Volver a opciones" }).click();
-  assert.equal(await include.isChecked(), false);
-  await include.check();
+
+  // Cambiar a Foto adjunta y probar validación de selección vacía
+  await photoMode.check();
+  await options.nth(0).uncheck();
   assert.equal(await generate.isDisabled(), true);
+  await modal.getByText(/Selecciona al menos una foto/).waitFor();
 
   const tilted = modal.getByRole("checkbox", {
     name: "Incluir Medida EXIF.png",
@@ -243,7 +284,8 @@ module.exports = async function checkJobSheetPhotos(page) {
 
   // Pruebas de tamaño de foto, modo escáner e IA sobre ids.first.
   await launcher.click();
-  await include.waitFor();
+  await photoMode.waitFor();
+  await photoMode.check();
   const sizeSelect = modal.locator("[data-sheet-photo-size]");
   const scannerCheck = modal.locator("[data-sheet-scanner]");
   assert.equal(await sizeSelect.inputValue(), "medium");
@@ -256,7 +298,7 @@ module.exports = async function checkJobSheetPhotos(page) {
   const scannerPdf = await savePdf();
   assert.match(scannerPdf.toString("latin1"), /\/SMask/);
   await result.getByRole("button", { name: "Volver a opciones" }).click();
-  await include.waitFor();
+  await vectorMode.waitFor();
 
   const checkDialogViewport = async (width, height) => {
     await page.setViewportSize({ width, height });
@@ -341,6 +383,21 @@ module.exports = async function checkJobSheetPhotos(page) {
   await page.keyboard.press("Escape");
   await modal.waitFor({ state: "hidden" });
 
+  // Con pieza guardada en Mediciones, Cuadrícula vacía omite Pieza 1.
+  await launcher.click();
+  await emptyMode.waitFor();
+  await emptyMode.check();
+  await generate.click();
+  await resultReady();
+  const emptyWithPiecesPdf = await savePdf();
+  assert.doesNotMatch(pageCommands(emptyWithPiecesPdf), /Pieza 1/);
+  assert.doesNotMatch(
+    emptyWithPiecesPdf.toString("latin1"),
+    /\/Subtype \/Image/,
+  );
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "hidden" });
+
   const listUrl = "**/api/files";
   const listOffline = (route) => route.abort("internetdisconnected");
   await page.route(listUrl, listOffline);
@@ -353,9 +410,10 @@ module.exports = async function checkJobSheetPhotos(page) {
   assert.doesNotMatch(pageCommands(await savePdf()), /Foto de medidas/);
   await page.unroute(listUrl, listOffline);
   await result.getByRole("button", { name: "Volver a opciones" }).click();
-  await include.waitFor();
+  await vectorMode.waitFor();
 
   // Hold a selected image response, close, and open another expediente.
+  await photoMode.check();
   await modal.locator('[data-sheet-thumb="0"]:visible').waitFor();
   await options.nth(1).uncheck();
   await options.nth(2).uncheck();

@@ -31,10 +31,50 @@
     sheetStatus = sheetDialog.querySelector("#exp-sheet-status"),
     sheetRecovery = sheetDialog.querySelector("#exp-sheet-recovery"),
     sheetOptions = sheetDialog.querySelector("#exp-sheet-options"),
-    sheetInclude = sheetOptions.querySelector("[data-sheet-include]"),
+    sheetModeInputs = Array.from(
+      sheetOptions.querySelectorAll("[data-sheet-mode]"),
+    ),
+    sheetModeCards = {
+      vector: sheetOptions.querySelector('[data-sheet-mode-card="vector"]'),
+      photo: sheetOptions.querySelector('[data-sheet-mode-card="photo"]'),
+      saved: sheetOptions.querySelector('[data-sheet-mode-card="saved"]'),
+      empty: sheetOptions.querySelector('[data-sheet-mode-card="empty"]'),
+    },
+    sheetSavedTitle = sheetOptions.querySelector("[data-sheet-saved-title]"),
+    sheetPhotosGroup = sheetOptions.querySelector("[data-sheet-photos-group]"),
     sheetPhotoList = sheetOptions.querySelector(".exp-sheet-photo-list"),
+    sheetVectorPanel = sheetOptions.querySelector("[data-sheet-vector-panel]"),
+    sheetVectorNav = sheetOptions.querySelector("[data-vector-nav]"),
+    sheetVectorPrev = sheetOptions.querySelector("[data-vector-prev]"),
+    sheetVectorNext = sheetOptions.querySelector("[data-vector-next]"),
+    sheetVectorIndex = sheetOptions.querySelector("[data-vector-index]"),
+    sheetVectorPreview = sheetOptions.querySelector("[data-vector-preview]"),
+    sheetVectorStatus = sheetOptions.querySelector("[data-vector-status]"),
+    sheetVectorSensitivity = sheetOptions.querySelector(
+      "[data-vector-sensitivity]",
+    ),
+    sheetVectorSensitivityLabel = sheetOptions.querySelector(
+      "[data-vector-sensitivity-label]",
+    ),
+    sheetVectorPresets = Array.from(
+      sheetOptions.querySelectorAll("[data-vector-preset]"),
+    ),
+    sheetPrintSettings = sheetOptions.querySelector(
+      "[data-sheet-print-settings]",
+    ),
+    sheetSizeWrap = sheetOptions.querySelector("[data-sheet-size-wrap]"),
     sheetPhotoSize = sheetOptions.querySelector("[data-sheet-photo-size]"),
+    sheetScannerWrap = sheetOptions.querySelector("[data-sheet-scanner-wrap]"),
     sheetScanner = sheetOptions.querySelector("[data-sheet-scanner]"),
+    sheetMeasuresWrap = sheetOptions.querySelector(
+      "[data-sheet-measures-wrap]",
+    ),
+    sheetIncludeMeasures = sheetOptions.querySelector(
+      "[data-sheet-include-measures]",
+    ),
+    sheetMeasuresLabel = sheetOptions.querySelector(
+      "[data-sheet-measures-label]",
+    ),
     sheetReadAi = sheetOptions.querySelector("[data-sheet-read-ai]"),
     sheetAiReady = sheetOptions.querySelector("[data-sheet-ai-ready]"),
     sheetAiEdit = sheetOptions.querySelector("[data-sheet-ai-edit]"),
@@ -78,9 +118,41 @@
     session.thumbnails = null;
   }
 
+  function getSheetMode() {
+    const checked = sheetModeInputs.find((input) => input.checked);
+    return checked ? checked.value : "vector";
+  }
+
+  function setSheetMode(mode) {
+    for (const input of sheetModeInputs) input.checked = input.value === mode;
+  }
+
+  function updateSensitivityUi(rawValue) {
+    const val = Math.max(0, Math.min(100, Math.round(Number(rawValue) || 50)));
+    sheetVectorSensitivity.value = String(val);
+    sheetVectorSensitivityLabel.textContent =
+      val === 25
+        ? "Limpiar papel (25 %)"
+        : val === 50
+          ? "Normal (50 %)"
+          : val === 80
+            ? "Lápiz flojo (80 %)"
+            : `${val} %`;
+    for (const btn of sheetVectorPresets) {
+      btn.setAttribute(
+        "aria-pressed",
+        String(Number(btn.dataset.vectorPreset) === val),
+      );
+    }
+  }
+
   function clearSheet() {
     if (sheetSession) {
       stopThumbnails(sheetSession);
+      clearTimeout(sheetSession.vectorTimer);
+      sheetSession.vectorController?.abort();
+      sheetSession.inkFields?.clear();
+      sheetSession.vectors?.clear();
       sheetSession.controller.abort();
       sheetSession = null;
     }
@@ -96,6 +168,13 @@
     sheetAiOmitRaw.checked = false;
     sheetPhotoSize.value = "medium";
     sheetScanner.checked = false;
+    sheetIncludeMeasures.checked = true;
+    setSheetMode("vector");
+    updateSensitivityUi(50);
+    sheetVectorStatus.textContent = "";
+    sheetVectorNav.hidden = true;
+    sheetVectorPanel.hidden = true;
+    VSMeasureVector.renderPreview(sheetVectorPreview, null);
     sheetAiReady.hidden = true;
     sheetOptions.hidden =
       sheetRecovery.hidden =
@@ -120,9 +199,10 @@
   });
 
   function selectPhotos(session) {
+    const mode = getSheetMode();
+    if (mode === "empty" || mode === "saved") return [];
     const choices = session.photos || [];
-    if (!sheetInclude.checked) return [];
-    if (choices.length === 1) return choices;
+    if (choices.length <= 1) return choices;
     return Array.from(
       sheetPhotoList.querySelectorAll("input:checked"),
       (choice) => choices[Number(choice.value)],
@@ -130,18 +210,121 @@
   }
 
   function syncSheetSelection(session) {
+    const mode = getSheetMode();
+    const hasPhotos = Boolean(session.photos?.length);
     const selectedCount = selectPhotos(session).length;
-    const empty = sheetInclude.checked && !selectedCount;
-    sheetPhotoList.closest("fieldset").disabled = !sheetInclude.checked;
-    sheetPhotoSize.disabled = !sheetInclude.checked;
-    sheetScanner.disabled = !sheetInclude.checked;
+    const needsPhoto = mode === "vector" || mode === "photo";
+    const empty = needsPhoto && hasPhotos && !selectedCount;
+    sheetPhotosGroup.hidden = !hasPhotos || !needsPhoto;
+    sheetPhotosGroup.disabled = !needsPhoto;
+    sheetVectorPanel.hidden = !hasPhotos || mode !== "vector";
+    sheetPrintSettings.hidden = mode === "empty" || mode === "saved";
+    sheetSizeWrap.hidden = !needsPhoto;
+    sheetScannerWrap.hidden = mode !== "photo";
+    sheetMeasuresWrap.hidden = !(
+      hasPhotos &&
+      session.savedCount > 0 &&
+      needsPhoto
+    );
     sheetSelectionMessage.textContent = empty
-      ? "Selecciona al menos una foto o desmarca la opción de añadir fotos."
+      ? "Selecciona al menos una foto o cambia a Cuadrícula vacía."
       : "";
     sheetSelectionMessage.hidden = !empty;
-    sheetGenerate.disabled = empty || session.busy;
+    sheetGenerate.disabled =
+      empty ||
+      session.busy ||
+      (mode === "vector" && session.vectorEmpty === true);
+    sheetReadAi.hidden = !hasPhotos;
     sheetReadAi.disabled = !selectedCount || session.busy;
-    sheetAiReady.hidden = !String(session.cleanNotes || "").trim();
+    sheetAiReady.hidden =
+      mode === "empty" || !String(session.cleanNotes || "").trim();
+  }
+
+  async function ensurePhotoInkField(session, photo, signal) {
+    if (session.inkFields.has(photo.id)) return session.inkFields.get(photo.id);
+    const blob = await VSFiles.measurePhotoBlob(photo, signal);
+    const { rgba, width, height } = await VSFiles.decodeMeasurePhotoPixels(
+      blob,
+      { maxSide: 1100, signal },
+    );
+    const field = VSMeasureVector.buildInkField(rgba, width, height);
+    session.inkFields.set(photo.id, field);
+    return field;
+  }
+
+  async function computePhotoVector(session, photo, sensitivity, signal) {
+    const s = Math.max(0, Math.min(100, Math.round(Number(sensitivity) || 50)));
+    const key = photo.id + ":" + s;
+    if (session.vectors.has(key)) return session.vectors.get(key);
+    const field = await ensurePhotoInkField(session, photo, signal);
+    const drawing = VSMeasureVector.vectorizeField(field, {
+      sensitivity: s,
+      signal,
+    });
+    session.vectors.set(key, drawing);
+    return drawing;
+  }
+
+  function scheduleVectorPreview(session, immediate = false) {
+    clearTimeout(session.vectorTimer);
+    session.vectorController?.abort();
+    session.vectorController = null;
+    if (!activeSheet(session) || getSheetMode() !== "vector") return;
+    const selected = selectPhotos(session);
+    if (!selected.length) {
+      session.vectorEmpty = false;
+      sheetVectorNav.hidden = true;
+      sheetVectorStatus.textContent = "";
+      VSMeasureVector.renderPreview(sheetVectorPreview, null);
+      syncSheetSelection(session);
+      return;
+    }
+    session.vectorIndex = Math.max(
+      0,
+      Math.min(session.vectorIndex || 0, selected.length - 1),
+    );
+    sheetVectorNav.hidden = selected.length <= 1;
+    sheetVectorIndex.textContent = `${session.vectorIndex + 1} / ${selected.length}`;
+    const photo = selected[session.vectorIndex];
+    session.vectorEmpty = false;
+    sheetVectorStatus.textContent = "Vectorizando trazo…";
+    const controller = new AbortController();
+    session.vectorController = controller;
+    session.vectorTimer = setTimeout(
+      async () => {
+        try {
+          const drawing = await computePhotoVector(
+            session,
+            photo,
+            sheetVectorSensitivity.value,
+            controller.signal,
+          );
+          if (
+            controller.signal.aborted ||
+            !activeSheet(session) ||
+            getSheetMode() !== "vector"
+          )
+            return;
+          VSMeasureVector.renderPreview(sheetVectorPreview, drawing);
+          if (!drawing.paths.length) {
+            session.vectorEmpty = true;
+            sheetVectorStatus.textContent =
+              "No se detectaron trazos con esta sensibilidad. Sube la sensibilidad (p. ej. Lápiz flojo) o cambia a Foto adjunta.";
+          } else {
+            session.vectorEmpty = false;
+            sheetVectorStatus.textContent = `${drawing.paths.length} contornos detectados (${drawing.vertexCount} vértices).`;
+          }
+          syncSheetSelection(session);
+        } catch {
+          if (controller.signal.aborted || !activeSheet(session)) return;
+          session.vectorEmpty = false;
+          VSMeasureVector.renderPreview(sheetVectorPreview, null);
+          sheetVectorStatus.textContent = "No se pudo previsualizar esta foto.";
+          syncSheetSelection(session);
+        }
+      },
+      immediate ? 0 : 50,
+    );
   }
 
   function showThumbnails(session) {
@@ -206,7 +389,11 @@
     sheetOptions.hidden = false;
     syncSheetSelection(session);
     showThumbnails(session);
-    if (focus) sheetInclude.focus();
+    if (getSheetMode() === "vector") scheduleVectorPreview(session, true);
+    if (focus) {
+      const target = sheetModeInputs.find((i) => !i.closest("[hidden]"));
+      target?.focus();
+    }
   }
 
   function aiStatusMessage(message = "") {
@@ -380,20 +567,36 @@
           String(a.fecha || "").localeCompare(String(b.fecha || "")) ||
           a.id.localeCompare(b.id),
       );
+      session.savedCount = VSStorage.measurements
+        .get()
+        .filter((m) => m.trabajo === session.job.id).length;
       session.busy = false;
-      if (!photos.length) {
+      if (!photos.length && !session.savedCount) {
         void generateSheet(session, false, focus);
         return;
+      }
+      if (!photos.length) {
+        sheetModeCards.vector.hidden = true;
+        sheetModeCards.photo.hidden = true;
+        sheetModeCards.saved.hidden = false;
+        sheetModeCards.empty.hidden = false;
+        sheetSavedTitle.textContent = `Medidas y croquis guardados (${session.savedCount})`;
+        setSheetMode("saved");
+        renderSheetOptions(session, focus);
+        return;
+      }
+      sheetModeCards.vector.hidden = false;
+      sheetModeCards.photo.hidden = false;
+      sheetModeCards.saved.hidden = true;
+      sheetModeCards.empty.hidden = false;
+      sheetIncludeMeasures.checked = true;
+      if (session.savedCount > 0) {
+        sheetMeasuresLabel.textContent = `Incluir también piezas y croquis guardados (${session.savedCount})`;
       }
       const multiple = photos.length > 1;
       const hasTarget =
         config.preselectPhotoId &&
         photos.some((p) => p.id === config.preselectPhotoId);
-      sheetInclude.checked = true;
-      sheetOptions.querySelector("[data-sheet-include-label]").textContent =
-        multiple
-          ? "Añadir fotos de medidas al PDF"
-          : "Añadir foto de medidas al PDF";
       sheetPhotoList.innerHTML = photos
         .map((photo, index) => {
           const name = esc(photo.nombre || `Foto de medidas ${index + 1}`);
@@ -412,10 +615,12 @@
         })
         .join("");
       if (config.autoReadAi) {
+        setSheetMode("photo");
         syncSheetSelection(session);
         void readSheetWithAi(session, focus);
         return;
       }
+      setSheetMode("vector");
       renderSheetOptions(session, focus);
     } catch {
       if (!activeSheet(session)) return;
@@ -425,18 +630,16 @@
     }
   }
 
-  async function generateSheet(session, include, focus = true) {
+  async function generateSheet(session, include = true, focus = true) {
     if (!activeSheet(session) || session.busy) return;
+    const mode = include ? getSheetMode() : "saved";
     const selected = include ? selectPhotos(session) : [];
-    if (
-      session.photos?.length &&
-      include &&
-      sheetInclude.checked &&
-      !selected.length
-    )
-      return;
+    const needsPhoto = mode === "vector" || mode === "photo";
+    if (session.photos?.length && needsPhoto && !selected.length) return;
     session.busy = true;
     stopThumbnails(session);
+    clearTimeout(session.vectorTimer);
+    session.vectorController?.abort();
     sheetOptions.hidden = sheetRecovery.hidden = sheetAiReview.hidden = true;
     sheetResult.replaceChildren();
     sheetResult.hidden = true;
@@ -444,21 +647,44 @@
     let readingPhoto = null;
     try {
       const { signal } = session.controller;
-      const scanner = include && sheetScanner.checked;
+      const scanner = mode === "photo" && sheetScanner.checked;
       const photoSize = sheetPhotoSize.value || "medium";
       const measurePhotos = [];
-      for (const [index, photo] of selected.entries()) {
-        readingPhoto = photo.nombre || `Foto de medidas ${index + 1}`;
-        sheetMessage(
-          scanner
-            ? `Limpiando fondo (modo escáner) ${index + 1} de ${selected.length}…`
-            : `Preparando foto ${index + 1} de ${selected.length}…`,
-        );
-        const blob = await VSFiles.measurePhotoBlob(photo, signal);
-        measurePhotos.push(
-          await VSFiles.prepareMeasurePhoto(blob, { signal, scanner }),
-        );
-        if (!activeSheet(session)) return;
+      const vectorDrawings = [];
+      if (mode === "vector") {
+        for (const [index, photo] of selected.entries()) {
+          readingPhoto = photo.nombre || `Foto de medidas ${index + 1}`;
+          sheetMessage(
+            `Vectorizando dibujo ${index + 1} de ${selected.length}…`,
+          );
+          const drawing = await computePhotoVector(
+            session,
+            photo,
+            sheetVectorSensitivity.value,
+            signal,
+          );
+          if (!activeSheet(session)) return;
+          if (!drawing.paths.length) {
+            throw Error(
+              `No se detectaron trazos en «${readingPhoto}». Sube la sensibilidad o cambia a Foto adjunta.`,
+            );
+          }
+          vectorDrawings.push(drawing);
+        }
+      } else if (mode === "photo") {
+        for (const [index, photo] of selected.entries()) {
+          readingPhoto = photo.nombre || `Foto de medidas ${index + 1}`;
+          sheetMessage(
+            scanner
+              ? `Limpiando fondo (modo escáner) ${index + 1} de ${selected.length}…`
+              : `Preparando foto ${index + 1} de ${selected.length}…`,
+          );
+          const blob = await VSFiles.measurePhotoBlob(photo, signal);
+          measurePhotos.push(
+            await VSFiles.prepareMeasurePhoto(blob, { signal, scanner }),
+          );
+          if (!activeSheet(session)) return;
+        }
       }
       readingPhoto = null;
       const { job } = session;
@@ -473,12 +699,24 @@
       );
       const company =
         VSStorage.read(VSStorage.keys.configuracion, {}).company || {};
+      const allMeasurements = VSStorage.measurements
+        .get()
+        .filter((m) => m.trabajo === job.id);
+      const includeSaved =
+        mode === "saved" ||
+        (needsPhoto && (!session.savedCount || sheetIncludeMeasures.checked));
       const blob = VSJobSheetPDF.build(
         job,
         client,
         company,
-        VSStorage.measurements.get().filter((m) => m.trabajo === job.id),
-        { measurePhotos, photoSize, cleanNotes: session.cleanNotes || "" },
+        includeSaved ? allMeasurements : [],
+        {
+          gridMode: mode === "empty" ? "empty" : "content",
+          measurePhotos,
+          vectorDrawings,
+          photoSize,
+          cleanNotes: mode === "empty" ? "" : session.cleanNotes || "",
+        },
       ).output("blob");
       const filename =
         "visita-" + String(job.id).replace(/[^a-z0-9_-]/gi, "-") + ".pdf";
@@ -488,7 +726,11 @@
         file,
         "Tu hoja de visita está lista para compartir como archivo adjunto.",
       );
-      if (session.photos?.length || session.photos === null) {
+      if (
+        session.photos?.length ||
+        session.photos === null ||
+        session.savedCount > 0
+      ) {
         const back = document.createElement("button");
         back.type = "button";
         back.textContent = "Volver a opciones";
@@ -501,14 +743,16 @@
       sheetResult.hidden = false;
       sheetMessage("");
       if (focus) sheetResult.querySelector("button")?.focus();
-    } catch {
+    } catch (error) {
       if (!activeSheet(session)) return;
-      sheetOptions.hidden = !session.photos?.length;
+      sheetOptions.hidden = !(session.photos?.length || session.savedCount > 0);
       sheetRecovery.hidden = false;
       sheetOmit.hidden = !selected.length;
       sheetMessage(
         readingPhoto
-          ? `No se pudo preparar «${readingPhoto}». Puedes reintentar, excluirla o generar sin fotos.`
+          ? error?.message?.startsWith("No se detectaron trazos")
+            ? error.message
+            : `No se pudo preparar «${readingPhoto}». Puedes reintentar, excluirla o generar sin fotos.`
           : "No se pudo generar la hoja de visita.",
         focus,
       );
@@ -520,8 +764,44 @@
     }
   }
 
-  sheetOptions.addEventListener("change", () => {
-    if (sheetSession) syncSheetSelection(sheetSession);
+  sheetOptions.addEventListener("change", (event) => {
+    if (!sheetSession) return;
+    syncSheetSelection(sheetSession);
+    if (
+      event.target.matches("[data-sheet-mode]") ||
+      event.target.closest(".exp-sheet-photo-list")
+    ) {
+      if (getSheetMode() === "vector")
+        scheduleVectorPreview(sheetSession, true);
+    }
+  });
+  sheetVectorSensitivity.addEventListener("input", () => {
+    updateSensitivityUi(sheetVectorSensitivity.value);
+    if (sheetSession && getSheetMode() === "vector")
+      scheduleVectorPreview(sheetSession, false);
+  });
+  for (const btn of sheetVectorPresets) {
+    btn.addEventListener("click", () => {
+      updateSensitivityUi(btn.dataset.vectorPreset);
+      if (sheetSession && getSheetMode() === "vector")
+        scheduleVectorPreview(sheetSession, true);
+    });
+  }
+  sheetVectorPrev.addEventListener("click", () => {
+    if (!sheetSession) return;
+    const selected = selectPhotos(sheetSession);
+    if (selected.length <= 1) return;
+    sheetSession.vectorIndex =
+      ((sheetSession.vectorIndex || 0) - 1 + selected.length) % selected.length;
+    scheduleVectorPreview(sheetSession, true);
+  });
+  sheetVectorNext.addEventListener("click", () => {
+    if (!sheetSession) return;
+    const selected = selectPhotos(sheetSession);
+    if (selected.length <= 1) return;
+    sheetSession.vectorIndex =
+      ((sheetSession.vectorIndex || 0) + 1) % selected.length;
+    scheduleVectorPreview(sheetSession, true);
   });
   sheetOptions.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -532,7 +812,7 @@
     if (sheetSession.photos === null) void loadSheetPhotos(sheetSession, true);
     else if (!sheetGenerate.disabled || !sheetSession.photos.length)
       void generateSheet(sheetSession, true);
-    else sheetInclude.focus();
+    else sheetModeInputs.find((i) => !i.closest("[hidden]"))?.focus();
   });
   sheetOmit.addEventListener("click", () => {
     if (sheetSession) void generateSheet(sheetSession, false);
@@ -585,9 +865,9 @@
     }
     sheetSession.cleanNotes = notes;
     if (sheetSession.aiDraft) sheetSession.aiDraft.transcript = notes;
-    if (sheetAiOmitRaw.checked) sheetInclude.checked = false;
+    if (sheetAiOmitRaw.checked) setSheetMode("saved");
     sheetAiReview.hidden = true;
-    void generateSheet(sheetSession, sheetInclude.checked, true);
+    void generateSheet(sheetSession, !sheetAiOmitRaw.checked, true);
   });
   sheetAiSavePieces.addEventListener("click", async () => {
     if (!sheetSession || sheetSession.busy) return;
@@ -685,8 +965,15 @@
       job,
       opener,
       photos: null,
+      savedCount: 0,
       cleanNotes: "",
       aiDraft: null,
+      inkFields: new Map(),
+      vectors: new Map(),
+      vectorIndex: 0,
+      vectorTimer: null,
+      vectorController: null,
+      vectorEmpty: false,
       controller: new AbortController(),
     };
     sheetSession = session;

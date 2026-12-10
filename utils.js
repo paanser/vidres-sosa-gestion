@@ -108,6 +108,86 @@
       };
     return { ok: true, value };
   };
+
+  const measurementUnits = { m: 3, cm: 1, mm: 0 };
+  const measureParser = (unit) => (unit === "m" ? parseMeters : parseDimension);
+  function normalizeMeasureText(value, { finish = false, paste = false } = {}) {
+    if (!/^[\d.,]*$/.test(value)) return value;
+    if (paste && (value.match(/[.,]/g) || []).length > 1) return value;
+    let separator = false;
+    value = value.replace(/[.,]/g, () => {
+      if (separator) return "";
+      separator = true;
+      return ",";
+    });
+    value = value.replace(/^0+(?=\d)/, "");
+    if (finish && /\d/.test(value))
+      return value.replace(/^,/, "0,").replace(/,$/, "");
+    return value;
+  }
+  function convertMeasureValue(value, from, to) {
+    if (
+      !Object.hasOwn(measurementUnits, from) ||
+      !Object.hasOwn(measurementUnits, to) ||
+      !measureParser(from)(value).ok
+    )
+      return null;
+    const [whole, fraction = ""] = value.trim().split(/[.,]/);
+    const shift =
+      measurementUnits[from] - measurementUnits[to] - fraction.length;
+    const digits = BigInt(whole + fraction).toString();
+    const [integer, decimals] =
+      shift >= 0
+        ? [digits + "0".repeat(shift), ""]
+        : [
+            digits.padStart(1 - shift, "0").slice(0, shift),
+            digits
+              .padStart(1 - shift, "0")
+              .slice(shift)
+              .replace(/0+$/, ""),
+          ];
+    const converted = decimals ? integer + "," + decimals : integer;
+    return measureParser(to)(converted).ok ? converted : null;
+  }
+  function measureSuggestions(value, unit, { maxLength = Infinity } = {}) {
+    if (
+      !Object.hasOwn(measurementUnits, unit) ||
+      !/^(?:\d+(?:,\d*)?|,\d+)$/.test(value)
+    )
+      return [];
+    const candidates = new Set();
+    if (value.startsWith(",") || value.endsWith(","))
+      candidates.add(normalizeMeasureText(value, { finish: true }));
+    if (/^\d+,$/.test(value)) candidates.add(value + "5");
+    if (unit === "m" && /^\d{2,3}$/.test(value)) {
+      const converted = convertMeasureValue(value, "cm", "m");
+      if (converted) candidates.add(converted);
+    }
+    if (unit === "cm" && /^\d{4,5}$/.test(value)) {
+      const converted = convertMeasureValue(value, "mm", "cm");
+      if (converted) candidates.add(converted);
+    }
+    if (/^\d+,\d+$/.test(value)) {
+      const [whole, fraction] = value.split(",");
+      const places = unit === "m" ? 3 : 2;
+      if (fraction.length > places) {
+        const rounded =
+          BigInt(whole + fraction.slice(0, places)) +
+          BigInt(Number(fraction[places]) >= 5);
+        const digits = rounded.toString().padStart(places + 1, "0");
+        candidates.add(digits.slice(0, -places) + "," + digits.slice(-places));
+      }
+    }
+    return [...candidates]
+      .filter(
+        (valor) =>
+          valor !== value &&
+          valor.length <= maxLength &&
+          measureParser(unit)(valor).ok,
+      )
+      .map((valor) => ({ valor, unidad: unit, etiqueta: valor + " " + unit }));
+  }
+
   // Convierte un valor de cota (en la unidad configurada) a centímetros,
   // que es la unidad interna de las mediciones.
   const dimensionToCm = (value, unit) => {
@@ -172,12 +252,27 @@
       " ",
     ),
   );
+  const sketchIcons = {
+    deshacer: '<path d="M9 10H4V5m0 5 4-4a7 7 0 1 1 1 12"/>',
+    rehacer: '<path d="M15 10h5V5m0 5-4-4a7 7 0 1 0-1 12"/>',
+    goma: '<path d="M8 19 3 14a2 2 0 0 1 0-3l7-7a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-6 6H8Zm-1-8 7 7m-2 1h9"/>',
+    cota: '<path d="M4 5v14m16-14v14M4 12h16M8 9l-3 3 3 3m8-6 3 3-3 3"/>',
+    rejilla:
+      '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16m6-16v16M4 9h16M4 15h16"/>',
+    notas: '<path d="M14 20H5V4h14v11Zm0 0v-5h5M8 8h8m-8 4h6"/>',
+    mas: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    papelera: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/>',
+  };
   const icon = (name) =>
-    iconos.has(name)
-      ? '<svg class="vs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icono-' +
-        name +
-        '"></use></svg>'
-      : "";
+    Object.hasOwn(sketchIcons, name)
+      ? '<svg class="vs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+        sketchIcons[name] +
+        "</svg>"
+      : iconos.has(name)
+        ? '<svg class="vs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icono-' +
+          name +
+          '"></use></svg>'
+        : "";
   const api = {
     icon,
     energyMoney,
@@ -204,6 +299,9 @@
     formatMeasure,
     parseDimension,
     dimensionToCm,
+    normalizeMeasureText,
+    convertMeasureValue,
+    measureSuggestions,
     isCompanyLogo,
     materialCategories: Object.freeze([
       "Aluminio",
@@ -265,7 +363,61 @@ if (typeof window !== "undefined") {
   };
 }
 
-// Entrada compartida de medidas. No modifica el campo al escribir.
+if (typeof window !== "undefined") {
+  function normalizeInput(input, options) {
+    const { value, selectionStart, selectionEnd, selectionDirection } = input;
+    const normalize = window.VSUtils.normalizeMeasureText;
+    const normalized = normalize(value, options);
+    if (value === normalized) return false;
+    input.value = normalized;
+    const position = (index) => {
+      // Count removed characters before each edge of the selection.
+      const leading = /^0+(?=\d)/.exec(value)?.[0].length || 0;
+      const removed =
+        (value.slice(0, index).match(/[.,]/g) || []).length -
+        Number(/[.,]/.test(value.slice(0, index)));
+      const added =
+        options?.finish && value.startsWith(",") && normalized.startsWith("0")
+          ? 1
+          : 0;
+      return Math.max(
+        0,
+        Math.min(
+          normalized.length,
+          index - Math.min(index, leading) - removed + added,
+        ),
+      );
+    };
+    if (selectionStart !== null)
+      input.setSelectionRange(
+        position(selectionStart),
+        position(selectionEnd),
+        selectionDirection,
+      );
+    return true;
+  }
+  function renderSuggestions(host, choices, choose) {
+    const signature = JSON.stringify(choices);
+    if (host.dataset.choices === signature) return;
+    host.dataset.choices = signature;
+    host.hidden = !choices.length;
+    host.replaceChildren(
+      ...choices.map((choice) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = choice.etiqueta;
+        button.addEventListener("pointerdown", (event) =>
+          event.preventDefault(),
+        );
+        button.addEventListener("click", () => choose(choice));
+        return button;
+      }),
+    );
+  }
+  window.VSMeasureEntry = { normalizeInput, renderSuggestions };
+}
+
+// Entrada compartida de medidas. Las sugerencias se limitan a las piezas.
 if (typeof window !== "undefined") {
   const U = window.VSUtils,
     confirmed = new WeakMap();
@@ -285,20 +437,21 @@ if (typeof window !== "undefined") {
     if (input.hasAttribute("data-measure-optional") && !input.value.trim())
       return { ok: true, cm: null, confirmation: "" };
     const selected = input.dataset.measureUnit || unit();
+    const value = input.hasAttribute("data-measure-suggestions")
+      ? U.normalizeMeasureText(input.value, {
+          finish: true,
+          paste: input.dataset.measureAmbiguous === "true",
+        })
+      : input.value;
     const parsed =
-      selected === "m"
-        ? U.parseMeters(input.value)
-        : U.parseDimension(input.value);
+      selected === "m" ? U.parseMeters(value) : U.parseDimension(value);
     const cm =
       parsed.ok &&
       input.dataset.measureOriginal != null &&
       input.value === input.dataset.measureDisplay
         ? Number(input.dataset.measureOriginal)
         : parsed.ok
-          ? U.dimensionToCm(
-              selected === "m" ? input.value : parsed.value,
-              selected,
-            )
+          ? U.dimensionToCm(selected === "m" ? value : parsed.value, selected)
           : null;
     return {
       ...parsed,
@@ -308,6 +461,7 @@ if (typeof window !== "undefined") {
   }
   function update(input) {
     const result = read(input);
+    suggestions.get(input)?.();
     input.setCustomValidity(result.ok ? "" : result.error);
     input.setAttribute("aria-invalid", String(!result.ok));
     const hint = input.parentElement.querySelector(".measure-feedback");
@@ -347,6 +501,75 @@ if (typeof window !== "undefined") {
     }
     return true;
   }
+
+  const suggestions = new WeakMap();
+  function installSuggestions(input) {
+    const host = document.createElement("span");
+    host.className = "measure-suggestions";
+    host.setAttribute("role", "group");
+    host.setAttribute(
+      "aria-label",
+      "Sugerencias de " + (input.name || input.dataset.newMeasure),
+    );
+    const label = input.parentElement;
+    const field = document.createElement("div");
+    field.className = "measure-entry";
+    label.before(field);
+    field.append(label, host);
+    const entry = window.VSMeasureEntry;
+    suggestions.set(input, () => {
+      const selected = input.dataset.measureUnit;
+      const choices = U.measureSuggestions(input.value, selected).filter(
+        ({ valor }) =>
+          selected !== "mm" ||
+          U.convertMeasureValue(valor, "mm", "cm") !== null,
+      );
+      entry.renderSuggestions(host, choices, ({ valor, unidad }) => {
+        const converted = U.convertMeasureValue(valor, unidad, selected);
+        if (converted === null) return;
+        const cm = U.dimensionToCm(converted, selected);
+        input.focus();
+        set(input, cm, selected, converted);
+        input.dispatchEvent(
+          new CustomEvent("input", {
+            bubbles: true,
+            detail: "measure-suggestion",
+          }),
+        );
+      });
+    });
+    input.addEventListener("compositionstart", () => {
+      input.dataset.measureComposing = "true";
+    });
+    input.addEventListener("compositionend", () => {
+      delete input.dataset.measureComposing;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    field.addEventListener("focusout", (event) => {
+      if (
+        !input.dataset.measureComposing &&
+        !field.contains(event.relatedTarget)
+      ) {
+        finishEntry(input);
+        update(input);
+      }
+    });
+  }
+  function finishEntry(input) {
+    if (
+      input.dataset.measureOriginal != null &&
+      input.value === input.dataset.measureDisplay
+    )
+      return;
+    if (
+      suggestions.has(input) &&
+      window.VSMeasureEntry.normalizeInput(input, {
+        finish: true,
+        paste: input.dataset.measureAmbiguous === "true",
+      })
+    )
+      delete input.dataset.measureOriginal;
+  }
   function init(root) {
     root.querySelectorAll("[data-measure]").forEach((input) => {
       if (input.dataset.measureReady) return;
@@ -362,16 +585,39 @@ if (typeof window !== "undefined") {
       hint.id = "measure-hint-" + crypto.randomUUID();
       input.setAttribute("aria-describedby", hint.id);
       input.after(hint);
-      input.addEventListener("input", () => {
-        delete input.dataset.measureOriginal;
+      if (input.hasAttribute("data-measure-suggestions"))
+        installSuggestions(input);
+      input.addEventListener("input", (event) => {
+        if (event.isComposing || input.dataset.measureComposing) return;
+        if (event.detail !== "measure-suggestion") {
+          delete input.dataset.measureOriginal;
+          if (suggestions.has(input)) {
+            const separators = (input.value.match(/[.,]/g) || []).length;
+            if (separators <= 1) delete input.dataset.measureAmbiguous;
+            if (
+              /^(insertFromPaste|insertFromDrop)$/.test(
+                event.inputType || "",
+              ) &&
+              separators > 1
+            )
+              input.dataset.measureAmbiguous = "true";
+            window.VSMeasureEntry.normalizeInput(input, {
+              paste: input.dataset.measureAmbiguous === "true",
+            });
+          }
+        }
         update(input);
       });
-      input.addEventListener("change", () => accept(input));
+      input.addEventListener("change", () => {
+        if (suggestions.has(input)) update(input);
+        else accept(input);
+      });
       update(input);
     });
   }
   async function validate(root) {
     for (const input of root.querySelectorAll("[data-measure]")) {
+      finishEntry(input);
       if (!(await accept(input))) {
         input.reportValidity();
         input.focus();
@@ -380,9 +626,10 @@ if (typeof window !== "undefined") {
     }
     return true;
   }
-  function set(input, cm) {
-    input.dataset.measureUnit = unit();
-    input.value = display(cm);
+  function set(input, cm, selected = unit(), value = display(cm, selected)) {
+    input.dataset.measureUnit = selected;
+    delete input.dataset.measureAmbiguous;
+    input.value = value;
     input.dataset.measureDisplay = input.value;
     if (cm !== "" && cm != null) input.dataset.measureOriginal = String(cm);
     else delete input.dataset.measureOriginal;

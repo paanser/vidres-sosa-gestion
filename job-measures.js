@@ -12,23 +12,23 @@
     "observaciones",
   ];
   function updateArea(row) {
-    const value = (key) =>
-      key === "cantidad"
-        ? Number(row.querySelector(`[data-new-measure="${key}"]`).value)
-        : VSMeasureInput.read(row.querySelector(`[data-new-measure="${key}"]`))
-            .cm || 0;
+    const input = (key) =>
+      row.querySelector('[data-new-measure="' + key + '"]');
+    const area = VSMeasurementsView.measurementArea({
+      ancho: VSMeasureInput.read(input("ancho")).cm,
+      alto: VSMeasureInput.read(input("alto")).cm,
+      cantidad: input("cantidad").value,
+    });
     row.querySelector(":scope > output").textContent =
-      ((value("ancho") * value("alto") * value("cantidad")) / 10000).toFixed(
-        4,
-      ) + " m² reales";
+      area.toFixed(4) + " m² reales";
   }
   function createPiece() {
     const row = document.createElement("fieldset");
     row.className = "new-measure-piece";
     row.innerHTML = `<legend>Pieza ${++sequence}</legend>
       <div class="measure-fields">
-        <label>Ancho (${VSMeasureInput.unit()})<input data-measure data-measure-optional data-new-measure="ancho" type="text" inputmode="decimal"></label>
-        <label>Alto (${VSMeasureInput.unit()})<input data-measure data-measure-optional data-new-measure="alto" type="text" inputmode="decimal"></label>
+        <label>Ancho (${VSMeasureInput.unit()})<input data-measure data-measure-optional data-measure-suggestions data-new-measure="ancho" type="text" inputmode="decimal"></label>
+        <label>Alto (${VSMeasureInput.unit()})<input data-measure data-measure-optional data-measure-suggestions data-new-measure="alto" type="text" inputmode="decimal"></label>
         <label>Cantidad<input data-new-measure="cantidad" type="number" inputmode="numeric" min="1" step="1" value="1" required></label>
         <label>Espesor (mm)<input data-new-measure="espesor" type="number" inputmode="decimal" min="0" step="0.1"></label>
       </div>

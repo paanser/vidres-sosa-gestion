@@ -627,16 +627,32 @@ window.vidresAppReady = (async () => {
             )
               return;
             VSMeasureInput.set(input, value);
+            updateMeasurementArea(measureForm);
           };
           await setMeasure("ancho", ancho);
           await setMeasure("alto", alto);
         },
       },
     );
+    updateMeasurementArea(form);
     dialog.showModal();
     if (draw)
       window.vidresSketch.open(document.querySelector("#measure-sketch"));
   }
+  function updateMeasurementArea(form) {
+    const { ancho, alto, cantidad } = form.elements;
+    const area = VSMeasurementsView.measurementArea({
+      ancho: VSMeasureInput.read(ancho).cm,
+      alto: VSMeasureInput.read(alto).cm,
+      cantidad: cantidad.value,
+    });
+    form.querySelector("#measure-area").textContent =
+      area.toFixed(4) + " m² reales";
+  }
+  $("#measure-form").addEventListener("input", (event) => {
+    if (["ancho", "alto", "cantidad"].includes(event.target.name))
+      updateMeasurementArea(event.currentTarget);
+  });
   function panel(title, body) {
     return (
       '<section class="panel"><h2>' + title + "</h2>" + body + "</section>"

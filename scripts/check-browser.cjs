@@ -1206,8 +1206,22 @@ async function checkManualNotice(page, context, full) {
     }),
     [null, null],
   );
+
+  await page.locator("[data-new-measure=ancho]").fill("85");
+  await page
+    .locator(".new-measure-piece")
+    .getByRole("button", { name: "0,85 m", exact: true })
+    .click();
+  assert.equal(
+    await page.locator("[data-new-measure=ancho]").inputValue(),
+    "0,85",
+  );
   await page.locator("[data-new-measure=ancho]").fill("1.000");
   await page.locator("[data-new-measure=alto]").fill("0.800");
+  assert.equal(
+    await page.locator(".new-measure-piece > output").textContent(),
+    "0.8000 m² reales",
+  );
   await page
     .locator(".job-measure-photo")
     .first()
@@ -1266,8 +1280,41 @@ async function checkManualNotice(page, context, full) {
     await page.locator("#measure-form [name=ancho]").inputValue(),
     "1.000",
   );
-  await page.locator("#measure-form [name=ancho]").fill("1.234");
+
+  const widthInput = page.locator("#measure-form [name=ancho]");
+  await widthInput.evaluate((input) => {
+    input.value = "1.234,56";
+    input.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }),
+    );
+  });
+  assert.equal(await widthInput.inputValue(), "1.234,56");
+  assert.equal(await widthInput.getAttribute("aria-invalid"), "true");
+  await widthInput.fill("85");
+  assert.equal(await widthInput.inputValue(), "85");
+  await page
+    .locator("#measure-form")
+    .getByRole("button", { name: "0,85 m", exact: true })
+    .click();
+  assert.equal(await widthInput.inputValue(), "0,85");
+  await widthInput.evaluate((input) => {
+    input.value = "001.234";
+    input.setSelectionRange(4, 6);
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  assert.deepEqual(
+    await widthInput.evaluate((input) => [
+      input.value,
+      input.selectionStart,
+      input.selectionEnd,
+    ]),
+    ["1,234", 2, 4],
+  );
   await page.locator("#measure-form [name=alto]").fill("0.830");
+  assert.equal(
+    await page.locator("#measure-area").textContent(),
+    "1.0242 m² reales",
+  );
   await page.locator("#measure-form [type=submit]").click();
   await page.locator("#measure-editor").waitFor({ state: "hidden" });
   assert.deepEqual(
@@ -1289,12 +1336,205 @@ async function checkManualNotice(page, context, full) {
     steps: 5,
   });
   await page.mouse.up();
-  await page.locator(".sketch-expanded[open] [data-case-toggle]").click();
+
+  const sketch = page.locator(".sketch-expanded[open]");
+  const sketchViewport = page.viewportSize();
+  for (const [width, height] of [
+    [320, 570],
+    [670, 360],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const controlBounds = await sketch
+      .locator("button:visible")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const { left, right, top, bottom, height } =
+            button.getBoundingClientRect();
+          return (
+            left >= 0 &&
+            right <= innerWidth &&
+            top >= 0 &&
+            bottom <= innerHeight &&
+            height >= 44
+          );
+        }),
+      );
+    assert.ok(controlBounds.every(Boolean), "Controles del bloc en pantalla");
+    await page.waitForFunction(() => {
+      const canvas = document
+        .querySelector(".sketch-expanded[open] canvas")
+        .getBoundingClientRect();
+      return (
+        canvas.height > 100 &&
+        canvas.width > 100 &&
+        canvas.top >= 0 &&
+        canvas.bottom <= innerHeight
+      );
+    });
+  }
+  await page.setViewportSize(sketchViewport);
+  await page.evaluate(() => (window.probarPregunta = true));
+  const sketchState = () =>
+    page.evaluate(() =>
+      vidresSketch.read(document.querySelector("#measure-sketch")),
+    );
+  assert.ok(await sketch.locator("[data-sketch-undo]").isEnabled());
+  const original = await sketchState();
+  await sketch.locator("[data-sketch-grid]").click();
+  assert.equal(
+    await sketch.locator("[data-sketch-grid]").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.deepEqual(
+    await sketchState(),
+    original,
+    "La rejilla no cambia el modelo",
+  );
+  await sketch.locator("[data-sketch-pen]").click();
+  await sketch.getByRole("button", { name: "Rojo", exact: true }).click();
+  assert.equal(
+    await sketch.locator("[data-sketch-pen]").getAttribute("aria-expanded"),
+    "false",
+  );
+  await sketch.locator("[data-sketch-pen]").click();
+  await sketch.locator("[data-sketch-width='10']").click();
+  const drawStroke = async (x1, y1, x2, y2) => {
+    const bounds = await sketchCanvas.boundingBox();
+    await page.mouse.move(
+      bounds.x + bounds.width * x1,
+      bounds.y + bounds.height * y1,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      bounds.x + bounds.width * x2,
+      bounds.y + bounds.height * y2,
+      { steps: 8 },
+    );
+    await page.mouse.up();
+  };
+  await drawStroke(0.25, 0.35, 0.75, 0.35);
+  const lastStroke = (await sketchState()).strokes.at(-1);
+  assert.equal(lastStroke.color, "#b42318");
+  assert.equal(lastStroke.width, 10);
+  assert.equal(lastStroke.points.length, 2, "La línea se endereza");
+  await sketch.locator("[data-sketch-undo]").click();
+  assert.ok(
+    (await sketchState()).strokes.at(-1).points.length > 2,
+    "Deshacer recupera los puntos originales",
+  );
+  await sketch.locator("[data-sketch-redo]").click();
+  assert.deepEqual((await sketchState()).strokes.at(-1), lastStroke);
+  await sketch.locator("[data-sketch-eraser]").click();
+  await sketch.locator("[data-eraser-width='24']").click();
+  await drawStroke(0.4, 0.3, 0.41, 0.4);
+  assert.equal((await sketchState()).strokes.at(-1).tool, "eraser");
+  assert.equal((await sketchState()).strokes.at(-1).width, 24);
+  await sketch.locator("[data-sketch-pen]").click();
+  await page.keyboard.press("Escape");
+  assert.ok(await sketch.isVisible());
+  assert.equal(
+    await sketch.locator("[data-sketch-pen]").getAttribute("aria-expanded"),
+    "false",
+  );
+
+  const canvasPoint = async (x, y) => {
+    const bounds = await sketchCanvas.boundingBox();
+    await page.mouse.click(
+      bounds.x + bounds.width * x,
+      bounds.y + bounds.height * y,
+    );
+  };
+  const makeDimension = async (x1, y1, x2, y2) => {
+    await sketch.locator("[data-sketch-cota]").click();
+    await canvasPoint(x1, y1);
+    await canvasPoint(x2, y2);
+  };
+  const keypad = page.locator(".sketch-keypad[open]");
+  const cota = keypad.locator(".sketch-keypad-value");
+  await makeDimension(0.25, 0.55, 0.75, 0.55);
+  await cota.fill("85");
+  await keypad.getByRole("button", { name: "0,85 m", exact: true }).click();
+  await keypad.locator('[data-keypad-unit="mm"]').click();
+  assert.equal(await cota.inputValue(), "850");
+  await keypad.locator("[data-kp-accept]").click();
+  await keypad.waitFor({ state: "hidden" });
+  assert.deepEqual(
+    (await sketchState()).dims.map(({ valor, unit }) => [valor, unit]),
+    [["850", "mm"]],
+  );
+
+  await canvasPoint(0.5, 0.55);
+  await sketch.locator("[data-dim-edit]").click();
+  assert.equal(await cota.inputValue(), "850");
+  assert.equal(
+    await keypad
+      .locator('[data-keypad-unit="mm"]')
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await cota.fill("12,");
+  await keypad.locator('[data-keypad-unit="cm"]').click();
+  assert.equal(await cota.inputValue(), "12,");
+  assert.match(
+    await keypad.locator("[data-keypad-feedback]").textContent(),
+    /Corrige/,
+  );
+  await cota.fill("12,5");
+  await keypad.locator('[data-keypad-unit="m"]').click();
+  assert.match(
+    await keypad.locator("[data-keypad-feedback]").textContent(),
+    /sin perder precisión/,
+  );
+  await keypad.locator("[data-kp-cancel]").click();
+  assert.equal((await sketchState()).dims[0].valor, "850");
+  await sketch.locator("[data-dim-edit]").click();
+  await keypad.locator('[data-keypad-unit="cm"]').click();
+  assert.equal(await cota.inputValue(), "85");
+  await keypad.locator("[data-kp-accept]").click();
+  assert.equal((await sketchState()).dims[0].unit, "cm");
+
+  await makeDimension(0.2, 0.62, 0.2, 0.82);
+  await cota.fill("7");
+  await cota.press("Enter");
+  await page.locator("#vs-question [data-question-cancel]").click();
+  assert.equal(await keypad.isVisible(), true);
+  await keypad.locator("[data-kp-cancel]").click();
+  assert.equal((await sketchState()).dims.length, 1);
+  await makeDimension(0.2, 0.62, 0.2, 0.82);
+  await keypad.locator('[data-kp="1"]').click();
+  await keypad.locator("[data-kp-accept]").click();
+  await sketch.locator("[data-sketch-more]").click();
+  await sketch.locator("[data-sketch-use-dims]").click();
+  await page.locator("#vs-question [data-question-accept]").click();
+  await canvasPoint(0.2, 0.72);
+  await sketch.locator("[data-dim-delete]").click();
+  await page.locator("#vs-question [data-question-accept]").click();
+  await sketch.locator("[data-dim-delete]").waitFor({ state: "hidden" });
+  assert.equal((await sketchState()).dims.length, 1);
+  await sketch.locator("[data-sketch-more]").click();
+  await sketch.locator("[data-sketch-clear]").click();
+  await page.locator("#vs-question [data-question-cancel]").click();
+  assert.ok((await sketchState()).strokes.length);
   await page.locator(".sketch-expanded[open] [data-sketch-notes]").click();
   await page
     .locator(".sketch-expanded[open] textarea")
     .fill("Croquis sin ancho ni alto escritos");
-  await page.locator(".sketch-expanded[open] [data-sketch-return]").click();
+
+  await sketch.locator("[data-sketch-notes]").click();
+  assert.equal(
+    await sketch.locator("[data-sketch-notes]").getAttribute("aria-label"),
+    "Notas (con texto)",
+  );
+  await sketch.locator("[data-sketch-return]").click();
+  assert.equal(await widthInput.inputValue(), "0.850");
+  assert.equal(
+    await page.locator("#measure-form [name=alto]").inputValue(),
+    "1.000",
+  );
+  // Este caso guarda un croquis sin ancho ni alto, aunque incluya cotas.
+  await widthInput.fill("");
+  await page.locator("#measure-form [name=alto]").fill("");
   await page.locator("#measure-form [type=submit]").click();
   await page.locator("#measure-editor").waitFor({ state: "hidden" });
   const sketchId = await page.evaluate(() => {
@@ -1319,6 +1559,54 @@ async function checkManualNotice(page, context, full) {
     await page.locator("#measure-form [name=alto]").inputValue(),
     "",
   );
+
+  const savedSketch = await sketchState();
+  assert.equal(savedSketch.notes, "Croquis sin ancho ni alto escritos");
+  assert.deepEqual(
+    savedSketch.dims.map(({ valor, unit }) => [valor, unit]),
+    [["85", "cm"]],
+  );
+  await page.evaluate(() => document.querySelector("#measure-editor").close());
+  const testJob = await page.evaluate(
+    (id) => vidresGetMeasurements().find((m) => m.id === id).trabajo,
+    sketchId,
+  );
+  await page.locator('[data-page="trabajos"]').click();
+  await page
+    .locator(".job-card [data-id]")
+    .filter({ visible: true })
+    .first()
+    .click();
+  assert.equal(
+    await page.locator("[data-exp-reference]").textContent(),
+    testJob,
+  );
+  await page.locator('#expediente [data-exp-tab="medidas"]').click();
+  const shown = page.locator("#expediente .exp-measure-grid");
+  const thumb = shown.locator(".exp-measure-thumbnail");
+  assert.equal(await thumb.getAttribute("data-exp-open-sketch"), sketchId);
+  assert.equal(await shown.locator("article").count(), 2);
+  assert.deepEqual(
+    (await page.locator(".exp-measure-stats dd").allTextContents()).slice(0, 3),
+    ["2", "1.0242", "1"],
+  );
+  await thumb.click();
+  await sketch.waitFor();
+  assert.equal(
+    await page.locator("#measure-form [name=id]").inputValue(),
+    sketchId,
+  );
+  assert.deepEqual(await sketchState(), savedSketch);
+  assert.equal(
+    await sketch.locator("[data-sketch-grid]").getAttribute("aria-pressed"),
+    "false",
+  );
+  await sketch.locator("[data-sketch-notes]").click();
+  await sketch.locator("textarea").fill("Nota que debe descartarse");
+  await sketch.locator("[data-sketch-cancel]").click();
+  await page.locator("#vs-question [data-question-accept]").click();
+  await sketch.waitFor({ state: "hidden" });
+  assert.deepEqual(await sketchState(), savedSketch);
   await page.evaluate(() => document.querySelector("#measure-editor").close());
   await page.evaluate(async (id) => {
     await VSStorage.measurements.replace(
@@ -1326,6 +1614,7 @@ async function checkManualNotice(page, context, full) {
     );
     vidresReloadData();
   }, sketchId);
+  await page.evaluate(() => (window.probarPregunta = false));
   console.log(
     "PASS parte, medición y foto en servidor, sin copia local de negocio",
   );

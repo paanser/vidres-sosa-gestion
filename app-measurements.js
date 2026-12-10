@@ -57,5 +57,5 @@
       "</section>"
     );
   }
-  window.VSMeasurementsView = { measurementsHtml };
+  window.VSMeasurementsView = { measurementsHtml, measurementArea };
 })();

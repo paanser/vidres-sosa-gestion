@@ -263,8 +263,57 @@ module.exports = async function checkPhotoViewer(page, context, fixture) {
   await page.waitForFunction(
     () => typeof window.resumePhotoRead === "function",
   );
+
+  await page.evaluate(() => {
+    const all = VSFiles.all;
+    VSFiles.all = async () => {
+      VSFiles.all = all;
+      throw new Error("Fallo simulado de las fotos");
+    };
+  });
   await measureTab.click();
+  const paperCount = job.locator("[data-exp-paper-count]");
+  await paperCount.getByText("No disponible", { exact: true }).waitFor();
   await page.evaluate(() => window.resumePhotoRead());
+  assert.equal(await viewer.isVisible(), false);
+  await page.evaluate(() => {
+    const all = VSFiles.all;
+    VSFiles.all = (...args) => {
+      VSFiles.all = all;
+      return new Promise((resolve) => {
+        window.resumePaperList = () => {
+          delete window.resumePaperList;
+          return all(...args).then(resolve);
+        };
+      });
+    };
+  });
+  await measureTab.click();
+  assert.equal(await paperCount.textContent(), "Cargando…");
+  await job.locator("[data-exp-close]").click();
+  await page
+    .locator('.job-card [data-id="' + fixture.second + '"]')
+    .first()
+    .click();
+  await measureTab.click();
+  await paperCount.getByText("0", { exact: true }).waitFor();
+  assert.equal(
+    await job.locator("[data-exp-quote-measures]").isDisabled(),
+    true,
+  );
+  await page.evaluate(() => window.resumePaperList());
+  assert.equal(await paperCount.textContent(), "0");
+  assert.equal(
+    await job.locator("#exp-paper-photos [data-exp-paper-open]").count(),
+    0,
+  );
+  await job.locator("[data-exp-close]").click();
+  await page
+    .locator('.job-card [data-id="' + fixture.first + '"]')
+    .first()
+    .click();
+  await measureTab.click();
+  await paperCount.getByText("2", { exact: true }).waitFor();
   const paper = job.locator(
     '#exp-paper-photos [data-exp-paper-open="' + data.paper + '"]',
   );
@@ -295,6 +344,7 @@ module.exports = async function checkPhotoViewer(page, context, fixture) {
     .locator('#exp-paper-photos [data-exp-delete-photo="' + data.paper + '"]')
     .click();
   await paper.waitFor({ state: "detached" });
+  await paperCount.getByText("1", { exact: true }).waitFor();
   await job
     .locator('#exp-paper-photos [data-exp-paper-open="' + fixture.paper + '"]')
     .click();

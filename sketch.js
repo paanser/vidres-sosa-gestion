@@ -278,45 +278,32 @@
     drawWatermark(ctx, canvas.width, canvas.height);
     return canvas.toDataURL("image/png");
   }
+  const hasContent = (value) =>
+    Boolean(
+      value?.strokes?.length ||
+      value?.dims?.length ||
+      String(value?.notes || "").trim(),
+    );
+  function toolButton(attribute, icon, label) {
+    return `<button type="button" class="sketch-icon-button" ${attribute} aria-label="${label}" title="${label}">${VSUtils.icon(icon)}</button>`;
+  }
+  function sizeOptions(sizes, tool) {
+    return sizes
+      .map((size, index) => {
+        const label = ["Fino", "Medio", "Grueso"][index];
+        return `<button type="button" class="sketch-icon-button" data-${tool}-width="${size}" aria-label="${label}" title="${label}"><span class="sketch-width-mark" style="--sketch-width-mark: ${6 + index * 6}px"></span></button>`;
+      })
+      .join("");
+  }
   function mount(host, initial, options = {}) {
     instances.get(host)?.destroy();
     host.replaceChildren();
-    const details = document.createElement("details");
-    details.className = "sketch-book";
-    details.innerHTML = `<summary>${VSUtils.icon("lapiz")} <span>Dibujar medidas · Bloc de croquis</span></summary><div class="sketch-editor">
-      <p>Dibuja medidas y formas con el dedo, lápiz táctil o ratón. Se guarda al guardar la pieza.</p>
-      <div class="sketch-tools sketch-case" role="group" aria-label="Estuche de dibujo">
-        <button type="button" data-case-toggle aria-expanded="false">${VSUtils.icon("lapiz")} Estuche</button>
-        <span data-case-state>Lápiz negro · fino</span>
-        <div class="sketch-case-panel" hidden>
-        <button type="button" data-sketch-cota>＋ Cota</button>
-        <button type="button" data-sketch-use-dims>Usar cotas como medidas</button>
-        <button type="button" data-ink="#17251e" aria-pressed="true">Negro</button>
-        <button type="button" data-ink="#b42318" aria-pressed="false">Rojo</button>
-        <button type="button" data-ink="#2457a7" aria-pressed="false">Azul</button>
-        <button type="button" data-ink="#15523e" aria-pressed="false">Verde</button>
-        <button type="button" data-sketch-eraser aria-pressed="false">Goma</button>
-        <label>Grosor del lápiz<select data-sketch-width><option value="3">Fino</option><option value="6">Medio</option><option value="10">Grueso</option></select></label>
-        <label>Tamaño de goma<select data-eraser-width><option value="24">Pequeña</option><option value="48" selected>Mediana</option><option value="80">Grande</option></select></label>
-        <button type="button" data-sketch-notes>Notas escritas</button><button type="button" data-sketch-expand>Abrir pantalla del bloc</button>
-        <button type="button" data-sketch-undo>Deshacer</button>
-        <button type="button" data-sketch-redo>Rehacer</button>
-        <button type="button" data-sketch-clear>Borrar dibujo</button>
-        </div>
-      </div>
-      <div class="sketch-dim-tools" hidden>
-        <span class="sketch-dim-tools-label">Cota seleccionada</span>
-        <button type="button" data-dim-edit>Editar valor</button>
-        <button type="button" data-dim-delete>Eliminar</button>
-        <button type="button" data-dim-close aria-label="Cerrar">${VSUtils.icon("cerrar")}</button>
-      </div>
-      <p>Mejora automática al levantar el dedo o lápiz: endereza líneas, ajusta rectángulos y suaviza los demás trazos. Dibuja el contorno de una vez. Deshacer recupera el trazo original. No interpreta letras ni medidas. Para una cota, pulsa «＋ Cota» y toca dos puntos de la hoja.</p>
-      <div class="sketch-sheet"><canvas width="1000" height="700" aria-label="Hoja de croquis: dibuja con el dedo, lápiz o ratón"></canvas></div>
-      <label class="sketch-note" hidden>Notas del croquis<textarea maxlength="1000" rows="3" placeholder="Medidas, detalles de montaje o indicaciones…"></textarea></label>
-      <p class="sketch-message" role="status" aria-live="polite"></p></div>`;
-    const editor = details.querySelector(".sketch-editor");
-    editor.classList.add("sketch-book");
-    host.appendChild(details);
+    const opener = document.createElement("button");
+    opener.type = "button";
+    opener.className = "sketch-book";
+    opener.innerHTML = VSUtils.icon("lapiz") + " Abrir bloc de croquis";
+    opener.addEventListener("click", enlarge);
+    host.appendChild(opener);
     const preview = document.createElement("div");
     preview.className = "sketch-preview";
     preview.hidden = true;
@@ -327,14 +314,65 @@
     expanded.className = "sketch-expanded";
     const titleId = "sketch-title-" + crypto.randomUUID();
     expanded.setAttribute("aria-labelledby", titleId);
-    expanded.innerHTML = `<div class="sketch-expanded-header"><h2 id="${titleId}">Bloc de medidas</h2><button type="button" data-sketch-return>Aceptar</button><button type="button" data-sketch-cancel>Cancelar</button></div><div class="sketch-expanded-content"></div>`;
+    const panelId = titleId + "-options";
+    const noteId = titleId + "-notes";
+    expanded.innerHTML = `<div class="sketch-expanded-header">
+      <h2 id="${titleId}">Bloc de medidas</h2>
+      <div class="sketch-history" role="group" aria-label="Historial del dibujo">
+        ${toolButton("data-sketch-undo", "deshacer", "Deshacer")}
+        ${toolButton("data-sketch-redo", "rehacer", "Rehacer")}
+      </div>
+      <p class="sketch-message" role="status"></p>
+      <div class="sketch-save">
+        <button type="button" class="primary" data-sketch-return>Guardar</button>
+        ${toolButton("data-sketch-cancel", "cerrar", "Cerrar bloc")}
+      </div>
+    </div>
+    <div class="sketch-editor">
+      <div class="sketch-sheet"><canvas width="1000" height="700" aria-label="Hoja de croquis: dibuja con el dedo, lápiz o ratón"></canvas></div>
+      <div class="sketch-dim-tools" hidden>
+        <span class="sketch-dim-tools-label"></span>
+        ${toolButton("data-dim-edit", "lapiz", "Editar valor")}
+        ${toolButton("data-dim-delete", "papelera", "Eliminar cota")}
+        ${toolButton("data-dim-close", "cerrar", "Cerrar selección")}
+      </div>
+      <label id="${noteId}" class="sketch-note" hidden>Notas del croquis<textarea maxlength="1000" rows="3" placeholder="Medidas o detalles de montaje"></textarea></label>
+    </div>
+    <div class="sketch-dock">
+      <div id="${panelId}" class="sketch-options" hidden>
+        <div data-sketch-options="pen" role="group" aria-label="Color y grosor del lápiz" hidden>
+          ${colors.map((color, i) => `<button type="button" data-ink="${color}" class="sketch-icon-button" aria-label="${["Negro", "Rojo", "Azul", "Verde"][i]}" title="${["Negro", "Rojo", "Azul", "Verde"][i]}"><span class="sketch-color-mark" style="--sketch-color: ${color}"></span></button>`).join("")}
+          ${sizeOptions([3, 6, 10], "sketch")}
+        </div>
+        <div data-sketch-options="eraser" role="group" aria-label="Tamaño de goma" hidden>${sizeOptions([24, 48, 80], "eraser")}</div>
+        <div data-sketch-options="more" hidden>
+          <button type="button" data-sketch-use-dims>Aplicar cotas a medidas</button>
+          <button type="button" data-sketch-clear>Borrar dibujo</button>
+        </div>
+      </div>
+      <div class="sketch-tools" role="group" aria-label="Herramientas de dibujo">
+        ${toolButton(`data-sketch-pen aria-controls="${panelId}" aria-expanded="false"`, "lapiz", "Lápiz")}
+        ${toolButton(`data-sketch-eraser aria-controls="${panelId}" aria-expanded="false"`, "goma", "Goma")}
+        ${toolButton("data-sketch-cota", "cota", "Cota")}
+        ${toolButton('data-sketch-grid aria-pressed="false"', "rejilla", "Rejilla")}
+        ${toolButton(`data-sketch-notes aria-controls="${noteId}" aria-expanded="false"`, "notas", "Notas")}
+        ${toolButton(`data-sketch-more aria-controls="${panelId}" aria-expanded="false"`, "mas", "Más")}
+      </div>
+    </div>`;
+    const editor = expanded.querySelector(".sketch-editor");
     host.appendChild(expanded);
     const keypad = document.createElement("dialog");
     keypad.className = "sketch-keypad";
+    keypad.setAttribute("aria-label", "Valor de la cota");
     keypad.innerHTML = `<form method="dialog" class="sketch-keypad-form">
       <p class="sketch-keypad-title">Valor de la cota</p>
-      <output class="sketch-keypad-value" aria-live="polite">0</output>
-      <p class="sketch-keypad-unit">Unidad: <span data-keypad-unit>cm</span></p>
+      <input type="text" inputmode="none" class="sketch-keypad-value" aria-label="Valor de la cota" placeholder="0" autocomplete="off">
+      <div class="sketch-keypad-unit" role="group" aria-label="Unidad">
+        <button type="button" data-keypad-unit="cm">cm</button>
+        <button type="button" data-keypad-unit="m">m</button>
+        <button type="button" data-keypad-unit="mm">mm</button>
+      </div>
+      <div class="measure-suggestions" role="group" aria-label="Sugerencias de la cota" hidden></div>
       <p class="measure-feedback" data-keypad-feedback aria-live="polite"></p>
       <div class="sketch-keypad-grid" role="group" aria-label="Teclado numérico">
         <button type="button" data-kp="7">7</button>
@@ -358,9 +396,8 @@
     host.appendChild(keypad);
     function enlarge() {
       if (expanded.open) return;
-      details.open = true;
-      expanded.querySelector(".sketch-expanded-content").appendChild(editor);
       expanded.showModal();
+      expanded.querySelector("[data-sketch-return]").focus();
       requestAnimationFrame(fitSheet);
     }
     let saving = false;
@@ -370,7 +407,8 @@
       .addEventListener("click", async () => {
         if (pointer !== null || saving) return;
         saving = true;
-        editor.inert = true;
+        editor.inert = dock.inert = true;
+        closeOptions();
         expanded
           .querySelectorAll("[data-sketch-return],[data-sketch-cancel]")
           .forEach((b) => (b.disabled = true));
@@ -386,7 +424,7 @@
           VSUI.notice(message.textContent);
         } finally {
           saving = false;
-          editor.inert = false;
+          editor.inert = dock.inert = false;
           expanded
             .querySelectorAll("[data-sketch-return],[data-sketch-cancel]")
             .forEach((b) => (b.disabled = false));
@@ -411,14 +449,15 @@
       )
         return;
       state = clean(accepted);
+      active = null;
+      pointer = null;
       notes.value = state.notes;
+      markNotes();
       history = [];
       future = [];
       selectedDim = null;
-      cotaStart = null;
-      cotaMode = false;
       draggingDim = null;
-      previewEnd = null;
+      stopDimension();
       redraw();
       expanded.close();
     }
@@ -427,25 +466,24 @@
       .addEventListener("click", cancel);
     expanded.addEventListener("cancel", (e) => {
       e.preventDefault();
-      cancel();
+      if (panelButton) closeOptions(true);
+      else cancel();
     });
     expanded.addEventListener("close", () => {
-      closeCase();
-      editor.querySelector(".sketch-note").hidden = true;
-      details.open = false;
-      if (
-        editor.parentNode === expanded.querySelector(".sketch-expanded-content")
-      )
-        details.appendChild(editor);
-      if (active) {
+      closeOptions();
+      toggleNotes(false);
+      if (pointer !== null) {
         active = null;
+        draggingDim = null;
         pointer = null;
-        redraw();
       }
-    });
-    details.querySelector("summary").addEventListener("click", (e) => {
-      e.preventDefault();
-      enlarge();
+      selectedDim = null;
+      stopDimension();
+      expanded
+        .querySelector("[data-sketch-grid]")
+        .setAttribute("aria-pressed", "false");
+      canvas.classList.remove("has-grid");
+      redraw();
     });
     const normalized = clean(initial);
     let state = structuredClone(normalized),
@@ -456,6 +494,9 @@
       history = [],
       future = [],
       tool = "pen",
+      penWidth = 3,
+      eraserWidth = 48,
+      panelButton = null,
       selectedDim = null,
       cotaStart = null,
       cotaMode = false,
@@ -464,35 +505,60 @@
     const canvas = editor.querySelector("canvas"),
       ctx = canvas.getContext("2d"),
       notes = editor.querySelector("textarea"),
-      message = editor.querySelector(".sketch-message");
-    const casePanel = editor.querySelector(".sketch-case-panel"),
-      caseToggle = editor.querySelector("[data-case-toggle]");
-    const dimTools = editor.querySelector(".sketch-dim-tools");
-    casePanel.id = "sketch-case-" + crypto.randomUUID();
-    caseToggle.setAttribute("aria-controls", casePanel.id);
-    function closeCase() {
-      casePanel.hidden = true;
-      caseToggle.setAttribute("aria-expanded", "false");
+      message = expanded.querySelector(".sketch-message"),
+      dock = expanded.querySelector(".sketch-dock"),
+      optionsPanel = dock.querySelector(".sketch-options"),
+      notesPanel = editor.querySelector(".sketch-note"),
+      notesButton = dock.querySelector("[data-sketch-notes]"),
+      dimTools = editor.querySelector(".sketch-dim-tools");
+
+    function closeOptions(restoreFocus = false) {
+      optionsPanel.hidden = true;
+      panelButton?.setAttribute("aria-expanded", "false");
+      if (restoreFocus) panelButton?.focus();
+      panelButton = null;
     }
-    function toolStatus() {
-      const name = {
-        "#17251e": "negro",
-        "#b42318": "rojo",
-        "#2457a7": "azul",
-        "#15523e": "verde",
-      }[ink];
-      const size = editor.querySelector(
-        tool === "eraser" ? "[data-eraser-width]" : "[data-sketch-width]",
+    function toggleOptions(button, name) {
+      const open = panelButton !== button;
+      closeOptions();
+      if (!open) return;
+      optionsPanel
+        .querySelectorAll("[data-sketch-options]")
+        .forEach((group) => {
+          group.hidden = group.dataset.sketchOptions !== name;
+        });
+      optionsPanel.hidden = false;
+      panelButton = button;
+      button.setAttribute("aria-expanded", "true");
+    }
+    function toggleNotes(open) {
+      notesPanel.hidden = !open;
+      notesButton.setAttribute("aria-expanded", String(open));
+      if (open) notes.focus();
+    }
+    function markNotes() {
+      const populated = Boolean(notes.value.trim());
+      notesButton.classList.toggle("has-notes", populated);
+      notesButton.setAttribute(
+        "aria-label",
+        populated ? "Notas (con texto)" : "Notas",
       );
-      editor.querySelector("[data-case-state]").textContent =
-        (tool === "eraser" ? "Goma" : "Lápiz " + name) +
-        " · " +
-        size.selectedOptions[0].text.toLocaleLowerCase("es");
     }
-    editor.addEventListener("change", (e) => {
-      if (e.target.matches("[data-sketch-width],[data-eraser-width]"))
-        toolStatus();
+    function stopDimension() {
+      cotaMode = false;
+      cotaStart = null;
+      previewEnd = null;
+      canvas.classList.remove("is-cota");
+    }
+    expanded.addEventListener("pointerdown", (event) => {
+      if (
+        panelButton &&
+        !optionsPanel.contains(event.target) &&
+        !panelButton.contains(event.target)
+      )
+        closeOptions();
     });
+    notes.addEventListener("input", markNotes);
     function read() {
       return structuredClone({
         pageHeight: state.pageHeight,
@@ -515,8 +581,6 @@
       preview.querySelector("p").textContent = options.onAccept
         ? "Croquis guardado en la pieza."
         : "Croquis aceptado. Guarda el parte o la pieza para conservarlo.";
-      details.querySelector("summary span").textContent =
-        "Abrir pantalla del bloc";
     }
     function fitSheet() {
       if (!expanded.open) return;
@@ -527,9 +591,13 @@
         400,
         Math.min(2400, Math.round((r.height * 1000) / r.width)),
       );
-      state.pageHeight = state.strokes.length
-        ? Math.max(state.pageHeight, target)
-        : target;
+      if (
+        !hasContent(normalized) &&
+        !hasContent(state) &&
+        !cotaStart &&
+        !active
+      )
+        state.pageHeight = target;
       canvas.height = state.pageHeight;
       const scale = Math.min(r.width / 1000, r.height / state.pageHeight);
       canvas.style.width = 1000 * scale + "px";
@@ -539,9 +607,7 @@
     const observer = new ResizeObserver(fitSheet);
     observer.observe(editor.querySelector(".sketch-sheet"));
     notes.value = state.notes;
-    if (state.strokes.length || state.notes || state.dims.length)
-      details.querySelector("summary span").textContent =
-        "Dibujar medidas · Con anotaciones";
+    markNotes();
     const snapshot = () => ({
       strokes: structuredClone(state.strokes),
       dims: structuredClone(state.dims),
@@ -551,7 +617,35 @@
       history.push(snapshot());
       if (history.length > 20) history.shift();
     }
-    function redraw() {
+    function updateTools() {
+      expanded.querySelector("[data-sketch-undo]").disabled = !history.length;
+      expanded.querySelector("[data-sketch-redo]").disabled = !future.length;
+      dock.querySelector("[data-sketch-clear]").disabled =
+        !state.strokes.length;
+      dock.querySelector("[data-sketch-use-dims]").disabled =
+        !state.dims.length;
+      [
+        ["[data-sketch-pen]", !cotaMode && tool === "pen"],
+        ["[data-sketch-eraser]", !cotaMode && tool === "eraser"],
+        ["[data-sketch-cota]", cotaMode],
+        ...colors.map((color) => [`[data-ink="${color}"]`, color === ink]),
+        ...[3, 6, 10].map((n) => [
+          `[data-sketch-width="${n}"]`,
+          n === penWidth,
+        ]),
+        ...[24, 48, 80].map((n) => [
+          `[data-eraser-width="${n}"]`,
+          n === eraserWidth,
+        ]),
+      ].forEach(([selector, pressed]) => {
+        dock
+          .querySelector(selector)
+          .setAttribute("aria-pressed", String(pressed));
+      });
+      canvas.classList.toggle("is-erasing", !cotaMode && tool === "eraser");
+    }
+    function redraw(updateToolbar = true) {
+      if (updateToolbar) updateTools();
       if (canvas.height !== state.pageHeight) canvas.height = state.pageHeight;
       ctx.clearRect(0, 0, 1000, state.pageHeight);
       state.strokes.forEach((stroke) => draw(ctx, stroke));
@@ -573,11 +667,10 @@
       }
       state.dims.forEach((dim) => drawDim(ctx, dim, dim.id === selectedDim));
       drawWatermark(ctx, canvas.width, canvas.height);
-      editor.querySelector("[data-sketch-undo]").disabled = !history.length;
-      editor.querySelector("[data-sketch-clear]").disabled =
-        !state.strokes.length;
-      editor.querySelector("[data-sketch-redo]").disabled = !future.length;
-      dimTools.hidden = !selectedDim;
+      const dim = state.dims.find((item) => item.id === selectedDim);
+      dimTools.hidden = !dim;
+      if (dim)
+        dimTools.querySelector("span").textContent = dim.valor + " " + dim.unit;
     }
     const point = (e) => {
       const r = canvas.getBoundingClientRect();
@@ -665,68 +758,173 @@
       message.textContent =
         "Cotas aplicadas a las medidas. Revisa los campos antes de guardar.";
     }
+
+    const keypadInput = keypad.querySelector(".sketch-keypad-value");
+    const keypadFeedback = keypad.querySelector("[data-keypad-feedback]");
+    const keypadSuggestions = keypad.querySelector(".measure-suggestions");
+    const keypadUnits = [...keypad.querySelectorAll("[data-keypad-unit]")];
+    let keypadUnit = unitName(),
+      onKeypadAccept,
+      keypadBusy = false;
+    let keypadAmbiguous = false;
     function keypadResult() {
-      const r =
-        unitName() === "m"
-          ? VSUtils.parseMeters(keypad._value)
-          : VSUtils.parseDimension(keypad._value);
-      const feedback = keypad.querySelector("[data-keypad-feedback]");
-      feedback.textContent = r.ok
-        ? "= " +
-          VSUtils.formatMeasure(
-            VSUtils.dimensionToCm(keypad._value, unitName()),
-          )
-        : r.error;
-      feedback.classList.toggle("measure-error", !r.ok);
-      return r;
+      const value = keypadInput.value;
+      if (value.length > 12)
+        return { ok: false, error: "El valor no puede superar 12 caracteres." };
+      if (keypadUnit === "m") return VSUtils.parseMeters(value);
+      return VSUtils.parseDimension(value);
     }
-    function openKeypad(initialValue, onAccept) {
-      keypad.querySelector(".sketch-keypad-value").textContent =
-        initialValue || "0";
-      keypad
-        .querySelector(".sketch-keypad-value")
-        .classList.toggle("empty", !initialValue);
-      keypad.querySelector("[data-keypad-unit]").textContent = unitName();
-      keypad._value = String(initialValue || "");
-      keypad._onAccept = onAccept;
-      keypadResult();
-      keypad.showModal();
-      requestAnimationFrame(() =>
-        keypad.querySelector("[data-kp-accept]").focus(),
+    function keypadMillimeters(result) {
+      return keypadUnit === "m"
+        ? result.mm
+        : result.value * (keypadUnit === "cm" ? 10 : 1);
+    }
+    function renderKeypad(error) {
+      const result = keypadResult();
+      const mm = result.ok ? keypadMillimeters(result) : 0;
+      const precise = result.ok
+        ? VSUtils.convertMeasureValue(keypadInput.value, keypadUnit, "mm")
+        : null;
+      keypadFeedback.textContent =
+        error ||
+        (result.ok
+          ? "= " +
+            (precise?.includes(",")
+              ? precise + " mm"
+              : VSUtils.formatMeasure(mm / 10))
+          : keypadInput.value
+            ? result.error
+            : "");
+      keypadFeedback.classList.toggle(
+        "measure-error",
+        Boolean(error) || (!result.ok && Boolean(keypadInput.value)),
+      );
+      keypadInput.setAttribute(
+        "aria-invalid",
+        String(!result.ok && Boolean(keypadInput.value)),
+      );
+      keypadUnits.forEach((button) => {
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.keypadUnit === keypadUnit),
+        );
+      });
+      VSMeasureEntry.renderSuggestions(
+        keypadSuggestions,
+        VSUtils.measureSuggestions(keypadInput.value, keypadUnit, {
+          maxLength: 12,
+        }),
+        ({ valor }) => {
+          keypadInput.value = valor;
+          keypadAmbiguous = false;
+          keypadInput.focus();
+          renderKeypad();
+        },
       );
     }
+    function openKeypad(initialValue, unit, onAccept) {
+      keypadInput.value = initialValue || "";
+      keypadUnit = unit;
+      keypadAmbiguous = false;
+      onKeypadAccept = onAccept;
+      renderKeypad();
+      keypad.showModal();
+      keypadInput.focus();
+      keypadInput.select();
+    }
+    function editKeypad(event) {
+      if (event.isComposing) return;
+      const separators = (keypadInput.value.match(/[.,]/g) || []).length;
+      if (separators <= 1) keypadAmbiguous = false;
+      if (
+        /^(insertFromPaste|insertFromDrop)$/.test(event.inputType || "") &&
+        separators > 1
+      )
+        keypadAmbiguous = true;
+      VSMeasureEntry.normalizeInput(keypadInput, { paste: keypadAmbiguous });
+      renderKeypad();
+    }
+    keypadInput.addEventListener("input", editKeypad);
+    keypadInput.addEventListener("compositionend", editKeypad);
+    keypad.addEventListener("cancel", (event) => {
+      if (keypadBusy) event.preventDefault();
+    });
+    keypad.querySelector("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      keypad.querySelector("[data-kp-accept]").click();
+    });
     keypad.addEventListener("click", async (e) => {
       const b = e.target.closest("button");
-      if (!b) return;
-      const k = b.dataset.kp;
-      if (k === "del") {
-        keypad._value = keypad._value.slice(0, -1);
-      } else if (k) {
-        if (keypad._value.length >= 12) return;
-        keypad._value += k;
+      if (!b || keypadBusy) return;
+      const key = b.dataset.kp;
+      const nextUnit = b.dataset.keypadUnit;
+      if (key) {
+        const { value, selectionStart, selectionEnd } = keypadInput;
+        const start =
+          key === "del" && selectionStart === selectionEnd
+            ? Math.max(0, selectionStart - 1)
+            : selectionStart;
+        const insert = key === "del" ? "" : key;
+        if (key !== "del" && value.length - (selectionEnd - start) >= 12)
+          return;
+        keypadInput.setRangeText(insert, start, selectionEnd, "end");
+        keypadInput.focus();
+        editKeypad(e);
+      } else if (nextUnit && nextUnit !== keypadUnit) {
+        if (keypadInput.value) {
+          if (!keypadResult().ok) {
+            renderKeypad("Corrige el valor antes de cambiar de unidad.");
+            return;
+          }
+          const converted = VSUtils.convertMeasureValue(
+            keypadInput.value,
+            keypadUnit,
+            nextUnit,
+          );
+          if (converted === null || converted.length > 12) {
+            renderKeypad(
+              "El valor no se puede convertir a " +
+                nextUnit +
+                " sin perder precisión.",
+            );
+            return;
+          }
+          keypadInput.value = converted;
+        }
+        keypadUnit = nextUnit;
+        renderKeypad();
       } else if (b.hasAttribute("data-kp-cancel")) {
-        keypad._value = "";
         keypad.close();
-        return;
       } else if (b.hasAttribute("data-kp-accept")) {
-        const res = keypadResult();
-        if (!res.ok) {
-          VSUI.notice(res.error);
+        VSMeasureEntry.normalizeInput(keypadInput, {
+          finish: true,
+          paste: keypadAmbiguous,
+        });
+        const result = keypadResult();
+        renderKeypad();
+        if (!result.ok) {
+          renderKeypad(result.error);
+          keypadInput.focus();
           return;
         }
-        const cm = VSUtils.dimensionToCm(keypad._value, unitName());
-        if (cm > 600 && !(await VSUI.confirm(`¿Seguro? ${cm / 100} m`))) return;
-        const onAccept = keypad._onAccept,
-          valor = keypad._value;
-        keypad._value = "";
+        const valor = keypadInput.value,
+          unit = keypadUnit;
+        const mm = keypadMillimeters(result);
+        if (mm > 6000) {
+          keypadBusy = true;
+          keypad.querySelector("form").inert = true;
+          try {
+            if (!(await VSUI.confirm(`¿Seguro? ${mm / 1000} m`))) return;
+          } finally {
+            keypadBusy = false;
+            keypad.querySelector("form").inert = false;
+            if (keypad.open) b.focus();
+          }
+        }
+        if (!keypad.open) return;
         keypad.close();
-        onAccept?.(valor);
-        return;
+        onKeypadAccept({ valor, unit });
       }
-      const out = keypad.querySelector(".sketch-keypad-value");
-      out.textContent = keypad._value || "0";
-      out.classList.toggle("empty", !keypad._value);
-      keypadResult();
     });
     canvas.addEventListener("pointerdown", (e) => {
       if (saving || pointer !== null || !e.isPrimary || e.button !== 0) return;
@@ -745,18 +943,16 @@
           }
           const a = cotaStart,
             b = p;
-          cotaStart = null;
-          previewEnd = null;
-          cotaMode = false;
-          canvas.classList.remove("is-cota");
-          openKeypad("", (valor) => {
+          stopDimension();
+          redraw();
+          openKeypad("", unitName(), ({ valor, unit }) => {
             remember();
             state.dims.push({
               id: "D-" + crypto.randomUUID(),
               a,
               b,
               valor,
-              unit: unitName(),
+              unit,
               eje: ejeOf({ a, b }),
             });
             selectedDim = null;
@@ -780,7 +976,7 @@
       }
       if (hit) {
         selectedDim = hit.id;
-        closeCase();
+        closeOptions();
         message.textContent =
           "Cota seleccionada. Puedes editar su valor, mover sus extremos o eliminarla.";
         redraw();
@@ -792,17 +988,13 @@
           "Hoja llena. Deshaz algún trazo antes de seguir dibujando.";
         return;
       }
-      closeCase();
+      closeOptions();
       e.preventDefault();
       pointer = e.pointerId;
       active = {
         color: ink,
         tool,
-        width: Number(
-          editor.querySelector(
-            tool === "eraser" ? "[data-eraser-width]" : "[data-sketch-width]",
-          ).value,
-        ),
+        width: tool === "eraser" ? eraserWidth : penWidth,
         points: [p],
       };
       canvas.setPointerCapture(pointer);
@@ -811,7 +1003,7 @@
     canvas.addEventListener("pointermove", (e) => {
       if (cotaMode && cotaStart && pointer === null) {
         previewEnd = point(e);
-        redraw();
+        redraw(false);
         return;
       }
       if (e.pointerId !== pointer) return;
@@ -824,7 +1016,7 @@
           else d.b = p;
           d.eje = ejeOf(d);
         }
-        redraw();
+        redraw(false);
         return;
       }
       if (!active) return;
@@ -832,7 +1024,7 @@
         last = active.points.at(-1);
       if (count() < limit && (p[0] !== last[0] || p[1] !== last[1])) {
         active.points.push(p);
-        redraw();
+        redraw(false);
       }
       if (count() >= limit)
         message.textContent = "Hoja llena. Puedes guardar o deshacer trazos.";
@@ -882,15 +1074,47 @@
     canvas.addEventListener("pointerup", finish);
     canvas.addEventListener("pointercancel", finish);
     canvas.addEventListener("lostpointercapture", finish);
-    editor.addEventListener("click", async (e) => {
+    expanded.addEventListener("click", async (e) => {
       const b = e.target.closest("button");
-      if (!b) return;
-      if (b.hasAttribute("data-case-toggle")) {
-        casePanel.hidden = !casePanel.hidden;
-        caseToggle.setAttribute("aria-expanded", String(!casePanel.hidden));
+      if (!b || saving || pointer !== null) return;
+      if (panelButton && b !== panelButton && !optionsPanel.contains(b))
+        closeOptions();
+      if (b.matches("[data-sketch-pen], [data-sketch-eraser]")) {
+        tool = b.hasAttribute("data-sketch-pen") ? "pen" : "eraser";
+        stopDimension();
+        toggleNotes(false);
+        toggleOptions(b, tool);
+        message.textContent = tool === "pen" ? "Lápiz activo." : "Goma activa.";
+        redraw();
+        return;
+      }
+      if (b.matches("[data-ink], [data-sketch-width], [data-eraser-width]")) {
+        if (b.dataset.ink) ink = b.dataset.ink;
+        if (b.dataset.sketchWidth) penWidth = Number(b.dataset.sketchWidth);
+        if (b.dataset.eraserWidth) eraserWidth = Number(b.dataset.eraserWidth);
+        closeOptions(true);
+        redraw();
+        return;
+      }
+      if (b.hasAttribute("data-sketch-more")) {
+        toggleNotes(false);
+        toggleOptions(b, "more");
+        return;
+      }
+      if (b.hasAttribute("data-sketch-grid")) {
+        const visible = canvas.classList.toggle("has-grid");
+        b.setAttribute("aria-pressed", String(visible));
         return;
       }
       if (b.hasAttribute("data-sketch-cota")) {
+        if (pointer !== null) return;
+        if (cotaMode) {
+          stopDimension();
+          message.textContent = "Cota cancelada.";
+          redraw();
+          return;
+        }
+        toggleNotes(false);
         if (state.dims.length >= maxDims) {
           message.textContent =
             "Has alcanzado el máximo de 60 cotas por croquis.";
@@ -901,31 +1125,27 @@
         previewEnd = null;
         draggingDim = null;
         selectedDim = null;
-        closeCase();
+        closeOptions();
         canvas.classList.add("is-cota");
         message.textContent = "Toca el primer punto de la cota en la hoja.";
         redraw();
         return;
       }
       if (b.hasAttribute("data-sketch-use-dims")) {
+        closeOptions(true);
         await useDimsAsMeasures();
         return;
       }
       if (b.hasAttribute("data-dim-edit")) {
         const d = state.dims.find((x) => x.id === selectedDim);
         if (d)
-          openKeypad(
-            VSMeasureInput.display(
-              VSUtils.dimensionToCm(d.valor, d.unit || legacyUnit()),
-            ),
-            (valor) => {
-              remember();
-              d.valor = valor;
-              d.unit = unitName();
-              message.textContent = "Valor de la cota actualizado.";
-              redraw();
-            },
-          );
+          openKeypad(d.valor, d.unit || legacyUnit(), ({ valor, unit }) => {
+            remember();
+            d.valor = valor;
+            d.unit = unit;
+            message.textContent = "Cota actualizada.";
+            redraw();
+          });
         return;
       }
       if (b.hasAttribute("data-dim-delete")) {
@@ -945,42 +1165,11 @@
         return;
       }
       if (b.hasAttribute("data-sketch-notes")) {
-        const note = editor.querySelector(".sketch-note");
-        note.hidden = !note.hidden;
-        closeCase();
-        if (!note.hidden) notes.focus();
+        toggleNotes(notesPanel.hidden);
         return;
       }
-      if (b.hasAttribute("data-sketch-expand")) {
-        enlarge();
-        return;
-      }
-      if (b.dataset.ink || b.hasAttribute("data-sketch-eraser")) {
-        tool = b.hasAttribute("data-sketch-eraser") ? "eraser" : "pen";
-        if (b.dataset.ink) ink = b.dataset.ink;
-        cotaMode = false;
-        cotaStart = null;
-        previewEnd = null;
-        canvas.classList.remove("is-cota");
-        editor
-          .querySelectorAll("[data-ink]")
-          .forEach((x) =>
-            x.setAttribute(
-              "aria-pressed",
-              String(tool === "pen" && x.dataset.ink === ink),
-            ),
-          );
-        editor
-          .querySelector("[data-sketch-eraser]")
-          .setAttribute("aria-pressed", String(tool === "eraser"));
-        canvas.classList.toggle("is-erasing", tool === "eraser");
-        toolStatus();
-        message.textContent =
-          tool === "eraser"
-            ? "Goma activa: pasa por la zona que quieras borrar."
-            : "Lápiz activo.";
-      }
-      if (b.hasAttribute("data-sketch-undo")) {
+      if (b.hasAttribute("data-sketch-undo") && history.length) {
+        stopDimension();
         future.push(snapshot());
         if (future.length > 20) future.shift();
         const prev = history.pop();
@@ -993,6 +1182,7 @@
         redraw();
       }
       if (b.hasAttribute("data-sketch-redo") && future.length) {
+        stopDimension();
         history.push(snapshot());
         if (history.length > 20) history.shift();
         const next = future.pop();
@@ -1004,16 +1194,17 @@
         message.textContent = "Última acción rehecha.";
         redraw();
       }
-      if (
-        b.hasAttribute("data-sketch-clear") &&
-        (await VSUI.confirm(
-          "¿Borrar todos los trazos de este croquis? Las notas se conservarán.",
-        ))
-      ) {
+      if (b.hasAttribute("data-sketch-clear")) {
+        closeOptions(true);
+        if (
+          !(await VSUI.confirm(
+            "¿Borrar todos los trazos de este croquis? Las notas se conservarán.",
+          ))
+        )
+          return;
         remember();
         state.strokes = [];
-        message.textContent =
-          "Dibujo borrado. Guarda la pieza para confirmar el cambio.";
+        message.textContent = "Dibujo borrado.";
         redraw();
       }
     });
@@ -1039,6 +1230,7 @@
   window.vidresSketch = {
     mount,
     preview,
+    hasContent,
     destroy: (host) => instances.get(host)?.destroy(),
     open: (host) => instances.get(host)?.open(),
     read: (host) => instances.get(host)?.read() || { strokes: [], notes: "" },

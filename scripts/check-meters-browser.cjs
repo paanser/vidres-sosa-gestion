@@ -21,6 +21,11 @@ module.exports = async function checkMeters(page, context, root) {
   const w = page.locator('[data-field="w"]'),
     h = page.locator('[data-field="h"]');
   await w.fill("1.234");
+  assert.equal(await w.inputValue(), "1.234");
+  assert.equal(
+    await w.locator("..").locator(".measure-suggestions").count(),
+    0,
+  );
   assert.match(await w.locator("..").textContent(), /= 1 m 23 cm 4 mm/);
   await h.fill("0,830");
   assert.match(
@@ -198,10 +203,10 @@ module.exports = async function checkMeters(page, context, root) {
   const dims = await page.evaluate(() => vidresNewMeasures.read("VS-FICTICIO"));
   assert.equal(dims[0].ancho, 123.4);
   assert.equal(dims[0].alto, 83);
-  await piece.locator("summary").click();
-  await piece.locator("[data-case-toggle]").click();
-  await piece.locator("[data-sketch-cota]").click();
-  const canvas = piece.locator("canvas");
+  await piece.getByRole("button", { name: "Abrir bloc de croquis" }).click();
+  const sketch = piece.locator(".sketch-expanded[open]");
+  await sketch.locator("[data-sketch-cota]").click();
+  const canvas = sketch.locator("canvas");
   await canvas.click({ position: { x: 20, y: 50 } });
   await canvas.click({ position: { x: 150, y: 50 } });
   const keypad = page.locator(".sketch-keypad[open]");

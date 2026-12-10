@@ -808,56 +808,62 @@
         }
       }
     }
+
     if (tab === "medidas") {
-      body.innerHTML =
-        `<section class="exp-section exp-measure-section">
-          <h3>Medidas en papel</h3>
-          <div class="exp-measure-actions">
-            <button type="button" class="primary" data-exp-photo-picker="exp-measure-camera">
-              <span aria-hidden="true">📷</span> Foto de medidas
-            </button>
-            <input id="exp-measure-camera" type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden>
-            <button type="button" data-exp-photo-picker="exp-measure-gallery">Elegir de la galería</button>
-            <input id="exp-measure-gallery" type="file" accept="image/*" multiple data-exp-measure-photo hidden>
-          </div>
-          <p class="muted">Las fotos se guardan en el servidor privado y se incluyen en la copia completa.</p>
-          <div id="exp-paper-photos" class="measure-paper-grid"><p class="vs-loading" role="status">Cargando fotos…</p></div>
-        </section>
-        <section class="exp-section exp-measure-section">
-          <h3>Mediciones del expediente</h3>
-          <div class="exp-measure-actions">
-            <button type="button" class="primary" data-exp-draw-measure>
-              <span aria-hidden="true">✎</span> Dibujar medidas
-            </button>
-            <button type="button" data-exp-add-measure>Añadir medida</button>
-            <button type="button" data-exp-quote-measures ${measures.length ? "" : "disabled"}>Crear presupuesto desde medidas</button>
-          </div>` +
-        (measures.length
-          ? '<div class="exp-measure-grid">' +
-            measures
-              .map(
-                (m) =>
-                  "<article><strong>" +
-                  esc(m.tipo) +
-                  "</strong><p>" +
-                  VSUtils.formatMeters(m.ancho) +
-                  " × " +
-                  VSUtils.formatMeters(m.alto) +
-                  " m · " +
-                  esc(m.cantidad) +
-                  " ud.</p><p>" +
-                  (
-                    (Number(m.ancho) * Number(m.alto) * Number(m.cantidad)) /
-                    10000
-                  ).toFixed(4) +
-                  ' m² reales</p><button data-exp-measure="' +
-                  esc(m.id) +
-                  '">Editar medida y croquis</button></article>',
-              )
-              .join("") +
-            "</div>"
-          : "<p>Todavía no hay piezas medidas.</p>") +
-        "</section>";
+      const { measurementArea } = VSMeasurementsView;
+      const sketchCount = measures.filter((m) =>
+        window.vidresSketch.hasContent(m.croquis),
+      ).length;
+      const area = measures.reduce((sum, m) => sum + measurementArea(m), 0);
+      body.innerHTML = `<section class="exp-section exp-measure-section">
+        <h3>Mediciones del expediente</h3>
+        <dl class="exp-measure-stats">
+          <div><dt>Piezas</dt><dd>${measures.length}</dd></div>
+          <div><dt>m² reales</dt><dd>${area.toFixed(4)}</dd></div>
+          <div><dt>Croquis</dt><dd>${sketchCount}</dd></div>
+          <div><dt>Fotos en papel</dt><dd><span data-exp-paper-count role="status">Cargando…</span></dd></div>
+        </dl>
+        <div class="exp-measure-actions">
+          <button type="button" class="primary" data-exp-add-measure>${VSUtils.icon("anadir")} Añadir pieza</button>
+          <button type="button" data-exp-draw-measure>${VSUtils.icon("lapiz")} Dibujar croquis</button>
+          <button type="button" data-exp-photo-picker="exp-measure-camera">${VSUtils.icon("camara")} Foto en papel</button>
+          <input id="exp-measure-camera" type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden>
+          <button type="button" class="exp-measure-gallery-button" data-exp-photo-picker="exp-measure-gallery">${VSUtils.icon("galeria")} Galería</button>
+          <input id="exp-measure-gallery" type="file" accept="image/*" multiple data-exp-measure-photo hidden>
+          <button type="button" data-exp-quote-measures ${measures.length ? "" : "disabled"}>Crear presupuesto desde medidas</button>
+        </div>
+        ${
+          measures.length
+            ? `<div class="exp-measure-grid">${measures
+                .map((m, index) => {
+                  const label = "pieza " + (index + 1);
+                  const thumbnail = window.vidresSketch.hasContent(m.croquis)
+                    ? window.vidresSketch.preview(m.croquis)
+                    : "";
+                  const dimension = (cm) =>
+                    Number(cm) > 0 ? VSUtils.formatMeters(cm) : "—";
+                  return `<article>
+            ${thumbnail ? `<button type="button" class="exp-measure-thumbnail" data-exp-open-sketch="${esc(m.id)}" aria-label="Abrir miniatura del croquis de la ${label}"><img src="${esc(thumbnail)}" alt=""></button>` : ""}
+            <div class="exp-measure-info">
+              <strong>${esc(m.tipo || "Pieza")}${m.espesor ? " · " + esc(m.espesor) + " mm" : ""}</strong>
+              <p>${dimension(m.ancho)} × ${dimension(m.alto)} m · ${esc(m.cantidad ?? "—")} ud.</p>
+              <p>${measurementArea(m).toFixed(4)} m² reales</p>
+            </div>
+            <div class="exp-measure-card-actions">
+              <button type="button" data-exp-open-sketch="${esc(m.id)}" aria-label="Abrir bloc de la ${label}" title="Abrir bloc">${VSUtils.icon("notas")}</button>
+              <button type="button" data-exp-measure="${esc(m.id)}" aria-label="Editar la ${label}" title="Editar">${VSUtils.icon("lapiz")}</button>
+            </div>
+          </article>`;
+                })
+                .join("")}</div>`
+            : '<p class="muted">Todavía no hay piezas medidas.</p>'
+        }
+      </section>
+      <section class="exp-section exp-measure-section">
+        <h3>Medidas en papel</h3>
+        <div id="exp-paper-photos" class="measure-paper-grid"><p class="vs-loading" role="status">Cargando fotos…</p></div>
+      </section>`;
+      const paperCount = body.querySelector("[data-exp-paper-count]");
       try {
         const paper = (await photos(jobId)).filter(
           (photo) => photo.tipo === "medidas",
@@ -865,6 +871,7 @@
         if (!active()) return;
         const host = body.querySelector("#exp-paper-photos");
         galleryPhotos = paper;
+        paperCount.textContent = String(paper.length);
         if (host)
           host.innerHTML = paper.length
             ? paper
@@ -889,6 +896,7 @@
       } catch {
         if (!active()) return;
         const host = body.querySelector("#exp-paper-photos");
+        paperCount.textContent = "No disponible";
         if (host) host.textContent = "No se pudieron cargar las fotos.";
       }
     }
@@ -1261,6 +1269,9 @@
     } else if (b.hasAttribute("data-exp-add-measure")) {
       dialog.close();
       window.vidresOpenMeasurement?.(null, current);
+    } else if (b.dataset.expOpenSketch) {
+      dialog.close();
+      window.vidresOpenMeasurement?.(b.dataset.expOpenSketch, undefined, true);
     } else if (b.dataset.expMeasure) {
       dialog.close();
       window.vidresOpenMeasurement?.(b.dataset.expMeasure);

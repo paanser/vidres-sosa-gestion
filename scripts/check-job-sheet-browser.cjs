@@ -241,54 +241,7 @@ module.exports = async function checkJobSheetPhotos(page) {
     true,
   );
 
-  const listUrl = "**/api/files";
-  const listOffline = (route) => route.abort("internetdisconnected");
-  await page.route(listUrl, listOffline);
-  await launcher.click();
-  await modal
-    .getByText("No se pudo consultar la lista de fotos de medidas.")
-    .waitFor();
-  await modal.getByRole("button", { name: "Generar sin fotos" }).click();
-  await resultReady();
-  assert.doesNotMatch(pageCommands(await savePdf()), /Foto de medidas/);
-  await page.unroute(listUrl, listOffline);
-  await result.getByRole("button", { name: "Volver a opciones" }).click();
-  await include.waitFor();
-
-  // Hold a selected image response, close, and open another expediente.
-  await modal.locator('[data-sheet-thumb="0"]:visible').waitFor();
-  await options.nth(1).uncheck();
-  await options.nth(2).uncheck();
-  let started, release;
-  const reached = new Promise((resolve) => {
-    started = resolve;
-  });
-  const gate = new Promise((resolve) => {
-    release = resolve;
-  });
-  const hold = async (route) => {
-    started();
-    await gate;
-    await route.fallback().catch(() => {});
-  };
-  await page.route(tiltedUrl, hold);
-  await generate.click();
-  await reached;
-  await modal.getByText("Preparando foto 1 de 1…").waitFor();
-  assert.equal(await result.isVisible(), false);
-  await chooseJob(ids.second);
-  await launcher.click();
-  await resultReady();
-  release();
-  await page.unroute(tiltedUrl, hold);
-  assert.equal(
-    await generate.isVisible(),
-    false,
-    "Con cero fotos no hay paso de opciones",
-  );
-  assert.doesNotMatch(pageCommands(await savePdf()), /Foto de medidas/);
-
-  await chooseJob(ids.first);
+  // Pruebas de tamaño de foto, modo escáner e IA sobre ids.first.
   await launcher.click();
   await include.waitFor();
   const sizeSelect = modal.locator("[data-sheet-photo-size]");
@@ -305,7 +258,6 @@ module.exports = async function checkJobSheetPhotos(page) {
   await result.getByRole("button", { name: "Volver a opciones" }).click();
   await include.waitFor();
 
-  // Comprobar desbordamiento y tamaño de campos en móvil y escritorio.
   const checkDialogViewport = async (width, height) => {
     await page.setViewportSize({ width, height });
     const metrics = await modal.evaluate((dlg) => {
@@ -324,7 +276,6 @@ module.exports = async function checkJobSheetPhotos(page) {
   await checkDialogViewport(1440, 900);
   await checkDialogViewport(390, 844);
 
-  // Flujo IA: caso 503 (degradación) y caso éxito + edición + guardado en Mediciones + PDF.
   const aiRoute = "**/ai/leer-medidas";
   const fail503 = (route) =>
     route.fulfill({
@@ -390,13 +341,75 @@ module.exports = async function checkJobSheetPhotos(page) {
   await page.keyboard.press("Escape");
   await modal.waitFor({ state: "hidden" });
 
+  const listUrl = "**/api/files";
+  const listOffline = (route) => route.abort("internetdisconnected");
+  await page.route(listUrl, listOffline);
+  await launcher.click();
+  await modal
+    .getByText("No se pudo consultar la lista de fotos de medidas.")
+    .waitFor();
+  await modal.getByRole("button", { name: "Generar sin fotos" }).click();
+  await resultReady();
+  assert.doesNotMatch(pageCommands(await savePdf()), /Foto de medidas/);
+  await page.unroute(listUrl, listOffline);
+  await result.getByRole("button", { name: "Volver a opciones" }).click();
+  await include.waitFor();
+
+  // Hold a selected image response, close, and open another expediente.
+  await modal.locator('[data-sheet-thumb="0"]:visible').waitFor();
+  await options.nth(1).uncheck();
+  await options.nth(2).uncheck();
+  let started, release, handled;
+  const reached = new Promise((resolve) => {
+    started = resolve;
+  });
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const done = new Promise((resolve) => {
+    handled = resolve;
+  });
+  const hold = async (route) => {
+    started();
+    await gate;
+    await route.abort("aborted").catch(() => {});
+    handled();
+  };
+  await page.route(tiltedUrl, hold);
+  await generate.click();
+  await reached;
+  await modal.getByText("Preparando foto 1 de 1…").waitFor();
+  assert.equal(await result.isVisible(), false);
+  await chooseJob(ids.second);
+  await launcher.click();
+  await resultReady();
+  release();
+  await done;
+  await page.unroute(tiltedUrl, hold);
+  assert.equal(
+    await generate.isVisible(),
+    false,
+    "Con cero fotos no hay paso de opciones",
+  );
+  assert.doesNotMatch(pageCommands(await savePdf()), /Foto de medidas/);
+
+  await chooseJob(ids.first);
   await page.evaluate(async (ids) => {
     await VSStorage.refresh();
     await VSFiles.refresh();
     for (const id of [ids.tilted, ids.normal, ids.external, ids.corrupt])
       await VSFiles.remove("photos", id);
     await VSStorage.measurements.replace(
-      VSStorage.measurements.get().filter((m) => m.trabajo !== ids.first),
+      VSStorage.measurements
+        .get()
+        .filter(
+          (m) =>
+            !(
+              m.trabajo === ids.first &&
+              Number(m.ancho) === 140 &&
+              m.observaciones === "Composición 4+4"
+            ),
+        ),
     );
     await VSStorage.write(
       VSStorage.keys.trabajos,

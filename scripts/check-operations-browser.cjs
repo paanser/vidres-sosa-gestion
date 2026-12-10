@@ -92,8 +92,12 @@ module.exports = async (page, context, root) => {
   await dialog.locator('[name="referencia"]').fill("FAB-2026");
   await submit();
   await dialog.locator('[data-op="order-pdf"]').click();
+  assert.equal(await dialog.locator("#operations-pdf a").count(), 0);
   let downloadPromise = page.waitForEvent("download");
-  await dialog.locator("#operations-pdf a[download]").click();
+  await dialog
+    .locator("#operations-pdf")
+    .getByRole("button", { name: "Guardar PDF", exact: true })
+    .click();
   let download = await downloadPromise;
   const fs = require("node:fs/promises");
   assert.ok(

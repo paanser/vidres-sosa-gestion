@@ -289,11 +289,115 @@ module.exports = async function checkJobSheetPhotos(page) {
   assert.doesNotMatch(pageCommands(await savePdf()), /Foto de medidas/);
 
   await chooseJob(ids.first);
+  await launcher.click();
+  await include.waitFor();
+  const sizeSelect = modal.locator("[data-sheet-photo-size]");
+  const scannerCheck = modal.locator("[data-sheet-scanner]");
+  assert.equal(await sizeSelect.inputValue(), "medium");
+  await sizeSelect.selectOption("small");
+  await scannerCheck.check();
+  await options.nth(1).uncheck();
+  await options.nth(2).uncheck();
+  await generate.click();
+  await resultReady();
+  const scannerPdf = await savePdf();
+  assert.match(scannerPdf.toString("latin1"), /\/SMask/);
+  await result.getByRole("button", { name: "Volver a opciones" }).click();
+  await include.waitFor();
+
+  // Comprobar desbordamiento y tamaño de campos en móvil y escritorio.
+  const checkDialogViewport = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    const metrics = await modal.evaluate((dlg) => {
+      const overflow = dlg.scrollWidth > dlg.clientWidth;
+      const smallFonts = Array.from(
+        dlg.querySelectorAll("input:not([type=checkbox]), select, textarea"),
+      )
+        .filter((el) => el.offsetParent !== null)
+        .map((el) => parseFloat(getComputedStyle(el).fontSize))
+        .filter((px) => px < 16);
+      return { overflow, smallFonts };
+    });
+    assert.equal(metrics.overflow, false);
+    if (width <= 900) assert.deepEqual(metrics.smallFonts, []);
+  };
+  await checkDialogViewport(1440, 900);
+  await checkDialogViewport(390, 844);
+
+  // Flujo IA: caso 503 (degradación) y caso éxito + edición + guardado en Mediciones + PDF.
+  const aiRoute = "**/ai/leer-medidas";
+  const fail503 = (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "La IA no está configurada" }),
+    });
+  await page.route(aiRoute, fail503);
+  await modal.locator("[data-sheet-read-ai]").click();
+  await modal
+    .getByText(/La lectura con IA no está configurada en el servidor/)
+    .waitFor();
+  await page.unroute(aiRoute, fail503);
+
+  const okAi = (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        transcripcion: "Ventana salon 140 x 90 cm",
+        piezas: [
+          {
+            anchoCm: 140,
+            altoCm: 90,
+            cantidad: 1,
+            tipo: "Laminado",
+            espesor: "",
+            observaciones: "Composición 4+4",
+          },
+        ],
+        avisos: ["Revisar ancho"],
+        reviewRequired: true,
+      }),
+    });
+  await page.route(aiRoute, okAi);
+  await modal.locator("[data-sheet-read-ai]").click();
+  const review = modal.locator("#exp-sheet-ai-review");
+  await review.waitFor({ state: "visible" });
+  await review.getByText("Revisar ancho").waitFor();
+  await checkDialogViewport(390, 844);
+  await review
+    .locator("[data-ai-transcript]")
+    .fill("Ventana salon revisada 142 x 90 cm");
+  await review.locator("[data-ai-save-pieces]").click();
+  await review.getByText("1 pieza(s) guardadas en Mediciones.").waitFor();
+  assert.equal(
+    await page.evaluate(
+      (jobId) =>
+        VSStorage.measurements
+          .get()
+          .some((m) => m.trabajo === jobId && Number(m.ancho) === 140),
+      ids.first,
+    ),
+    true,
+  );
+  await review.locator("[data-ai-apply-sheet]").click();
+  await resultReady();
+  assert.match(
+    pageCommands(await savePdf()),
+    /Ventana salon revisada 142 x 90 cm/,
+  );
+  await page.unroute(aiRoute, okAi);
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "hidden" });
+
   await page.evaluate(async (ids) => {
     await VSStorage.refresh();
     await VSFiles.refresh();
     for (const id of [ids.tilted, ids.normal, ids.external, ids.corrupt])
       await VSFiles.remove("photos", id);
+    await VSStorage.measurements.replace(
+      VSStorage.measurements.get().filter((m) => m.trabajo !== ids.first),
+    );
     await VSStorage.write(
       VSStorage.keys.trabajos,
       vidresGetJobs().filter((job) => job.id !== ids.second),

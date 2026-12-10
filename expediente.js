@@ -33,10 +33,26 @@
     sheetOptions = sheetDialog.querySelector("#exp-sheet-options"),
     sheetInclude = sheetOptions.querySelector("[data-sheet-include]"),
     sheetPhotoList = sheetOptions.querySelector(".exp-sheet-photo-list"),
+    sheetPhotoSize = sheetOptions.querySelector("[data-sheet-photo-size]"),
+    sheetScanner = sheetOptions.querySelector("[data-sheet-scanner]"),
+    sheetReadAi = sheetOptions.querySelector("[data-sheet-read-ai]"),
+    sheetAiReady = sheetOptions.querySelector("[data-sheet-ai-ready]"),
+    sheetAiEdit = sheetOptions.querySelector("[data-sheet-ai-edit]"),
+    sheetAiClear = sheetOptions.querySelector("[data-sheet-ai-clear]"),
     sheetSelectionMessage = sheetOptions.querySelector(
       "[data-sheet-selection-message]",
     ),
     sheetGenerate = sheetOptions.querySelector("[data-sheet-generate]"),
+    sheetAiReview = sheetDialog.querySelector("#exp-sheet-ai-review"),
+    sheetAiWarnings = sheetAiReview.querySelector("[data-ai-warnings]"),
+    sheetAiTranscript = sheetAiReview.querySelector("[data-ai-transcript]"),
+    sheetAiPieces = sheetAiReview.querySelector("[data-ai-pieces]"),
+    sheetAiAddPiece = sheetAiReview.querySelector("[data-ai-add-piece]"),
+    sheetAiOmitRaw = sheetAiReview.querySelector("[data-ai-omit-raw]"),
+    sheetAiStatus = sheetAiReview.querySelector("[data-ai-status]"),
+    sheetAiApply = sheetAiReview.querySelector("[data-ai-apply-sheet]"),
+    sheetAiSavePieces = sheetAiReview.querySelector("[data-ai-save-pieces]"),
+    sheetAiCancel = sheetAiReview.querySelector("[data-ai-cancel]"),
     sheetRetry = sheetRecovery.querySelector("[data-sheet-retry]"),
     sheetOmit = sheetRecovery.querySelector("[data-sheet-omit]");
   let sheetSession = null;
@@ -71,7 +87,21 @@
     if (sheetDialog.open) sheetDialog.close();
     sheetPhotoList.replaceChildren();
     sheetResult.replaceChildren();
-    sheetOptions.hidden = sheetRecovery.hidden = sheetResult.hidden = true;
+    sheetAiWarnings.replaceChildren();
+    sheetAiPieces.replaceChildren();
+    sheetAiTranscript.value = "";
+    sheetAiStatus.textContent = "";
+    sheetAiStatus.hidden = true;
+    sheetAiWarnings.hidden = true;
+    sheetAiOmitRaw.checked = false;
+    sheetPhotoSize.value = "medium";
+    sheetScanner.checked = false;
+    sheetAiReady.hidden = true;
+    sheetOptions.hidden =
+      sheetRecovery.hidden =
+      sheetResult.hidden =
+      sheetAiReview.hidden =
+        true;
     sheetMessage("");
   }
 
@@ -100,13 +130,18 @@
   }
 
   function syncSheetSelection(session) {
-    const empty = sheetInclude.checked && !selectPhotos(session).length;
+    const selectedCount = selectPhotos(session).length;
+    const empty = sheetInclude.checked && !selectedCount;
     sheetPhotoList.closest("fieldset").disabled = !sheetInclude.checked;
+    sheetPhotoSize.disabled = !sheetInclude.checked;
+    sheetScanner.disabled = !sheetInclude.checked;
     sheetSelectionMessage.textContent = empty
       ? "Selecciona al menos una foto o desmarca la opción de añadir fotos."
       : "";
     sheetSelectionMessage.hidden = !empty;
     sheetGenerate.disabled = empty || session.busy;
+    sheetReadAi.disabled = !selectedCount || session.busy;
+    sheetAiReady.hidden = !String(session.cleanNotes || "").trim();
   }
 
   function showThumbnails(session) {
@@ -165,7 +200,7 @@
   }
 
   function renderSheetOptions(session, focus = false) {
-    sheetRecovery.hidden = sheetResult.hidden = true;
+    sheetRecovery.hidden = sheetResult.hidden = sheetAiReview.hidden = true;
     sheetResult.replaceChildren();
     sheetMessage("");
     sheetOptions.hidden = false;
@@ -174,9 +209,164 @@
     if (focus) sheetInclude.focus();
   }
 
-  async function loadSheetPhotos(session, focus = false) {
+  function aiStatusMessage(message = "") {
+    sheetAiStatus.textContent = message;
+    sheetAiStatus.hidden = !message;
+  }
+
+  const AI_GLASS_TYPES = [
+    "Laminado",
+    "Templado",
+    "Cámara",
+    "Monolítico",
+    "Otro",
+  ];
+
+  function createAiPieceRow(piece = {}) {
+    const row = document.createElement("div");
+    row.className = "exp-ai-piece-row";
+    const typeOptions = AI_GLASS_TYPES.map(
+      (t) =>
+        `<option value="${esc(t)}" ${(piece.tipo || "Otro") === t ? "selected" : ""}>${esc(t)}</option>`,
+    ).join("");
+    row.innerHTML = `<label class="exp-ai-piece-check"><input type="checkbox" data-ai-piece-include checked aria-label="Incluir pieza" /></label>
+      <label>Ancho (cm)<input type="text" inputmode="decimal" data-ai-w value="${esc(piece.anchoCm ?? "")}" /></label>
+      <label>Alto (cm)<input type="text" inputmode="decimal" data-ai-h value="${esc(piece.altoCm ?? "")}" /></label>
+      <label>Ud.<input type="number" min="1" max="10000" step="1" data-ai-qty value="${esc(piece.cantidad ?? 1)}" /></label>
+      <label>Tipo<select data-ai-type>${typeOptions}</select></label>
+      <label>Espesor (mm)<input type="number" min="0" step="0.1" data-ai-thick value="${esc(piece.espesor ?? "")}" /></label>
+      <label class="exp-ai-obs-label">Observaciones<input type="text" maxlength="500" data-ai-obs value="${esc(piece.observaciones ?? "")}" /></label>`;
+    return row;
+  }
+
+  function renderAiReview(session, draft, focus = true) {
+    session.aiDraft = draft;
+    sheetOptions.hidden = sheetRecovery.hidden = sheetResult.hidden = true;
+    sheetMessage("");
+    aiStatusMessage("");
+    sheetAiWarnings.replaceChildren();
+    const warnings = (draft.warnings || []).filter(Boolean);
+    for (const warning of warnings) {
+      const li = document.createElement("li");
+      li.textContent = warning;
+      sheetAiWarnings.append(li);
+    }
+    sheetAiWarnings.hidden = !warnings.length;
+    sheetAiTranscript.value = String(draft.transcript || "").slice(0, 2000);
+    sheetAiPieces.replaceChildren();
+    for (const piece of draft.pieces || []) {
+      sheetAiPieces.append(createAiPieceRow(piece));
+    }
+    sheetAiReview.hidden = false;
+    if (focus) sheetAiTranscript.focus();
+  }
+
+  async function postMeasureAi(body, signal) {
+    const controller = new AbortController();
+    let timedOut = false;
+    const onAbort = () => controller.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 30000);
+    try {
+      return await VSAuth.json("/ai/leer-medidas", "POST", body, {
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (timedOut) {
+        const err = Error(
+          "La lectura con IA ha superado el tiempo de espera. Reinténtalo o usa el Modo escáner.",
+        );
+        err.status = 504;
+        throw err;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    }
+  }
+
+  async function readSheetWithAi(session, focus = true) {
+    if (!activeSheet(session) || session.busy) return;
+    const selected = selectPhotos(session);
+    if (!selected.length) return;
     session.busy = true;
-    sheetRecovery.hidden = sheetResult.hidden = true;
+    stopThumbnails(session);
+    sheetOptions.hidden =
+      sheetRecovery.hidden =
+      sheetResult.hidden =
+      sheetAiReview.hidden =
+        true;
+    sheetMessage(`Leyendo notas con IA (1 de ${selected.length})…`, focus);
+    try {
+      const { signal } = session.controller;
+      const transcripts = [];
+      const warnings = [];
+      const pieces = [];
+      for (const [index, photo] of selected.entries()) {
+        sheetMessage(
+          `Leyendo notas con IA (${index + 1} de ${selected.length})…`,
+        );
+        const blob = await VSFiles.measurePhotoBlob(photo, signal);
+        const prepared = await VSFiles.prepareMeasurePhoto(blob, {
+          maxSide: 1280,
+          signal,
+        });
+        const result = await postMeasureAi(
+          { image: prepared.dataUrl, note: photo.nota || "" },
+          signal,
+        );
+        if (!activeSheet(session)) return;
+        try {
+          const key =
+            "vidres-ai-success-" + new Date().toISOString().slice(0, 7);
+          localStorage.setItem(
+            key,
+            String(Number(localStorage.getItem(key) || 0) + 1),
+          );
+          window.dispatchEvent(new Event("vidres-ai-usage"));
+        } catch {}
+        if (result?.transcripcion) transcripts.push(result.transcripcion);
+        if (Array.isArray(result?.avisos)) warnings.push(...result.avisos);
+        if (Array.isArray(result?.piezas)) pieces.push(...result.piezas);
+      }
+      renderAiReview(
+        session,
+        {
+          transcript: transcripts.join("\n\n").slice(0, 2000),
+          warnings,
+          pieces,
+        },
+        focus,
+      );
+    } catch (error) {
+      if (!activeSheet(session)) return;
+      sheetOptions.hidden = false;
+      showThumbnails(session);
+      const status = error?.status;
+      const message =
+        status === 404
+          ? "La lectura con IA todavía no está activa en el servidor. Espera un minuto tras la actualización o usa el Modo escáner."
+          : status === 503
+            ? "La lectura con IA no está configurada en el servidor. Puedes usar el Modo escáner o anotar las piezas manualmente."
+            : status === 429
+              ? "Se ha alcanzado el límite temporal de consultas de IA. Espera un momento o usa el Modo escáner."
+              : error?.message ||
+                "No se pudo leer la nota con IA. Puedes usar el Modo escáner.";
+      sheetMessage(message, focus);
+    } finally {
+      session.busy = false;
+      if (activeSheet(session) && !sheetOptions.hidden)
+        syncSheetSelection(session);
+    }
+  }
+
+  async function loadSheetPhotos(session, focus = false, config = {}) {
+    session.busy = true;
+    sheetRecovery.hidden = sheetResult.hidden = sheetAiReview.hidden = true;
     sheetResult.replaceChildren();
     sheetMessage("Buscando fotos de medidas…", focus);
     try {
@@ -196,6 +386,9 @@
         return;
       }
       const multiple = photos.length > 1;
+      const hasTarget =
+        config.preselectPhotoId &&
+        photos.some((p) => p.id === config.preselectPhotoId);
       sheetInclude.checked = true;
       sheetOptions.querySelector("[data-sheet-include-label]").textContent =
         multiple
@@ -204,6 +397,7 @@
       sheetPhotoList.innerHTML = photos
         .map((photo, index) => {
           const name = esc(photo.nombre || `Foto de medidas ${index + 1}`);
+          const checked = !hasTarget || photo.id === config.preselectPhotoId;
           const info = `<span class="exp-sheet-photo-description">
           <strong>${name}</strong>
           ${photo.nota ? `<span class="muted">${esc(photo.nota)}</span>` : ""}
@@ -213,10 +407,15 @@
           <span aria-hidden="true">${VSUtils.icon("camara")}</span>
         </span>`;
           return multiple
-            ? `<label class="exp-sheet-photo"><input type="checkbox" value="${index}" aria-label="Incluir ${name}" checked />${thumb}${info}</label>`
+            ? `<label class="exp-sheet-photo"><input type="checkbox" value="${index}" aria-label="Incluir ${name}" ${checked ? "checked" : ""} />${thumb}${info}</label>`
             : `<div class="exp-sheet-photo">${thumb}${info}</div>`;
         })
         .join("");
+      if (config.autoReadAi) {
+        syncSheetSelection(session);
+        void readSheetWithAi(session, focus);
+        return;
+      }
       renderSheetOptions(session, focus);
     } catch {
       if (!activeSheet(session)) return;
@@ -238,19 +437,27 @@
       return;
     session.busy = true;
     stopThumbnails(session);
-    sheetOptions.hidden = sheetRecovery.hidden = true;
+    sheetOptions.hidden = sheetRecovery.hidden = sheetAiReview.hidden = true;
     sheetResult.replaceChildren();
     sheetResult.hidden = true;
     sheetMessage("Preparando la hoja de visita…", focus);
     let readingPhoto = null;
     try {
       const { signal } = session.controller;
+      const scanner = include && sheetScanner.checked;
+      const photoSize = sheetPhotoSize.value || "medium";
       const measurePhotos = [];
       for (const [index, photo] of selected.entries()) {
         readingPhoto = photo.nombre || `Foto de medidas ${index + 1}`;
-        sheetMessage(`Preparando foto ${index + 1} de ${selected.length}…`);
+        sheetMessage(
+          scanner
+            ? `Limpiando fondo (modo escáner) ${index + 1} de ${selected.length}…`
+            : `Preparando foto ${index + 1} de ${selected.length}…`,
+        );
         const blob = await VSFiles.measurePhotoBlob(photo, signal);
-        measurePhotos.push(await VSFiles.prepareMeasurePhoto(blob, { signal }));
+        measurePhotos.push(
+          await VSFiles.prepareMeasurePhoto(blob, { signal, scanner }),
+        );
         if (!activeSheet(session)) return;
       }
       readingPhoto = null;
@@ -271,7 +478,7 @@
         client,
         company,
         VSStorage.measurements.get().filter((m) => m.trabajo === job.id),
-        { measurePhotos },
+        { measurePhotos, photoSize, cleanNotes: session.cleanNotes || "" },
       ).output("blob");
       const filename =
         "visita-" + String(job.id).replace(/[^a-z0-9_-]/gi, "-") + ".pdf";
@@ -330,8 +537,147 @@
   sheetOmit.addEventListener("click", () => {
     if (sheetSession) void generateSheet(sheetSession, false);
   });
+  sheetReadAi.addEventListener("click", () => {
+    if (sheetSession) void readSheetWithAi(sheetSession, true);
+  });
+  sheetAiEdit.addEventListener("click", () => {
+    if (sheetSession?.aiDraft)
+      renderAiReview(sheetSession, sheetSession.aiDraft, true);
+  });
+  sheetAiClear.addEventListener("click", () => {
+    if (!sheetSession) return;
+    sheetSession.cleanNotes = "";
+    syncSheetSelection(sheetSession);
+  });
+  sheetAiAddPiece.addEventListener("click", () => {
+    sheetAiPieces.append(createAiPieceRow());
+  });
+  sheetAiCancel.addEventListener("click", () => {
+    if (sheetSession) renderSheetOptions(sheetSession, true);
+  });
+  sheetAiApply.addEventListener("click", () => {
+    if (!sheetSession || sheetSession.busy) return;
+    let notes = sheetAiTranscript.value.trim();
+    if (!notes) {
+      const summary = Array.from(
+        sheetAiPieces.querySelectorAll(".exp-ai-piece-row"),
+      )
+        .filter((row) => row.querySelector("[data-ai-piece-include]")?.checked)
+        .map((row) => {
+          const w = row.querySelector("[data-ai-w]").value.trim();
+          const h = row.querySelector("[data-ai-h]").value.trim();
+          const q = row.querySelector("[data-ai-qty]").value.trim() || "1";
+          const t = row.querySelector("[data-ai-type]").value;
+          const th = row.querySelector("[data-ai-thick]").value.trim();
+          const obs = row.querySelector("[data-ai-obs]").value.trim();
+          return [
+            q + "x",
+            w && h ? `${w} x ${h} cm` : "",
+            t,
+            th ? `${th} mm` : "",
+            obs,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        })
+        .filter(Boolean);
+      notes = summary.join("\n");
+    }
+    sheetSession.cleanNotes = notes;
+    if (sheetSession.aiDraft) sheetSession.aiDraft.transcript = notes;
+    if (sheetAiOmitRaw.checked) sheetInclude.checked = false;
+    sheetAiReview.hidden = true;
+    void generateSheet(sheetSession, sheetInclude.checked, true);
+  });
+  sheetAiSavePieces.addEventListener("click", async () => {
+    if (!sheetSession || sheetSession.busy) return;
+    const rows = Array.from(
+      sheetAiPieces.querySelectorAll(".exp-ai-piece-row"),
+    ).filter(
+      (row) =>
+        row.dataset.saved !== "1" &&
+        row.querySelector("[data-ai-piece-include]")?.checked,
+    );
+    if (!rows.length) {
+      aiStatusMessage("Marca al menos una pieza nueva para guardarla.");
+      return;
+    }
+    const newPieces = [];
+    for (const row of rows) {
+      const rawW = row.querySelector("[data-ai-w]").value.trim();
+      const rawH = row.querySelector("[data-ai-h]").value.trim();
+      const rawQty = row.querySelector("[data-ai-qty]").value.trim();
+      const tipo = row.querySelector("[data-ai-type]").value || "Otro";
+      const rawThick = row.querySelector("[data-ai-thick]").value.trim();
+      const observaciones = row.querySelector("[data-ai-obs]").value.trim();
+      const parsePos = (raw) => {
+        if (!raw) return null;
+        const n = Number(raw.replace(",", "."));
+        return Number.isFinite(n) && n > 0 && n <= 10000 ? n : NaN;
+      };
+      const ancho = parsePos(rawW);
+      const alto = parsePos(rawH);
+      if (Number.isNaN(ancho) || Number.isNaN(alto)) {
+        aiStatusMessage(
+          "Revisa el ancho y alto: deben ser números mayores a 0.",
+        );
+        return;
+      }
+      if ((ancho === null || alto === null) && !observaciones) {
+        aiStatusMessage(
+          "Cada pieza sin medidas completas necesita observaciones.",
+        );
+        return;
+      }
+      const cantidad = Number(rawQty);
+      if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 10000) {
+        aiStatusMessage("La cantidad debe ser un entero entre 1 y 10000.");
+        return;
+      }
+      let espesor = "";
+      if (rawThick) {
+        const th = Number(rawThick.replace(",", "."));
+        if (!Number.isFinite(th) || th < 0 || th > 200) {
+          aiStatusMessage("El espesor debe estar entre 0 y 200 mm.");
+          return;
+        }
+        espesor = th;
+      }
+      newPieces.push({
+        id: crypto.randomUUID(),
+        trabajo: sheetSession.job.id,
+        ancho: ancho ?? "",
+        alto: alto ?? "",
+        cantidad,
+        tipo,
+        espesor,
+        observaciones,
+        fecha: new Date().toISOString().slice(0, 10),
+      });
+    }
+    sheetAiSavePieces.disabled = true;
+    aiStatusMessage("Guardando piezas en Mediciones…");
+    try {
+      const currentList = VSStorage.measurements.get();
+      await VSStorage.measurements.replace([...currentList, ...newPieces]);
+      window.vidresReloadData?.();
+      for (const row of rows) {
+        row.dataset.saved = "1";
+        row
+          .querySelectorAll("input, select")
+          .forEach((el) => (el.disabled = true));
+      }
+      aiStatusMessage(`${newPieces.length} pieza(s) guardadas en Mediciones.`);
+    } catch (error) {
+      aiStatusMessage(
+        error?.message || "No se pudieron guardar las piezas en Mediciones.",
+      );
+    } finally {
+      sheetAiSavePieces.disabled = false;
+    }
+  });
 
-  function showSheet(opener) {
+  function showSheet(opener, config = {}) {
     const job = getJob();
     if (!job) return;
     clearSheet();
@@ -339,11 +685,13 @@
       job,
       opener,
       photos: null,
+      cleanNotes: "",
+      aiDraft: null,
       controller: new AbortController(),
     };
     sheetSession = session;
     sheetDialog.showModal();
-    void loadSheetPhotos(session);
+    void loadSheetPhotos(session, false, config);
   }
   const photoUrls = new Set();
   let galleryPhotos = [];
@@ -1159,9 +1507,11 @@
                     esc(photo.id) +
                     '" value="' +
                     esc(photo.nota || "") +
-                    '"></label><button type="button" data-exp-delete-photo="' +
+                    '"></label><div class="exp-paper-actions"><button type="button" data-exp-paper-ai="' +
                     esc(photo.id) +
-                    '">Eliminar</button></figure>',
+                    '">Leer con IA</button><button type="button" data-exp-delete-photo="' +
+                    esc(photo.id) +
+                    '">Eliminar</button></div></figure>',
                 )
                 .join("")
             : '<p class="muted">No hay fotos de medidas en papel.</p>';
@@ -1551,6 +1901,11 @@
       if (!(await VSUI.confirm("¿Eliminar esta fotografía?"))) return;
       await removePhoto(b.dataset.expDeletePhoto);
       render();
+    } else if (b.dataset.expPaperAi) {
+      showSheet(b, {
+        preselectPhotoId: b.dataset.expPaperAi,
+        autoReadAi: true,
+      });
     } else if (b.dataset.expPhotoOpen || b.dataset.expPaperOpen) {
       const id = b.dataset.expPhotoOpen || b.dataset.expPaperOpen;
       const index = galleryPhotos.findIndex((photo) => photo.id === id);

@@ -189,19 +189,26 @@ async function main() {
     "/api/files",
     "/admin/users",
     "/ai/interpretar",
+    "/ai/leer-medidas",
   ]) {
+    const isAiPost =
+      route === "/ai/interpretar" || route === "/ai/leer-medidas";
     const response = await fetch(endpoint + route, {
-      method: route === "/ai/interpretar" ? "POST" : "GET",
+      method: isAiPost ? "POST" : "GET",
       redirect: "error",
       headers: {
         ...origin,
-        ...(route === "/ai/interpretar"
-          ? { "Content-Type": "application/json" }
-          : {}),
+        ...(isAiPost ? { "Content-Type": "application/json" } : {}),
       },
       ...(route === "/ai/interpretar"
         ? { body: JSON.stringify({ text: "Parte ficticio de comprobación" }) }
-        : {}),
+        : route === "/ai/leer-medidas"
+          ? {
+              body: JSON.stringify({
+                image: "data:image/png;base64,iVBORw0KGgo=",
+              }),
+            }
+          : {}),
       signal: AbortSignal.timeout(30000),
     });
     if (response.status !== 401)

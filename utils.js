@@ -856,6 +856,23 @@ if (typeof document !== "undefined") {
 
 // Share the actual PDF from the app, without passing a viewer or blob URL.
 if (typeof window !== "undefined") {
+  const isAppleMobile = () =>
+    typeof navigator !== "undefined" &&
+    (/iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+      (/Macintosh/i.test(navigator.userAgent || "") &&
+        navigator.maxTouchPoints > 1));
+  const canShareFiles = (file) => {
+    try {
+      return (
+        typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        (typeof navigator.canShare !== "function" ||
+          navigator.canShare({ files: [file] }))
+      );
+    } catch {
+      return false;
+    }
+  };
   window.VSDownloadFile = function (file) {
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
@@ -872,27 +889,25 @@ if (typeof window !== "undefined") {
     button.className = "primary";
     button.textContent = "Compartir PDF";
     const download = () => {
-      if (save) save.click();
+      if (typeof save === "function") save();
+      else if (save && typeof save.click === "function") save.click();
       else window.VSDownloadFile(file);
       status.textContent =
-        "PDF descargado. Adjunta este archivo en la aplicación que elijas. Este navegador no permite compartir el archivo directamente.";
+        "PDF descargado. Adjunta este archivo desde Descargas o Archivos en la aplicación que elijas.";
     };
     button.onclick = async () => {
       if (button.disabled) return;
       button.disabled = true;
       try {
-        let supported = typeof navigator.share === "function";
-        if (supported && typeof navigator.canShare === "function") {
-          supported = navigator.canShare({ files: [file] });
-        }
-        if (!supported) {
+        if (!canShareFiles(file)) {
           download();
           return;
         }
         await navigator.share({ files: [file] });
       } catch (error) {
-        if (error.name === "AbortError") return;
+        if (error && error.name === "AbortError") return;
         if (
+          error &&
           ["NotSupportedError", "TypeError", "NotAllowedError"].includes(
             error.name,
           )
@@ -915,7 +930,47 @@ if (typeof window !== "undefined") {
     const save = document.createElement("button");
     save.type = "button";
     save.textContent = "Guardar PDF";
-    save.onclick = () => window.VSDownloadFile(file);
-    host.replaceChildren(status, window.VSSharePDF(file, save, status), save);
+    const fallbackDownload = () => {
+      window.VSDownloadFile(file);
+      status.textContent = isAppleMobile()
+        ? "Descarga iniciada. Búscala en Archivos o Descargas y comparte siempre el archivo, no la dirección del navegador."
+        : "Descarga de PDF iniciada.";
+    };
+    save.onclick = async () => {
+      if (!isAppleMobile() || !canShareFiles(file)) {
+        fallbackDownload();
+        return;
+      }
+      if (save.disabled) return;
+      save.disabled = true;
+      status.textContent =
+        "En el menú, elige «Guardar en Archivos» para guardar el PDF en tu dispositivo.";
+      try {
+        await navigator.share({ files: [file] });
+      } catch (error) {
+        if (error && error.name === "AbortError") {
+          status.textContent = message;
+          return;
+        }
+        if (
+          error &&
+          ["NotSupportedError", "NotAllowedError", "TypeError"].includes(
+            error.name,
+          )
+        ) {
+          fallbackDownload();
+        } else {
+          status.textContent =
+            "No se pudo abrir el menú para guardar el PDF. Pulsa Guardar PDF para reintentarlo.";
+        }
+      } finally {
+        save.disabled = false;
+      }
+    };
+    host.replaceChildren(
+      status,
+      window.VSSharePDF(file, fallbackDownload, status),
+      save,
+    );
   };
 }

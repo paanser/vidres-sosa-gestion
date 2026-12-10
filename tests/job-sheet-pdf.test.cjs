@@ -312,3 +312,94 @@ test("Una foto corrupta, con formato incorrecto o dimensiones falsas se rechaza"
       /Foto de medidas 1 de 1: imagen no válida/,
     );
 });
+
+test("photoSize ajusta el tamaño manteniendo proporción y deja más espacio en pequeño y mediano", () => {
+  const photo = pngPhoto(40, 30);
+  const small = build({ id: "SZ-S" }, {}, {}, [], {
+    measurePhotos: [photo],
+    photoSize: "small",
+  });
+  const medium = build({ id: "SZ-M" }, {}, {}, [], {
+    measurePhotos: [photo],
+    photoSize: "medium",
+  });
+  const large = build({ id: "SZ-L" }, {}, {}, [], {
+    measurePhotos: [photo],
+    photoSize: "large",
+  });
+  const sBox = imagePlacement(small, 1)[0];
+  const mBox = imagePlacement(medium, 1)[0];
+  const lBox = imagePlacement(large, 1)[0];
+  assert.ok(sBox.width <= 95.01 && sBox.height <= 55.01);
+  assert.ok(mBox.width <= 135.01 && mBox.height <= 85.01);
+  assert.ok(lBox.width <= 170.01);
+  assert.ok(sBox.bottom < mBox.bottom && mBox.bottom < lBox.bottom);
+  assert.ok(
+    Math.abs(sBox.width / sBox.height - 40 / 30) < 0.001 &&
+      Math.abs(mBox.width / mBox.height - 40 / 30) < 0.001,
+  );
+  assert.throws(
+    () =>
+      build({ id: "SZ-ERR" }, {}, {}, [], {
+        measurePhotos: [photo],
+        photoSize: "huge",
+      }),
+    /Tamaño de foto no válido/,
+  );
+});
+
+test("scanMeasureInk elimina fondo/sombra y conserva el trazo de tinta con alfa alto", () => {
+  const vm = require("node:vm");
+  const fs = require("node:fs");
+  const win = {};
+  const ctx = vm.createContext({
+    window: win,
+    VSAuth: { json: async () => ({ files: [] }) },
+    VSUtils: {},
+    crypto: globalThis.crypto,
+  });
+  vm.runInContext(fs.readFileSync(require.resolve("../files.js"), "utf8"), ctx);
+  const w = 64,
+    h = 64;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const bg = 210 + Math.round((x / w) * 25);
+      rgba[i] = bg;
+      rgba[i + 1] = bg;
+      rgba[i + 2] = bg;
+      rgba[i + 3] = 255;
+    }
+  }
+  for (let x = 28; x <= 34; x++) {
+    for (let y = 28; y <= 34; y++) {
+      const i = (y * w + x) * 4;
+      rgba[i] = 20;
+      rgba[i + 1] = 30;
+      rgba[i + 2] = 120;
+      rgba[i + 3] = 255;
+    }
+  }
+  win.VSFiles.scanMeasureInk(rgba, w, h);
+  assert.equal(rgba[(5 * w + 5) * 4 + 3], 0);
+  assert.ok(rgba[(31 * w + 31) * 4 + 3] > 200);
+});
+
+test("cleanNotes pinta las notas transcritas revisadas dentro de la cuadrícula y pagina si son largas", () => {
+  const shortDoc = build({ id: "CN-1" }, {}, {}, [], {
+    cleanNotes: "Ventana cocina: 120 x 85 cm laminar 4+4",
+  });
+  assert.equal(shortDoc.getNumberOfPages(), 1);
+  const text1 = shortDoc.internal.pages[1].join("\n");
+  assert.match(text1, /Notas transcritas/);
+  assert.match(text1, /Ventana cocina: 120 x 85 cm laminar 4\+4/);
+
+  const longDoc = build({ id: "CN-2" }, {}, {}, [], {
+    cleanNotes: Array.from(
+      { length: 65 },
+      (_, i) => `Línea de nota ${i + 1}: 100 x 80 cm`,
+    ).join("\n"),
+  });
+  assert.ok(longDoc.getNumberOfPages() >= 2);
+});

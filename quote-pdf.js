@@ -1,6 +1,5 @@
 "use strict";
 (() => {
-  let currentUrl = null;
   // Read the document's selected fields rather than the private quote record.
   function textOf(element) {
     if (!element) return "";
@@ -279,8 +278,6 @@
   function show(host, filename) {
     const { blob, pages } = build(host);
     const file = new File([blob], filename, { type: "application/pdf" });
-    if (currentUrl) URL.revokeObjectURL(currentUrl);
-    currentUrl = URL.createObjectURL(blob);
     let panel = document.querySelector("#quote-pdf-result");
     if (!panel) {
       panel = document.createElement("section");
@@ -290,23 +287,8 @@
         .querySelector(".quote-editor, .quick-quote-editor")
         .appendChild(panel);
     }
-    panel.replaceChildren();
-    const status = document.createElement("p");
-    status.setAttribute("role", "status");
-    status.textContent = `${host.querySelector(".quote-doc-internal") ? "PDF interno preparado · No entregar al cliente" : "PDF preparado"} · ${pages} ${pages === 1 ? "página" : "páginas"}. Abre el documento para revisarlo o guárdalo en tu dispositivo.`;
-    const open = document.createElement("a");
-    open.textContent = "Abrir PDF";
-    open.href = currentUrl;
-    open.target = "_blank";
-    open.rel = "noopener";
-    const save = document.createElement("a");
-    save.textContent = "Guardar PDF";
-    save.href = currentUrl;
-    save.download = filename;
-    panel.append(status, open, save);
-    status.textContent +=
-      " Para enviarlo como archivo adjunto, pulsa Compartir PDF y elige la aplicación.";
-    panel.insertBefore(VSSharePDF(file, save, status), open);
+    const message = `${host.querySelector(".quote-doc-internal") ? "PDF interno preparado · No entregar al cliente" : "PDF preparado"} · ${pages} ${pages === 1 ? "página" : "páginas"}. Pulsa Compartir PDF para enviarlo como archivo adjunto o Guardar PDF para descargarlo en tu dispositivo.`;
+    VSShowPDFActions(panel, file, message);
     panel.scrollIntoView({ block: "nearest" });
     window.dispatchEvent(
       new CustomEvent("vidres-pdf-ready", {
@@ -316,8 +298,6 @@
   }
   function invalidate() {
     document.querySelector("#quote-pdf-result")?.remove();
-    if (currentUrl) URL.revokeObjectURL(currentUrl);
-    currentUrl = null;
   }
   for (const name of ["input", "change"])
     document.addEventListener(name, (e) => {

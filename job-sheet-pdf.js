@@ -36,9 +36,23 @@
     measurements = [],
     options = {},
   ) {
-    const { measurePhotos = [] } = options;
+    const {
+      measurePhotos = [],
+      photoSize = "large",
+      cleanNotes = "",
+    } = options;
     if (!Array.isArray(measurePhotos))
       throw Error("Lista de fotos de medidas no válida.");
+    const PHOTO_SIZES = {
+      small: { maxWidth: 95, maxHeight: 55, minBreakHeight: 35 },
+      medium: { maxWidth: 135, maxHeight: 85, minBreakHeight: 50 },
+      large: { maxWidth: 170, maxHeight: Infinity, minBreakHeight: 60 },
+    };
+    const photoPreset = PHOTO_SIZES[photoSize];
+    if (!photoPreset) throw Error("Tamaño de foto no válido.");
+    const trimmedNotes = String(cleanNotes || "")
+      .replace(/\t/g, " ")
+      .trim();
     const doc = new jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
     const left = 15,
       width = 180,
@@ -101,7 +115,10 @@
     field("Trabajo a realizar", job.descripcion);
     if (text(job.notas).trim()) field("Observaciones", job.notas);
     // A filled sheet uses the available first-page space; blank sheets retain room to write.
-    if (bottom - y < (measurements.length || measurePhotos.length ? 75 : 142))
+    if (
+      bottom - y <
+      (measurements.length || measurePhotos.length || trimmedNotes ? 75 : 142)
+    )
       next();
     function grid() {
       y += 2;
@@ -229,6 +246,26 @@
       cursor += 3;
     }
 
+    if (trimmedNotes) {
+      if (cursor + 8 > area.top + area.height - 4) continueGrid();
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(fontSize);
+      doc.setTextColor(30);
+      doc.text("Notas transcritas (revisadas)", left + 5, cursor);
+      cursor += lineHeight;
+      doc.setFont("helvetica", "normal");
+      const noteLines = doc.splitTextToSize(trimmedNotes, width - 10);
+      for (const line of noteLines) {
+        if (cursor + 2 > area.top + area.height - 4) continueGrid();
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(fontSize);
+        doc.setTextColor(30);
+        doc.text(line, left + 5, cursor);
+        cursor += lineHeight;
+      }
+      cursor += 3;
+    }
+
     for (const [index, photo] of measurePhotos.entries()) {
       const title = `Foto de medidas ${index + 1} de ${measurePhotos.length}`;
       try {
@@ -257,11 +294,16 @@
         )
           throw Error("Dimensiones o formato no válidos");
 
-        const idealHeight = ((width - 10) * pixelsHigh) / pixelsWide;
+        const baseScale = Math.min(
+          photoPreset.maxWidth / pixelsWide,
+          photoPreset.maxHeight / pixelsHigh,
+        );
+        const idealHeight = pixelsHigh * baseScale;
         const gapAfterTitle = 5;
         const available = () =>
           area.top + area.height - 4 - cursor - gapAfterTitle;
-        if (available() < Math.min(60, idealHeight)) continueGrid();
+        if (available() < Math.min(photoPreset.minBreakHeight, idealHeight))
+          continueGrid();
         const height = Math.min(idealHeight, available());
         const imageWidth = (height * pixelsWide) / pixelsHigh;
 

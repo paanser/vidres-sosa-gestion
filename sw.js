@@ -1,8 +1,6 @@
 "use strict";
 const RELEASE = "__BUILD_VERSION__";
-const VERSION = RELEASE.startsWith("__")
-  ? "20261210-fotos-hoja-visita"
-  : RELEASE;
+const VERSION = RELEASE.startsWith("__") ? "20261210-pdf-escaner-ia" : RELEASE;
 const PREFIX = "vidres-sosa:" + self.registration.scope + ":",
   CACHE = PREFIX + VERSION;
 const ASSETS = [

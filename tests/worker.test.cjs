@@ -1536,3 +1536,179 @@ test("avisos manuales: las cuotas concurrentes son atómicas, separadas y caduca
   assert.equal(quota(key + "global"), undefined);
   assert.equal(quota(key + "user:" + a.user.id), undefined);
 });
+
+test("POST /ai/leer-medidas valida sesión, formato binario, tamaño, cuota y sanea espesor compuesto", async () => {
+  const env = setup();
+  const validPng =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  assert.equal(
+    (await call(env, "/ai/leer-medidas", "POST", { image: validPng })).status,
+    401,
+  );
+
+  const a = await admin(env);
+  // Sin OPENAI_API_KEY devuelve 503 sin descontar cuota.
+  const noKeyEnv = { ...env, OPENAI_API_KEY: "" };
+  assert.equal(
+    (
+      await call(
+        noKeyEnv,
+        "/ai/leer-medidas",
+        "POST",
+        { image: validPng },
+        a.token,
+      )
+    ).status,
+    503,
+  );
+  assert.equal(
+    env.DB.db.prepare("SELECT COUNT(*) AS n FROM quotas").get().n,
+    0,
+  );
+
+  // MIME inválido y cabecera mágica falsa -> 400
+  assert.equal(
+    (
+      await call(
+        env,
+        "/ai/leer-medidas",
+        "POST",
+        { image: "data:text/plain;base64,SGVsbG8=" },
+        a.token,
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call(
+        env,
+        "/ai/leer-medidas",
+        "POST",
+        { image: "data:image/png;base64,SGVsbG8gd29ybGQ=" },
+        a.token,
+      )
+    ).status,
+    400,
+  );
+
+  // Payload > 2.2 MB -> 413
+  assert.equal(
+    (
+      await call(
+        env,
+        "/ai/leer-medidas",
+        "POST",
+        { image: "data:image/png;base64," + "A".repeat(2_250_000) },
+        a.token,
+      )
+    ).status,
+    413,
+  );
+
+  // Con must_change -> 403
+  const created = await call(
+    env,
+    "/admin/users",
+    "POST",
+    {
+      nombre: "Cambio",
+      usuario: "cambio",
+      password: "PasswordSegura123",
+      rol: "empleado",
+    },
+    a.token,
+  );
+  assert.equal(created.status, 200);
+  env.DB.db
+    .prepare("UPDATE users SET must_change=1 WHERE username='cambio'")
+    .run();
+  const mustLogin = await call(env, "/auth/login", "POST", {
+    usuario: "cambio",
+    password: "PasswordSegura123",
+  });
+  assert.equal(
+    (
+      await call(
+        env,
+        "/ai/leer-medidas",
+        "POST",
+        { image: validPng },
+        mustLogin.data.token,
+      )
+    ).status,
+    403,
+  );
+
+  // Éxito + saneado + cuota 429 tras 6 llamadas/min
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls++;
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                transcripcion: "Ventana 120 x 85 cm 4+4",
+                piezas: [
+                  {
+                    anchoCm: "120,5",
+                    altoCm: 85,
+                    cantidad: 2,
+                    tipo: "Laminado",
+                    espesor: "4+4",
+                    observaciones: "Canto pulido",
+                  },
+                  {
+                    anchoCm: null,
+                    altoCm: 50,
+                    cantidad: 1,
+                    tipo: "Inventado",
+                    espesor: "6",
+                    observaciones: "?",
+                  },
+                ],
+                avisos: ["Revisar ancho dudoso"],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+  };
+  try {
+    for (let i = 0; i < 6; i++) {
+      const res = await call(
+        env,
+        "/ai/leer-medidas",
+        "POST",
+        { image: validPng, note: "Cocina" },
+        a.token,
+      );
+      assert.equal(res.status, 200, JSON.stringify(res.data));
+      assert.equal(res.data.reviewRequired, true);
+      assert.equal(res.data.piezas[0].anchoCm, 120.5);
+      assert.equal(res.data.piezas[0].espesor, "");
+      assert.match(res.data.piezas[0].observaciones, /^Composición 4\+4/);
+      assert.equal(res.data.piezas[1].tipo, "Otro");
+      assert.equal(res.data.piezas[1].espesor, "6");
+    }
+    assert.equal(
+      (
+        await call(
+          env,
+          "/ai/leer-medidas",
+          "POST",
+          { image: validPng },
+          a.token,
+        )
+      ).status,
+      429,
+    );
+    assert.equal(calls, 6);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});

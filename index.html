@@ -981,16 +981,72 @@
               <legend>Fotos disponibles</legend>
               <div class="exp-sheet-photo-list"></div>
             </fieldset>
+            <div class="exp-sheet-print-settings" data-sheet-print-settings>
+              <label class="exp-sheet-size-label">
+                Tamaño en la cuadrícula
+                <select data-sheet-photo-size>
+                  <option value="small">Pequeña (compacta)</option>
+                  <option value="medium" selected>Mediana (recomendada)</option>
+                  <option value="large">Grande (ancho completo)</option>
+                </select>
+              </label>
+              <label class="exp-sheet-scanner">
+                <input type="checkbox" data-sheet-scanner />
+                <span>Modo escáner (solo tinta de boli sobre cuadrícula)</span>
+              </label>
+            </div>
+            <div data-sheet-ai-ready class="exp-sheet-ai-ready" hidden>
+              <span>Notas revisadas listas para incluir en la cuadrícula.</span>
+              <button type="button" data-sheet-ai-edit>Editar notas</button>
+              <button type="button" data-sheet-ai-clear>Quitar</button>
+            </div>
             <p
               data-sheet-selection-message
               class="muted"
               role="status"
               hidden
             ></p>
-            <button type="submit" class="primary" data-sheet-generate>
-              Generar PDF
-            </button>
+            <div class="exp-sheet-actions">
+              <button type="submit" class="primary" data-sheet-generate>
+                Generar PDF
+              </button>
+              <button type="button" data-sheet-read-ai>
+                Leer notas con IA
+              </button>
+            </div>
           </form>
+          <section id="exp-sheet-ai-review" class="exp-sheet-ai-review" hidden>
+            <ul data-ai-warnings class="exp-ai-warnings" hidden></ul>
+            <p class="muted">
+              Revisa y corrige el texto o las medidas antes de aplicarlos.
+            </p>
+            <label>
+              Texto limpio para la cuadrícula
+              <textarea data-ai-transcript rows="4" maxlength="2000"></textarea>
+            </label>
+            <div class="exp-ai-pieces-head">
+              <strong>Piezas detectadas</strong>
+              <button type="button" data-ai-add-piece>+ Añadir pieza</button>
+            </div>
+            <div data-ai-pieces class="exp-ai-pieces"></div>
+            <label class="exp-sheet-include">
+              <input type="checkbox" data-ai-omit-raw />
+              <span
+                >Omitir la foto original en el PDF (dejar solo el texto/piezas
+                limpias)</span
+              >
+            </label>
+            <p data-ai-status class="muted" role="status" hidden></p>
+            <div class="exp-sheet-actions">
+              <button type="button" class="primary" data-ai-apply-sheet>
+                Aplicar a hoja de visita
+              </button>
+              <button type="button" data-ai-save-pieces>
+                Guardar en Mediciones del expediente
+              </button>
+              <button type="button" data-ai-cancel>Volver</button>
+            </div>
+          </section>
           <div id="exp-sheet-result" hidden></div>
         </dialog>
         <nav
@@ -1116,8 +1172,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261210-fotos-hoja-visita"></script>
-    <script src="pwa.js?v=20261210-fotos-hoja-visita"></script>
-    <script src="loader.js?v=20261210-fotos-hoja-visita"></script>
+    <script src="auth.js?v=20261210-pdf-escaner-ia"></script>
+    <script src="pwa.js?v=20261210-pdf-escaner-ia"></script>
+    <script src="loader.js?v=20261210-pdf-escaner-ia"></script>
   </body>
 </html>

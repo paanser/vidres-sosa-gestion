@@ -64,9 +64,13 @@ module.exports = async (page) => {
     window.print = () => {};
   });
   await page.locator("#quote-pdf").click();
+  assert.equal(await page.locator("#quote-pdf-result a").count(), 0);
   const drawingDownload = await Promise.all([
     page.waitForEvent("download"),
-    page.locator("#quote-pdf-result a[download]").click(),
+    page
+      .locator("#quote-pdf-result")
+      .getByRole("button", { name: "Guardar PDF", exact: true })
+      .click(),
   ]);
   const drawingBytes = await require("node:fs/promises").readFile(
     await drawingDownload[0].path(),
@@ -139,7 +143,10 @@ module.exports = async (page) => {
   assert.match(await page.locator("#quote-print").textContent(), /1355,20/);
   const download = await Promise.all([
     page.waitForEvent("download"),
-    page.locator("#quote-pdf-result a[download]").click(),
+    page
+      .locator("#quote-pdf-result")
+      .getByRole("button", { name: "Guardar PDF", exact: true })
+      .click(),
   ]);
   assert.match(
     download[0].suggestedFilename(),

@@ -201,7 +201,76 @@
       reader.readAsDataURL(blob);
     });
   }
-  async function prepareMeasurePhoto(blob, { thumbnail = false, signal } = {}) {
+  function scanMeasureInk(rgba, width, height) {
+    const stride = width + 1;
+    const sat = new Float64Array(stride * (height + 1));
+    const effs = new Float64Array(width * height);
+    const chromas = new Float64Array(width * height);
+    for (let y = 0; y < height; y++) {
+      let rowSum = 0;
+      for (let x = 0; x < width; x++) {
+        const p = y * width + x;
+        const i = p * 4;
+        const r = rgba[i],
+          g = rgba[i + 1],
+          b = rgba[i + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+        const eff = Math.max(0, lum - chroma * 0.35);
+        chromas[p] = chroma;
+        effs[p] = eff;
+        rowSum += eff;
+        sat[(y + 1) * stride + (x + 1)] = sat[y * stride + (x + 1)] + rowSum;
+      }
+    }
+    const radius = Math.max(12, Math.round(Math.min(width, height) / 32));
+    for (let y = 0; y < height; y++) {
+      const y0 = Math.max(0, y - radius);
+      const y1 = Math.min(height - 1, y + radius);
+      for (let x = 0; x < width; x++) {
+        const x0 = Math.max(0, x - radius);
+        const x1 = Math.min(width - 1, x + radius);
+        const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+        const sum =
+          sat[(y1 + 1) * stride + (x1 + 1)] -
+          sat[y0 * stride + (x1 + 1)] -
+          sat[(y1 + 1) * stride + x0] +
+          sat[y0 * stride + x0];
+        const localMean = sum / area;
+        const p = y * width + x;
+        const i = p * 4;
+        const diff = localMean - effs[p];
+        const low = Math.max(13, localMean * 0.1);
+        const high = Math.max(low + 14, localMean * 0.24);
+        if (diff <= low) {
+          rgba[i] = 255;
+          rgba[i + 1] = 255;
+          rgba[i + 2] = 255;
+          rgba[i + 3] = 0;
+        } else {
+          const alpha =
+            diff >= high
+              ? 255
+              : Math.round(((diff - low) / (high - low)) * 255);
+          if (chromas[p] > 35) {
+            rgba[i] = Math.round(rgba[i] * 0.72);
+            rgba[i + 1] = Math.round(rgba[i + 1] * 0.72);
+            rgba[i + 2] = Math.round(rgba[i + 2] * 0.72);
+          } else {
+            rgba[i] = 24;
+            rgba[i + 1] = 32;
+            rgba[i + 2] = 30;
+          }
+          rgba[i + 3] = alpha;
+        }
+      }
+    }
+    return rgba;
+  }
+  async function prepareMeasurePhoto(
+    blob,
+    { thumbnail = false, scanner = false, maxSide: customMaxSide, signal } = {},
+  ) {
     const bytes = new Uint8Array(
       await blob.slice(0, thumbnail ? 128 : 65536).arrayBuffer(),
     );
@@ -244,7 +313,10 @@
         )
       )
         throw Error("Dimensiones de imagen no válidas.");
-      const maxSide = thumbnail ? 160 : 2000;
+      const useScanner = Boolean(scanner && !thumbnail);
+      const maxSide = thumbnail
+        ? 160
+        : customMaxSide || (useScanner ? 1600 : 2000);
       const scale = Math.min(
         1,
         maxSide / Math.max(originalWidth, originalHeight),
@@ -252,6 +324,29 @@
       const width = Math.max(1, Math.round(originalWidth * scale));
       const height = Math.max(1, Math.round(originalHeight * scale));
       let dataUrl;
+      if (useScanner) {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        try {
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, width, height);
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(bitmap || image, 0, 0, width, height);
+          const imgData = ctx.getImageData(0, 0, width, height);
+          scanMeasureInk(imgData.data, width, height);
+          signal?.throwIfAborted();
+          ctx.putImageData(imgData, 0, 0);
+          dataUrl = canvas.toDataURL("image/png");
+        } finally {
+          canvas.width = canvas.height = 0;
+        }
+        signal?.throwIfAborted();
+        if (!dataUrl?.startsWith("data:image/png;base64,"))
+          throw Error("No se pudo convertir la imagen en modo escáner.");
+        return { dataUrl, format: "PNG", width, height };
+      }
       if (
         !thumbnail &&
         scale === 1 &&
@@ -297,6 +392,7 @@
     measurePhotoBlob: (item, signal) =>
       readPhotoWithDeadline(signal, 30000, (signal) => getBlob(item, signal)),
     prepareMeasurePhoto,
+    scanMeasureInk,
     upload,
     clear() {
       cache = [];

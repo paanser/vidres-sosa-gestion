@@ -22,6 +22,11 @@ on:
       - operations.js
       - expediente.js
       - job-sheet-pdf.js
+      - utils.js
+      - quote-pdf.js
+      - files.js
+      - worker/ai.js
+      - worker/worker.js
       - operations-model.js
       - worker/operations.js
       - auth.js
@@ -54,6 +59,11 @@ on:
       - operations.js
       - expediente.js
       - job-sheet-pdf.js
+      - utils.js
+      - quote-pdf.js
+      - files.js
+      - worker/ai.js
+      - worker/worker.js
       - operations-model.js
       - worker/operations.js
       - auth.js

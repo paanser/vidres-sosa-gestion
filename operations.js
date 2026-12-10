@@ -16,7 +16,6 @@
     person = "",
     signature = [],
     drawing = false;
-  let pdfUrl = null;
   let panel = "pedidos";
   let embedded = false;
   const button = (action, text, value = "") =>
@@ -34,10 +33,6 @@
     dialog.querySelector("[data-op-message]").textContent = message;
   }
   function header(title) {
-    if (pdfUrl) {
-      URL.revokeObjectURL(pdfUrl);
-      pdfUrl = null;
-    }
     dialog.innerHTML = `<div class="operations-heading"><h2 id="operations-title">${esc(title)}</h2>${selected ? button("back", "← Volver a gestión") : ""}${embedded ? "" : button("close", "Cerrar")}</div><p data-op-message role="status" aria-live="polite"></p><div id="operations-body"></div><div id="operations-pdf"></div>`;
     return dialog.querySelector("#operations-body");
   }
@@ -363,19 +358,14 @@
     return doc;
   }
   function offerPdf(doc, name) {
-    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-    const blob = doc.output("blob");
-    pdfUrl = URL.createObjectURL(blob);
     const host = dialog.querySelector("#operations-pdf");
-    host.innerHTML = `<p>PDF preparado</p><a target="_blank" rel="noopener" href="${pdfUrl}">Abrir PDF</a> <a download="${esc(name)}" href="${pdfUrl}">Guardar PDF</a>`;
-    const file = new File([blob], name, { type: "application/pdf" });
-    const status = host.querySelector("p");
-    status.setAttribute("role", "status");
-    status.textContent =
-      "PDF preparado. Pulsa Compartir PDF para enviarlo como archivo adjunto por la aplicación que elijas.";
-    host.insertBefore(
-      VSSharePDF(file, host.querySelector("a[download]"), status),
-      host.querySelector("a"),
+    const file = new File([doc.output("blob")], name, {
+      type: "application/pdf",
+    });
+    VSShowPDFActions(
+      host,
+      file,
+      "El pedido está listo para compartir como archivo adjunto o guardar en tu dispositivo.",
     );
     host.scrollIntoView({ block: "nearest" });
   }
@@ -1015,10 +1005,6 @@
     }
   });
   dialog.addEventListener("close", () => {
-    if (pdfUrl) {
-      URL.revokeObjectURL(pdfUrl);
-      pdfUrl = null;
-    }
     signature = [];
   });
   window.vidresRefresh();

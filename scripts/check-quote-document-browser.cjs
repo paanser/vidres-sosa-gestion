@@ -6,9 +6,13 @@ const path = require("node:path");
 // Usa exclusivamente el Worker simulado de check-browser.cjs.
 module.exports = async function checkQuoteDocument(page, context, root) {
   const downloadPDF = async (filename) => {
+    assert.equal(await page.locator("#quote-pdf-result a").count(), 0);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.locator("#quote-pdf-result a[download]").click(),
+      page
+        .locator("#quote-pdf-result")
+        .getByRole("button", { name: "Guardar PDF", exact: true })
+        .click(),
     ]);
     await download.saveAs(path.join(root, "test-results", filename));
     const bytes = await fs.readFile(await download.path());

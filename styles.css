@@ -4539,7 +4539,6 @@ input[data-measure] {
   color: #173f2e;
   overflow-wrap: anywhere;
 }
-.quote-pdf-result a,
 .quote-pdf-result button {
   display: inline-flex;
   align-items: center;
@@ -4548,10 +4547,18 @@ input[data-measure] {
   padding: 10px 14px;
   margin: var(--vs-space-4);
   border-radius: var(--vs-radius-8);
-  background: var(--vs-green);
-  color: var(--vs-on-accent);
   text-decoration: none;
   font-weight: bold;
+}
+.quote-pdf-result button.primary {
+  background: var(--vs-green);
+  color: var(--vs-on-accent);
+  border: 1.5px solid var(--vs-green);
+}
+.quote-pdf-result button:not(.primary) {
+  background: #fff;
+  color: var(--vs-green);
+  border: 1.5px solid var(--vs-green);
 }
 
 /* iOS amplía los campos con menos de 16px y puede conservar ese zoom al salir.
@@ -4733,10 +4740,6 @@ html {
   border: 1px solid #9aada4;
   background: var(--vs-surface);
   touch-action: none;
-}
-#operations-pdf a {
-  display: inline-block;
-  padding: var(--vs-space-12);
 }
 @media (max-width: 900px) {
   .operations-week {
@@ -5256,6 +5259,118 @@ html {
 .exp-sheet-actions,
 #exp-sheet-result {
   margin-bottom: var(--vs-space-8);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vs-space-8);
+}
+.exp-sheet-print-settings {
+  display: grid;
+  gap: var(--vs-space-12);
+  margin: var(--vs-space-12) 0;
+  padding: var(--vs-space-12);
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface-alt, #f8faf9);
+}
+.exp-sheet-size-label {
+  display: grid;
+  gap: var(--vs-space-4);
+  font-weight: 600;
+}
+.exp-sheet-size-label select {
+  width: 100%;
+  min-height: 44px;
+  font-size: var(--vs-font-16);
+}
+.exp-sheet-scanner {
+  display: flex;
+  align-items: center;
+  gap: var(--vs-space-8);
+  min-height: 44px;
+  cursor: pointer;
+}
+.exp-sheet-scanner input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.exp-sheet-ai-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vs-space-8);
+  margin: var(--vs-space-8) 0;
+  padding: var(--vs-space-8) var(--vs-space-12);
+  border-radius: var(--vs-radius-8);
+  background: #edf7f2;
+  color: #173f2e;
+}
+.exp-sheet-ai-review {
+  display: grid;
+  gap: var(--vs-space-12);
+}
+.exp-sheet-ai-review label {
+  display: grid;
+  gap: var(--vs-space-4);
+  min-width: 0;
+}
+.exp-sheet-ai-review textarea,
+.exp-sheet-ai-review input:not([type="checkbox"]),
+.exp-sheet-ai-review select {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  font-size: var(--vs-font-16);
+}
+.exp-ai-warnings {
+  margin: 0;
+  padding: var(--vs-space-8) var(--vs-space-12) var(--vs-space-8) 28px;
+  border-radius: var(--vs-radius-8);
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #7c2d12;
+}
+.exp-ai-pieces-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vs-space-8);
+}
+.exp-ai-pieces {
+  display: grid;
+  gap: var(--vs-space-8);
+}
+.exp-ai-piece-row {
+  display: grid;
+  grid-template-columns: auto repeat(5, minmax(0, 1fr));
+  gap: var(--vs-space-8);
+  align-items: end;
+  padding: var(--vs-space-8);
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-8);
+}
+.exp-ai-piece-check {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.exp-ai-piece-check input {
+  width: 20px;
+  height: 20px;
+}
+.exp-ai-obs-label {
+  grid-column: 2 / -1;
+}
+.exp-paper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vs-space-8);
+}
+@media (max-width: 640px) {
+  .exp-ai-piece-row {
+    grid-template-columns: auto repeat(2, minmax(0, 1fr));
+  }
 }
 #exp-sheet-dialog button {
   min-height: 44px;

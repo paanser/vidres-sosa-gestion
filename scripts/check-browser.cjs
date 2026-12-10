@@ -1791,6 +1791,7 @@ async function checkManualNotice(page, context, full) {
   });
   await vectorMode.waitFor();
   assert.equal(await vectorMode.isChecked(), true);
+  await page.getByRole("radio", { name: /Foto adjunta/ }).check();
   await page.locator("#exp-sheet-options img").waitFor();
   await page.getByRole("button", { name: "Generar PDF", exact: true }).click();
   const sheet = page.locator("#exp-sheet-result");

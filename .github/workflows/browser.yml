@@ -5,6 +5,9 @@ on:
     paths:
       - .github/workflows/browser.yml
       - scripts/check-browser.cjs
+      - scripts/check-aluminum-browser.cjs
+      - scripts/check-job-sheet-browser.cjs
+      - scripts/check-quote-document-browser.cjs
       - scripts/check-materials-browser.cjs
       - scripts/check-offer-pricing-browser.cjs
       - scripts/check-supplier-orders-browser.cjs
@@ -42,6 +45,9 @@ on:
     paths:
       - .github/workflows/browser.yml
       - scripts/check-browser.cjs
+      - scripts/check-aluminum-browser.cjs
+      - scripts/check-job-sheet-browser.cjs
+      - scripts/check-quote-document-browser.cjs
       - scripts/check-materials-browser.cjs
       - scripts/check-offer-pricing-browser.cjs
       - scripts/check-supplier-orders-browser.cjs

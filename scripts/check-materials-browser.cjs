@@ -347,8 +347,12 @@ module.exports = async (page) => {
     await document.locator(".quote-doc-totals").textContent(),
     /205,00.*43,05.*248,05/,
   );
+  assert.equal(await page.locator("#quote-pdf-result a").count(), 0);
   const downloaded = page.waitForEvent("download");
-  await page.locator("#quote-pdf-result a[download]").click();
+  await page
+    .locator("#quote-pdf-result")
+    .getByRole("button", { name: "Guardar PDF", exact: true })
+    .click();
   const pdf = await downloaded;
   assert.equal(pdf.suggestedFilename(), `Presupuesto-${quote.id}-cliente.pdf`);
   assert.equal(

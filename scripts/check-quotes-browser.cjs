@@ -1030,6 +1030,119 @@ module.exports = async function checkQuotes(page, context, root) {
     "quote-fixed-price",
   );
 
+  // 6. Control Glass 2026 separado de Reuglass en Consultor, Ajustes y Presupuestos (Rápido y Completo).
+  await page.evaluate(() => window.vidresNavigate("consultor"));
+  assert.equal(
+    await page.locator("#consult-provider").inputValue(),
+    "reuglass",
+  );
+  assert.doesNotMatch(
+    await page.locator("#consult-results").textContent(),
+    /Tarifa Control Glass/,
+  );
+  await page.locator("#consult-provider").selectOption("controlglass");
+  await page.locator("#consult-provider").dispatchEvent("change");
+  assert.match(
+    await page.locator("#consult-results").textContent(),
+    /Tarifa Control Glass · Float incoloro 4 mm · MF/,
+  );
+  assert.doesNotMatch(
+    await page.locator("#consult-results").textContent(),
+    /Tarifa Reuglass/,
+  );
+  assert.ok(
+    await page
+      .locator('a[href="documents/tarifa-controlglass-2026.pdf"]')
+      .count(),
+  );
+
+  await page.evaluate(() => window.vidresNavigate("ajustes-tarifas"));
+  await page.locator("summary").getByText("Tarifa Control Glass 2026").click();
+  await page.locator("#tariff-cg-search").fill("Protek P409");
+  assert.match(
+    await page.locator("#tariff-cg-results").textContent(),
+    /Protek P409 4\+4/,
+  );
+  assert.ok(
+    await page
+      .locator('a[href="documents/tarifa-controlglass-2026.pdf"]')
+      .count(),
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.vidresNavigate("presupuestos"));
+  await page.locator("#quote-quick").click();
+  assert.equal(await page.locator("#quick-provider").inputValue(), "reuglass");
+  assert.equal(
+    await page.locator('#quick-glass option[value^="controlglass-"]').count(),
+    0,
+  );
+  await page.locator("#quick-provider").selectOption("controlglass");
+  await page.locator("#quick-provider").dispatchEvent("change");
+  assert.equal(
+    await page.locator('#quick-glass option[value^="reuglass-"]').count(),
+    0,
+  );
+  assert.ok(
+    await page.locator('#quick-glass option[value^="controlglass-"]').count(),
+  );
+  await set("#quick-w", "1.000");
+  await set("#quick-h", "1.000");
+  await page.locator('.quick-double [data-field="doubleGlazing"]').check();
+  assert.equal(
+    await page.locator('.quick-double [data-field="doubleBase"]').inputValue(),
+    "",
+  );
+  assert.equal(
+    await page
+      .locator(
+        '.quick-double [data-field="faceOne"] option[value^="reuglass-"]',
+      )
+      .count(),
+    0,
+  );
+  assert.ok(
+    await page
+      .locator(
+        '.quick-double [data-field="faceOne"] option[value^="controlglass-sub-"]',
+      )
+      .count(),
+  );
+  await set('.quick-double [data-field="doubleBase"]', "30");
+  await selectBySearch(
+    page,
+    '.quick-double [data-field="faceOne"]',
+    "controlglass-sub-1",
+    "Float 5 mm",
+  );
+  assert.match(await page.locator("#quick-result").textContent(), /34,47/);
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    true,
+  );
+  await page.locator("#quote-mode-full").click();
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-field="tariffProvider"]')
+      .inputValue(),
+    "controlglass",
+  );
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-field="doubleBase"]')
+      .inputValue(),
+    "30",
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    true,
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+
   // Dejar el editor limpio para la comprobación siguiente de vistas.
   await page.evaluate(() => vidresNavigate("inicio"));
 

@@ -61,10 +61,11 @@
   });
   let query = "",
     selected = "all",
+    consultProvider = "reuglass",
     pendingPdf = null;
   const consultTariffs = () =>
     window.vidresTariffs
-      .catalog(read(T, []))
+      .catalog(read(T, []), { provider: consultProvider })
       .filter((t) => !window.vidresTariffs.isSubstitution(t));
   function tile(page, title, description) {
     return (
@@ -199,8 +200,16 @@
         (selected === "all" || t.id === selected) &&
         window.vidresTariffs.matches(t, query),
     );
+    const providerOptions = window.vidresTariffs.providers
+      .map(
+        (p) =>
+          `<option value="${esc(p.id)}" ${consultProvider === p.id ? "selected" : ""}>${esc(p.label)}</option>`,
+      )
+      .join("");
     return (
-      '<section class="panel"><h2>Consultor de tarifas</h2><p class="muted">Consulta rápida de Tarifa Reuglass y de los artículos importados en CSV. No crea presupuestos.</p><div class="quote-fields"><label>Tarifa<select id="consult-filter" data-search-select="Vidrio, tarifa o precio"><option value="all">Todas las tarifas</option>' +
+      '<section class="panel"><h2>Consultor de tarifas</h2><p class="muted">Consulta rápida por proveedor sin mezclar tarifas ni crear presupuestos.</p><div class="quote-fields"><label>Proveedor<select id="consult-provider">' +
+      providerOptions +
+      '</select></label><label>Tarifa<select id="consult-filter" data-search-select="Vidrio, tarifa o precio"><option value="all">Todas las tarifas</option>' +
       list
         .map(
           (t) =>
@@ -220,7 +229,7 @@
       '" autocomplete="off"></label></div><div id="consult-results">' +
       results(filtered) +
       "</div></section>" +
-      window.vidresTariffs.documentPanel()
+      window.vidresTariffs.documentPanel(consultProvider)
     );
   }
   function results(list) {
@@ -361,6 +370,12 @@
             <p><a href="documents/tarifa-reuglass.pdf" target="_blank" rel="noopener">Abrir PDF completo de Tarifa Reuglass</a> · Precios netos por m²</p>
             <label>Buscar vidrio<input id="tariff-glass-search" type="search" placeholder="Laminado, Float, 4+4…"></label>
             <div id="tariff-glass-results">${window.vidresTariffs.glassTable()}</div>
+          </details>
+          <details class="price-group">
+            <summary>Tarifa Control Glass 2026</summary>
+            <p><a href="documents/tarifa-controlglass-2026.pdf" target="_blank" rel="noopener">Abrir PDF completo de Tarifa Control Glass 2026</a> · Precios sin IVA por m²</p>
+            <label>Buscar vidrio<input id="tariff-cg-search" type="search" placeholder="Float, Protek, Defender, Guardian Sun…"></label>
+            <div id="tariff-cg-results">${window.vidresTariffs.glassTable("", "controlglass")}</div>
           </details>
           <details class="price-group">
             <summary>Añadir tarifa de vidrio</summary>
@@ -745,6 +760,9 @@
     if (e.target.id === "tariff-glass-search")
       document.querySelector("#tariff-glass-results").innerHTML =
         window.vidresTariffs.glassTable(e.target.value);
+    if (e.target.id === "tariff-cg-search")
+      document.querySelector("#tariff-cg-results").innerHTML =
+        window.vidresTariffs.glassTable(e.target.value, "controlglass");
     if (e.target.id === "consult-search") {
       query = e.target.value;
       const f = consultTariffs().filter(
@@ -799,6 +817,12 @@
       } finally {
         bitmap?.close();
       }
+      return;
+    }
+    if (e.target.id === "consult-provider") {
+      consultProvider = e.target.value;
+      selected = "all";
+      window.vidresToolsRender("consultor");
       return;
     }
     if (e.target.id === "consult-filter") {

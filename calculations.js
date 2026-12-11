@@ -10,12 +10,15 @@
   function glassThickness(name) {
     const text = String(name || "")
       .replace(/^tarifa\s+[^·]+·\s*/i, "")
-      .split("·")[0];
+      .split("·")[0]
+      .replace(/(\d+\s*\+\s*\d+(?:\s*\+\s*\d+)*)[.,][1-9](?=\s|$)/g, "$1");
     const plus = text.match(
       /(?:^|\s)(\d+(?:[.,]\d+)?(?:\s*\+\s*\d+(?:[.,]\d+)?)+)(?:\s|$)/,
     );
     if (plus) return plus[1].split("+").reduce((sum, n) => sum + num(n), 0);
-    const laminate = text.match(/(?:^|\s)(\d{2}|\d{3}|\d{4})[.,][1-9](?=\s|$)/);
+    const laminate = text.match(
+      /(?:^|\s)(\d{2}|\d{3}|\d{4})[.,][1-9](?!\s*mm\b)(?=\s|$)/i,
+    );
     if (laminate) {
       const digits = laminate[1],
         half = digits.length / 2;
@@ -27,7 +30,7 @@
       .split(/\s+/)
       .filter((p) => /^\d+(?:[.,]\d+)?(?:mm)?$/i.test(p));
     const value = num((parts.pop() || "").replace(/mm$/i, ""));
-    return value > 0 && value <= 30 ? value : 0;
+    return value > 0 && value <= 40 ? value : 0;
   }
   function inferThickness(line) {
     if (isNonGlass(line)) return 0;

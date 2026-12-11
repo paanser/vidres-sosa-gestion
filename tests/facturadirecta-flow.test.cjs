@@ -336,3 +336,35 @@ test("Gestión valida el presupuesto guardado, reserva el envío en D1 y conserv
   assert.equal(sentEstimate, 2);
   assert.equal(sentInvoice, 5);
 });
+
+test("FacturaDirecta limpia el nombre de proveedor Control Glass y sus modos internos", async () => {
+  const { quoteInvoice } = await import("../worker/facturadirecta.js");
+  const invoice = quoteInvoice({
+    id: "P-CG",
+    pricing: { vat: 21, marginScope: "glass", margin: 0 },
+    lines: [
+      {
+        w: 100,
+        h: 100,
+        qty: 1,
+        glass: "Tarifa Control Glass · Float incoloro 6 mm · MF",
+        price: 21.97,
+      },
+      {
+        w: 100,
+        h: 100,
+        qty: 1,
+        glass: "Tarifa Control Glass · Laminado 44.2 · Templado",
+        price: 64.18,
+      },
+    ],
+  });
+  assert.match(invoice.lines[0].description, /^Float incoloro 6 mm ·/);
+  assert.match(invoice.lines[1].description, /^Laminado 44\.2 ·/);
+  for (const line of invoice.lines) {
+    assert.doesNotMatch(
+      line.description,
+      /Tarifa Control Glass|·\s*MF|·\s*Templado/,
+    );
+  }
+});

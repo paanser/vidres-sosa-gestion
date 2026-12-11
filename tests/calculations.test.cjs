@@ -1,6 +1,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { calc, totals, quoteDetails } = require("../calculations.js");
+const {
+  calc,
+  totals,
+  quoteDetails,
+  inferThickness,
+} = require("../calculations.js");
 const { round6, num } = require("../utils.js");
 test("redondeo comercial y múltiplos exactos", () => {
   assert.equal(round6(180), 180);
@@ -546,4 +551,27 @@ test("75 € de cristal, pulido y recargo con 100 % de margen más 25 € de imp
   q.lines[0].extraMode = "included";
   q.pricing.energySeparate = false;
   assert.deepEqual(quoteDetails(q).totals, result.totals);
+});
+
+test("espesor Control Glass: N+N.P, Protek y Defender hasta 40 mm", () => {
+  assert.equal(inferThickness({ glass: "Laminado 4+4.2 Guardian Sun" }), 8);
+  assert.equal(inferThickness({ glass: "Laminado 3+3.2 Guardian Sun" }), 6);
+  assert.equal(inferThickness({ glass: "Laminado 8+8.2 Guardian Sun" }), 16);
+  assert.equal(inferThickness({ glass: "Protek P409 4+4 (9,5 mm · P4A)" }), 8);
+  assert.equal(inferThickness({ glass: "Defender DF433 BR4 32,5 mm" }), 32.5);
+  assert.equal(
+    inferThickness({
+      glass: "Tarifa Control Glass · SunGuard SNX60 6 mm · Sustituciones",
+    }),
+    6,
+  );
+  assert.equal(
+    inferThickness({
+      doubleGlazing: true,
+      doubleComposition: "4/16/4",
+      faceOne: "controlglass-sub-48",
+      faceOneName: "Laminado 4+4.2 Guardian Sun",
+    }),
+    12,
+  );
 });

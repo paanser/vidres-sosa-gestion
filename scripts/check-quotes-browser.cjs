@@ -1219,6 +1219,10 @@ module.exports = async function checkQuotes(page, context, root) {
       (q) => q.client === "Cliente AGC Prueba",
     ),
   );
+  await page.reload();
+  await page.waitForFunction(
+    () => window.vidresQuoteOpenSaved && window.vidresNavigate,
+  );
   await page.evaluate(async () => {
     const quote = VSStorage.read("vs-quote-prototype-v1", []).find(
       (q) => q.client === "Cliente AGC Prueba",

@@ -7179,3 +7179,99 @@ select[name="estado"]:has(option:nth-child(6):checked) {
 #quote-material-catalog [data-material-quantity] > p {
   grid-column: 1 / -1;
 }
+
+.quote-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding: 0.3rem;
+  border-radius: var(--vs-radius-12);
+  background: var(--vs-surface-subtle);
+  border: 1px solid var(--vs-border);
+  margin: 0.75rem 0 1rem;
+}
+
+.quote-mode-switch button {
+  min-height: 44px;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+}
+
+.quote-mode-switch button[aria-pressed="true"] {
+  background: var(--vs-green);
+  color: #fff;
+  border-color: var(--vs-green);
+}
+
+.quick-hidden-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--vs-radius-8, 8px);
+  border: 1px solid #ecd496;
+  border-left: 4px solid #d89b00;
+  background: #fff8e6;
+  color: #4f3a00;
+}
+
+.quick-hidden-notice p {
+  margin: 0;
+  flex: 1 1 14rem;
+  line-height: 1.45;
+}
+
+.quick-hidden-notice button {
+  min-height: 44px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.quick-upgrade-button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 1rem 0 0.75rem;
+  font-weight: 700;
+}
+
+.quote-pricing-panel > summary {
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.45;
+  padding: 0.25rem 0;
+}
+
+.quote-pricing-panel[open] > summary {
+  margin-bottom: 0.75rem;
+}
+
+.quote-pricing-body {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (max-width: 700px) {
+  .quote-pricing-panel .quote-pricing-body {
+    gap: 0.5rem;
+  }
+
+  .quote-pricing-panel .quote-margin {
+    margin: 0.25rem 0;
+  }
+
+  .quote-pricing-panel .quote-energy {
+    margin: 0.5rem 0;
+    padding: 0.75rem;
+  }
+
+  .quick-hidden-notice button {
+    width: 100%;
+  }
+}

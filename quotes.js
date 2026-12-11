@@ -487,6 +487,34 @@
     }
     window.VSSupplierOrders.open({ quoteId: draft.id });
   }
+  function pricingSummaryText(quote) {
+    const p = pricing(quote);
+    const price =
+      p.priceMode === "fixed"
+        ? num(p.fixedPrice)
+          ? `Tarifa ${money(num(p.fixedPrice))}/m²`
+          : "Tarifa fija"
+        : num(p.margin)
+          ? `Margen ${p.margin} %`
+          : "Sin margen";
+    const min =
+      p.minimumArea === "auto" || !p.minimumArea
+        ? "Mín. auto"
+        : p.minimumArea === "legacy"
+          ? "Sin mínimo"
+          : `Mín. ${String(p.minimumArea).replace(".", ",")} m²`;
+    const energy = p.energyDisabled
+      ? "Sin energía"
+      : `Energía ${VSUtils.energyMoney(num(p.energy))}/${p.energyMode === "percent" ? "100 €" : p.energyMode === "m2" ? "m²" : "kg"}`;
+    return [price, min, energy].join(" · ");
+  }
+  function modeSwitchHtml() {
+    return `<div class="quote-mode-switch" role="group" aria-label="Modo de edición del presupuesto">
+      <button type="button" id="quote-mode-quick" aria-pressed="${quickMode ? "true" : "false"}">⚡ Rápido</button>
+      <button type="button" id="quote-mode-full" aria-pressed="${!quickMode ? "true" : "false"}">📋 Completo</button>
+    </div>`;
+  }
+  let pricingOpen = true;
   function sync() {
     if (window.vidresQuotePage !== "presupuestos") return;
     if (quickMode) {
@@ -507,9 +535,11 @@
       firstGlass = draft.lines.findIndex((line) => !isNonGlass(line)),
       measures = measurePanel(jobs.find((job) => job.id === draft.job));
     const previousMeasures = document.querySelector("#quote-measures");
+    const previousPricing = document.querySelector("#quote-pricing-panel");
+    if (previousPricing) pricingOpen = previousPricing.open;
     document.querySelector("#content").innerHTML = `${toolbar()}
- <section class="panel quote-editor"><h2>Presupuesto · ${esc(draft.id || "Sin guardar")}</h2><p class="quote-intro">Completa el cliente y las piezas; después revisa los precios y el total.</p><section class="quote-form-section"><h3><span class="quote-step">1</span> Cliente y presupuesto</h3><div class="quote-fields">${clientPicker()}<label>Cliente · escribe para buscar<input id="quote-client" type="search" autocomplete="off" aria-controls="quote-client-matches" maxlength="100" value="${esc(draft.client)}"></label><div id="quote-client-matches" class="quote-client-matches" role="group" aria-label="Coincidencias de clientes"></div><datalist id="quote-clients">${(window.vidresClientNames?.() || []).map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist><label>Parte relacionado<select id="quote-job" data-search-select="Cliente, referencia o dirección"><option value="">Sin vincular</option>${jobs.map((j) => VSSelectSearch.jobOption(j, draft.job)).join("")}</select></label><label>Estado<select id="quote-status">${statuses.map((s) => `<option ${s === (draft.status || "Borrador") ? "selected" : ""}>${s}</option>`).join("")}</select></label></div>
- ${customerFields()}</section><section class="quote-form-section" aria-labelledby="quote-lines-title"><h3 id="quote-lines-title" tabindex="-1"><span class="quote-step">2</span> Partidas del presupuesto</h3>${firstGlass === -1 ? measures : ""}<div id="quote-lines">${draft.lines.map((line, i) => row(line, i, breakdown.lines[i], i === firstGlass ? measures : "")).join("")}</div><div class="quote-add-actions"><button type="button" class="quote-add-action" id="quote-add-aluminum">+ Añadir aluminio con dibujo</button><button type="button" class="quote-add-action" id="quote-add-concept">+ Añadir concepto libre / Mano de obra</button><button type="button" class="quote-add-action" id="quote-add-material">+ Añadir material</button></div></section><button type="button" class="quote-add-action" id="quote-add">+ Añadir vidrio</button><section class="quote-form-section"><h3><span class="quote-step">3</span> Precios y condiciones de cálculo</h3><div class="quote-margin"><label>Modo de precio del vidrio<select id="quote-price-mode" data-search-select="Margen, recargo o tarifa"><option value="markup" ${pricing(draft).priceMode !== "fixed" ? "selected" : ""}>Margen sobre coste del vidrio</option><option value="fixed" ${pricing(draft).priceMode === "fixed" ? "selected" : ""}>Tarifa de venta por m²</option></select></label><label>Tarifa de venta del vidrio (€/m²)<input id="quote-fixed-price" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).fixedPrice ?? "")}"></label><p>Perfil copiado del cliente al seleccionarlo; editable solo para esta oferta. La tarifa fija sustituye el precio de venta del vidrio, con cantos, extras y, si está activado, recargo energético aparte.</p><label>Margen sobre coste del vidrio (%)<input id="quote-margin" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).margin ?? "")}"></label><p>Este porcentaje se aplica sobre el coste del cristal, del canto pulido y de los recargos del vidrio. También se usa en los materiales configurados con el margen general. El aluminio tiene su propio margen por partida. La mano de obra y los conceptos libres se cobran por el importe indicado. Los márgenes se muestran en la copia interna.</p>${pricing(draft).marginScope !== "glass" && num(pricing(draft).margin) ? "<p>Al editar este presupuesto anterior, el porcentaje se calculará sobre el coste del cristal, del canto pulido y de los recargos.</p>" : ""}</div>${minimumAreaFields()}${energyFields()}</section><div class="quote-total"><h3 class="quote-total-title">Resumen del presupuesto</h3><div class="quote-total-breakdown">${totalResult(breakdown)}</div></div>${documentFields()}${supplierOrderActions(draft)}<div class="quote-toolbar"><button type="button" class="primary" id="quote-save">Guardar presupuesto</button><button type="button" id="quote-whatsapp">Enviar por WhatsApp</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quote-pdf-internal">PDF interno · Vidres Sosa</button>${window.VSFacturaDirecta?.button(list.find((q) => q.id === draft.id)?.id) || ""}</div></section>
+ <section class="panel quote-editor"><h2>Presupuesto · ${esc(draft.id || "Sin guardar")}</h2>${modeSwitchHtml()}<p class="quote-intro">Completa el cliente y las piezas; después revisa los precios y el total.</p><section class="quote-form-section"><h3><span class="quote-step">1</span> Cliente y presupuesto</h3><div class="quote-fields">${clientPicker()}<label>Cliente · escribe para buscar<input id="quote-client" type="search" autocomplete="off" aria-controls="quote-client-matches" maxlength="100" value="${esc(draft.client)}"></label><div id="quote-client-matches" class="quote-client-matches" role="group" aria-label="Coincidencias de clientes"></div><datalist id="quote-clients">${(window.vidresClientNames?.() || []).map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist><label>Parte relacionado<select id="quote-job" data-search-select="Cliente, referencia o dirección"><option value="">Sin vincular</option>${jobs.map((j) => VSSelectSearch.jobOption(j, draft.job)).join("")}</select></label><label>Estado<select id="quote-status">${statuses.map((s) => `<option ${s === (draft.status || "Borrador") ? "selected" : ""}>${s}</option>`).join("")}</select></label></div>
+ ${customerFields()}</section><section class="quote-form-section" aria-labelledby="quote-lines-title"><h3 id="quote-lines-title" tabindex="-1"><span class="quote-step">2</span> Partidas del presupuesto</h3>${firstGlass === -1 ? measures : ""}<div id="quote-lines">${draft.lines.map((line, i) => row(line, i, breakdown.lines[i], i === firstGlass ? measures : "")).join("")}</div><div class="quote-add-actions"><button type="button" class="quote-add-action" id="quote-add-aluminum">+ Añadir aluminio con dibujo</button><button type="button" class="quote-add-action" id="quote-add-concept">+ Añadir concepto libre / Mano de obra</button><button type="button" class="quote-add-action" id="quote-add-material">+ Añadir material</button></div></section><button type="button" class="quote-add-action" id="quote-add">+ Añadir vidrio</button><section class="quote-form-section"><h3><span class="quote-step">3</span> Precios y condiciones de cálculo</h3><details id="quote-pricing-panel" class="quote-measures quote-pricing-panel" ${pricingOpen ? "open" : ""}><summary>Precios y condiciones · ${esc(pricingSummaryText(draft))}</summary><div class="quote-pricing-body"><div class="quote-margin"><label>Modo de precio del vidrio<select id="quote-price-mode" data-search-select="Margen, recargo o tarifa"><option value="markup" ${pricing(draft).priceMode !== "fixed" ? "selected" : ""}>Margen sobre coste del vidrio</option><option value="fixed" ${pricing(draft).priceMode === "fixed" ? "selected" : ""}>Tarifa de venta por m²</option></select></label><label>Tarifa de venta del vidrio (€/m²)<input id="quote-fixed-price" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).fixedPrice ?? "")}"></label><p>Perfil copiado del cliente al seleccionarlo; editable solo para esta oferta. La tarifa fija sustituye el precio de venta del vidrio, con cantos, extras y, si está activado, recargo energético aparte.</p><label>Margen sobre coste del vidrio (%)<input id="quote-margin" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).margin ?? "")}"></label><p>Este porcentaje se aplica sobre el coste del cristal, del canto pulido y de los recargos del vidrio. También se usa en los materiales configurados con el margen general. El aluminio tiene su propio margen por partida. La mano de obra y los conceptos libres se cobran por el importe indicado. Los márgenes se muestran en la copia interna.</p>${pricing(draft).marginScope !== "glass" && num(pricing(draft).margin) ? "<p>Al editar este presupuesto anterior, el porcentaje se calculará sobre el coste del cristal, del canto pulido y de los recargos.</p>" : ""}</div>${minimumAreaFields()}${energyFields()}</div></details></section><div class="quote-total"><h3 class="quote-total-title">Resumen del presupuesto</h3><div class="quote-total-breakdown">${totalResult(breakdown)}</div></div>${documentFields()}${supplierOrderActions(draft)}<div class="quote-toolbar"><button type="button" class="primary" id="quote-save">Guardar presupuesto</button><button type="button" id="quote-whatsapp">Enviar por WhatsApp</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quote-pdf-internal">PDF interno · Vidres Sosa</button>${window.VSFacturaDirecta?.button(list.find((q) => q.id === draft.id)?.id) || ""}</div></section>
  ${savedPanel(list)}`;
     const panel = document.querySelector("#quote-measures");
     if (panel && previousMeasures?.dataset.job === draft.job) {
@@ -517,6 +547,12 @@
     } else if (panel) {
       panel.addEventListener("toggle", () => {
         if (panel.open) loadMeasurePhotos(panel);
+      });
+    }
+    const pricingPanel = document.querySelector("#quote-pricing-panel");
+    if (pricingPanel) {
+      pricingPanel.addEventListener("toggle", () => {
+        pricingOpen = pricingPanel.open;
       });
     }
     initSavedFilters();
@@ -538,18 +574,77 @@
       );
     });
     if (quickMode) {
-      VSMeasureInput.set(document.querySelector("#quick-w"), draft.lines[0].w);
-      VSMeasureInput.set(document.querySelector("#quick-h"), draft.lines[0].h);
+      const quickLine = quickGlassLine();
+      VSMeasureInput.set(document.querySelector("#quick-w"), quickLine.w);
+      VSMeasureInput.set(document.querySelector("#quick-h"), quickLine.h);
     }
   }
+  function quickGlassIndex() {
+    return draft?.lines?.findIndex((l) => !isNonGlass(l)) ?? -1;
+  }
+  function quickGlassLine() {
+    const idx = quickGlassIndex();
+    return idx >= 0 ? draft.lines[idx] : emptyLine();
+  }
+  function quickHasInput(line) {
+    return Boolean(
+      line.w !== "" ||
+      line.h !== "" ||
+      line.tariff ||
+      line.doubleGlazing ||
+      line.edgePrice ||
+      (line.sides || []).length > 0 ||
+      Number(line.qty) > 1,
+    );
+  }
+  function quickHiddenNotice() {
+    const idx = quickGlassIndex();
+    const line = idx >= 0 ? draft.lines[idx] : null;
+    const extraGlassCount =
+      draft.lines.filter((l) => !isNonGlass(l)).length - (idx >= 0 ? 1 : 0);
+    const nonGlassCount = draft.lines.filter(isNonGlass).length;
+    const items = [];
+    if (extraGlassCount > 0)
+      items.push(
+        `${extraGlassCount} ${extraGlassCount === 1 ? "vidrio adicional" : "vidrios adicionales"}`,
+      );
+    if (nonGlassCount > 0)
+      items.push(
+        `${nonGlassCount} ${nonGlassCount === 1 ? "partida sin vidrio" : "partidas sin vidrio"}`,
+      );
+    if (idx === -1 && draft.lines.length > 0)
+      items.push("sin línea de vidrio activa");
+    if (draft.job) items.push(`parte vinculado (${draft.job})`);
+    if (draft.status && draft.status !== "Borrador")
+      items.push(`estado ${draft.status}`);
+    const p = pricing(draft);
+    if (p.priceMode === "fixed" && num(p.fixedPrice))
+      items.push(`tarifa fija ${money(num(p.fixedPrice))}/m²`);
+    else if (num(p.margin) > 0) items.push(`margen ${p.margin} %`);
+    if (line && (line.extraDescription?.trim() || num(line.extraAmount)))
+      items.push("concepto adicional en el vidrio");
+    if (
+      line &&
+      !line.tariff &&
+      !line.doubleGlazing &&
+      (line.glass || num(line.price))
+    )
+      items.push(
+        `vidrio manual (${line.glass || `${money(num(line.price))}/m²`})`,
+      );
+    if (!items.length) return "";
+    return `<div class="quick-hidden-notice" role="status"><p><strong>Conservado e incluido en el total:</strong> ${esc(items.join(", "))}.</p><button type="button" data-switch-full>Ir a Completo</button></div>`;
+  }
   function quickSync() {
-    const line = draft.lines[0] || emptyLine(),
+    const line = quickGlassLine(),
       names = window.vidresClientNames?.() || [];
     document.querySelector("#content").innerHTML = `
       <div class="quote-toolbar"><button type="button" id="quick-close">← Volver a presupuestos</button></div>
       <section class="panel quick-quote-editor">
         <h2>⚡ Presupuesto rápido</h2>
+        ${modeSwitchHtml()}
         <p class="quote-intro">Calcula un precio sin crear antes un parte. Empieza por las medidas y el tipo de vidrio.</p>
+        ${quickHiddenNotice()}
         <section class="quote-form-section"><h3><span class="quote-step">1</span> Cliente</h3><div class="quote-fields">
           <label>Cliente (opcional)<input id="quick-client" list="quick-quote-clients" maxlength="100" value="${esc(draft.client)}"></label>
           <datalist id="quick-quote-clients">${names.map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist>
@@ -570,18 +665,21 @@
         ${edgeFields(line, true)}</section>
         <section class="quote-form-section"><h3><span class="quote-step">3</span> Condiciones de cálculo</h3>${minimumAreaFields()}${energyFields()}</section>
         <h3 class="quote-summary-heading">Resumen del presupuesto</h3><div id="quick-result" class="quote-result quick-result">${quickResultHtml()}</div>
-        ${documentFields()}<div class="quote-toolbar"><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quick-copy">Copiar mensaje</button><button type="button" id="quick-whatsapp">Enviar por WhatsApp</button><button type="button" class="primary" id="quick-save">Guardar como presupuesto</button></div>
+        ${documentFields()}<button type="button" id="quick-to-full" class="quick-upgrade-button">Añadir más partidas o margen · Ir a Completo</button><div class="quote-toolbar"><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quick-copy">Copiar mensaje</button><button type="button" id="quick-whatsapp">Enviar por WhatsApp</button><button type="button" class="primary" id="quick-save">Guardar como presupuesto</button></div>
       </section>${quoteList.showingAwaitingReply() ? savedPanel(quotes()) : ""}`;
     initMeasures();
     if (quoteList.showingAwaitingReply()) initSavedFilters();
   }
   function quickResultHtml() {
+    const idx = quickGlassIndex();
     const breakdown = details(draft);
-    const result = breakdown.lines[0];
+    const result = idx >= 0 ? breakdown.lines[idx] : null;
+    if (!result) return totalResult(breakdown);
     return `${surchargeResult(result)}Medida real: ${measures(result.w, result.h)}<br>Medida aplicada: ${measures(result.aw, result.ah)}<br>Peso vidrio: ${result.weight.toFixed(2)} kg${totalResult(breakdown)}`;
   }
   function readQuickForm() {
-    const line = draft.lines[0] || emptyLine(),
+    const idx = quickGlassIndex(),
+      line = idx >= 0 ? draft.lines[idx] : emptyLine(),
       client = document.querySelector("#quick-client"),
       width = document.querySelector("#quick-w");
     if (!client || !width) return;
@@ -590,16 +688,26 @@
     readEnergyFields();
     const previousClient = draft.client;
     draft.client = client.value.trim();
-    if (previousClient !== draft.client) applyClientProfile();
+    if (previousClient !== draft.client) {
+      delete draft.clientId;
+      draft.clientSource = "quote";
+      applyClientProfile();
+    }
     line.w = VSMeasureInput.read(width).cm ?? "";
     line.h = VSMeasureInput.read(document.querySelector("#quick-h")).cm ?? "";
     line.qty = document.querySelector("#quick-qty").value;
     const tariff = regularTariffs().find(
       (item) => item.id === document.querySelector("#quick-glass").value,
     );
-    line.tariff = tariff?.id || "";
-    line.glass = tariff?.name || "";
-    line.price = tariff?.price ?? "";
+    if (tariff) {
+      line.tariff = tariff.id;
+      line.glass = tariff.name;
+      line.price = tariff.price;
+    } else if (line.tariff) {
+      line.tariff = "";
+      line.glass = "";
+      line.price = "";
+    }
     document
       .querySelectorAll(".quote-edge-panel [data-field]")
       .forEach((input) => {
@@ -613,12 +721,14 @@
     });
     if (line.doubleGlazing) readDouble(line);
     fillThickness(line);
-    document.querySelector('.quick-double [data-field="thickness"]').value =
-      line.thickness ?? "";
+    const thicknessInput = document.querySelector(
+      '.quick-double [data-field="thickness"]',
+    );
+    if (thicknessInput) thicknessInput.value = line.thickness ?? "";
     line.sides = [
       ...document.querySelectorAll("[data-quick-edge]:checked"),
     ].map((input) => input.dataset.quickEdge);
-    draft.lines = [line];
+    if (idx === -1 && quickHasInput(line)) draft.lines.unshift(line);
     readDocumentFields();
   }
   function updateQuickResult() {
@@ -1479,8 +1589,38 @@
       issue(margin, "El margen sobre venta debe ser inferior al 100 %.");
     limits(margin, 1e12);
 
+    const quickIdx = quickMode ? quickGlassIndex() : -1;
+    let hiddenLineInvalid = false;
     draft.lines.forEach((line, index) => {
       if (hasFilledLine && blankGlass(line, index)) return;
+      if (quickMode && index !== quickIdx) {
+        if (isNonGlass(line)) {
+          if (!line.description?.trim()) hiddenLineInvalid = true;
+          if (line.materialSnapshot) {
+            if (
+              !String(line.materialQuantity ?? "").trim() ||
+              !(num(line.materialQuantity) > 0) ||
+              (needsSalePrice && !VSCalculations.materialPricing(line, p))
+            )
+              hiddenLineInvalid = true;
+          } else if (
+            !String(line.amount ?? "").trim() ||
+            (needsSalePrice && !num(line.amount))
+          )
+            hiddenLineInvalid = true;
+        } else {
+          if (
+            !(num(line.w) >= 0.001) ||
+            !(num(line.h) >= 0.001) ||
+            !Number.isInteger(Number(line.qty)) ||
+            Number(line.qty) < 1 ||
+            Number(line.qty) > 100000 ||
+            (needsSalePrice && !num(line.price))
+          )
+            hiddenLineInvalid = true;
+        }
+        return;
+      }
       const row = quickMode
         ? root
         : root.querySelector(`.quote-line[data-line="${index}"]`);
@@ -1609,6 +1749,12 @@
       focus.scrollIntoView({ block: "center" });
       return false;
     }
+    if (hiddenLineInvalid) {
+      VSUI.notice(
+        "Hay partidas ocultas incompletas. Pasa a modo Completo para revisarlas.",
+      );
+      return false;
+    }
     if (!Number.isFinite(sum(draft).total)) {
       VSUI.notice("Revisa los importes del presupuesto.");
       return false;
@@ -1620,7 +1766,8 @@
     return VSMeasureInput.validate(root);
   }
   async function discard() {
-    fromForm();
+    if (quickMode) readQuickForm();
+    else fromForm();
     if (!draft) return true;
     const old = quotes().find((q) => q.id === draft.id);
     if (
@@ -1749,6 +1896,7 @@
     draft = quote;
     editorOpen = Boolean(quote);
     quickMode = false;
+    pricingOpen = true;
     returnToJob = onBack;
   }
   window.addEventListener("vidres-data-restored", () => setEditor(null));
@@ -1823,6 +1971,22 @@
           quickMode = true;
           sync();
         }
+      } else if (
+        b.id === "quote-mode-full" ||
+        b.id === "quick-to-full" ||
+        b.hasAttribute("data-switch-full")
+      ) {
+        if (!quickMode) return;
+        readQuickForm();
+        quickMode = false;
+        editorOpen = true;
+        sync();
+      } else if (b.id === "quote-mode-quick") {
+        if (quickMode) return;
+        fromForm();
+        quickMode = true;
+        editorOpen = true;
+        sync();
       } else if (b.id === "quick-close" || b.id === "quote-close") {
         if (await discard()) {
           const onBack = returnToJob;
@@ -2045,6 +2209,12 @@
       return;
     }
     if (quickMode) {
+      if (e.target.dataset.field === "doubleGlazing" && !e.target.checked) {
+        const ql = quickGlassLine();
+        ql.price = "";
+        ql.glass = "";
+        ql.tariff = "";
+      }
       updateQuickResult();
       if (
         (e.target.closest(".quick-double") &&

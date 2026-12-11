@@ -826,6 +826,213 @@ module.exports = async function checkQuotes(page, context, root) {
     .waitFor({ state: "hidden" });
   await page.evaluate(() => vidresNavigate("proveedores"));
   assert.equal(await page.locator("#tariff-glass-search").count(), 0);
+  // Selector bidireccional Presupuesto rápido <-> Modo completo (móvil 390px y escritorio).
+  await page.evaluate(() => window.vidresNavigate("presupuestos"));
+  const beforeQuickCount = await page.evaluate(
+    () => VSStorage.read("vs-quote-prototype-v1", []).length,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#quote-quick").click();
+  assert.equal(
+    await page.locator("#quote-mode-quick").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await page.locator("#quote-mode-full").getAttribute("aria-pressed"),
+    "false",
+  );
+  await set("#quick-client", "Cliente rápido reversible");
+  await set("#quick-w", "1.200");
+  await set("#quick-h", "0.800");
+  const quickTariffId = await page.evaluate(
+    () =>
+      Array.from(document.querySelector("#quick-glass").options).find(
+        (o) => o.value,
+      )?.value,
+  );
+  assert.ok(quickTariffId);
+  await selectBySearch(page, "#quick-glass", quickTariffId);
+  await page.locator('[data-quick-edge="top"]').check();
+  const quickSwitchBox = await page.locator("#quote-mode-full").boundingBox();
+  const quickUpgradeBox = await page.locator("#quick-to-full").boundingBox();
+  assert.ok(quickSwitchBox && quickSwitchBox.height >= 44);
+  assert.ok(quickUpgradeBox && quickUpgradeBox.height >= 44);
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    true,
+  );
+
+  // 1. Rápido -> Completo sin guardar ni crear "Sin cliente".
+  await page.locator("#quick-to-full").click();
+  assert.equal(
+    await page.locator("#quote-mode-full").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await page.evaluate(
+      () => VSStorage.read("vs-quote-prototype-v1", []).length,
+    ),
+    beforeQuickCount,
+  );
+  assert.equal(
+    await page.locator("#quote-client").inputValue(),
+    "Cliente rápido reversible",
+  );
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-field="w"]')
+      .inputValue(),
+    "1.200",
+  );
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-edge="top"]')
+      .isChecked(),
+    true,
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    true,
+  );
+
+  // 2. Completo -> Rápido con múltiples partidas, margen 25 % y parte vinculado.
+  const firstJobId = await page.evaluate(
+    () => (window.vidresGetJobs?.() || [])[0]?.id || "",
+  );
+  if (firstJobId) {
+    await page.locator("#quote-job").selectOption(firstJobId);
+    await page.locator("#quote-job").dispatchEvent("change");
+  }
+  await set("#quote-margin", "25");
+  await page.locator("#quote-add").click();
+  await set('.quote-line[data-line="1"] [data-field="w"]', "0.500");
+  await set('.quote-line[data-line="1"] [data-field="h"]', "0.500");
+  await selectBySearch(
+    page,
+    '.quote-line[data-line="1"] [data-field="tariff"]',
+    quickTariffId,
+  );
+  await page.locator("#quote-add-concept").click();
+  await set(
+    '.quote-line[data-line="2"] [data-field="description"]',
+    "Desplazamiento prueba",
+  );
+  await set('.quote-line[data-line="2"] [data-field="amount"]', "40");
+  const fullTotalText = await page.locator(".quote-grand-total").textContent();
+
+  await page.locator("#quote-mode-quick").click();
+  assert.match(
+    await page.locator(".quick-hidden-notice").textContent(),
+    /1 vidrio adicional.*1 partida sin vidrio/,
+  );
+  assert.match(
+    await page.locator(".quick-hidden-notice").textContent(),
+    /margen 25 %/,
+  );
+  assert.equal(
+    await page.locator("#quick-result .quote-grand-total").textContent(),
+    fullTotalText,
+  );
+  await set("#quick-w", "1.400");
+  await page.locator("#quote-mode-full").click();
+  assert.equal(await page.locator(".quote-line").count(), 3);
+  assert.equal(await page.locator("#quote-margin").inputValue(), "25");
+  if (firstJobId) {
+    assert.equal(await page.locator("#quote-job").inputValue(), firstJobId);
+  }
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-field="w"]')
+      .inputValue(),
+    "1.400",
+  );
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="2"] [data-field="description"]')
+      .inputValue(),
+    "Desplazamiento prueba",
+  );
+
+  // 3. Completo -> Rápido sin ninguna línea de vidrio.
+  await page.locator('.quote-line[data-line="1"] [data-remove]').click();
+  await page.locator('.quote-line[data-line="0"] [data-remove]').click();
+  assert.equal(await page.locator(".quote-line").count(), 1);
+  await page.locator("#quote-mode-quick").click();
+  assert.match(
+    await page.locator(".quick-hidden-notice").textContent(),
+    /sin línea de vidrio activa/,
+  );
+  assert.match(await page.locator("#quick-result").textContent(), /48,40/);
+  await page.locator("#quote-mode-full").click();
+  assert.equal(await page.locator(".quote-line").count(), 1);
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-field="description"]')
+      .inputValue(),
+    "Desplazamiento prueba",
+  );
+
+  // 4. Vidrio con precio manual en Completo -> Rápido -> Completo.
+  await page.locator("#quote-add").click();
+  await set('.quote-line[data-line="1"] [data-field="w"]', "1.000");
+  await set('.quote-line[data-line="1"] [data-field="h"]', "1.000");
+  await set('.quote-line[data-line="1"] [data-field="glass"]', "Manual 6mm");
+  await set('.quote-line[data-line="1"] [data-field="price"]', "50");
+  await page.locator("#quote-mode-quick").click();
+  assert.match(
+    await page.locator(".quick-hidden-notice").textContent(),
+    /vidrio manual \(Manual 6mm\)/,
+  );
+  await page.locator("#quote-mode-full").click();
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="1"] [data-field="glass"]')
+      .inputValue(),
+    "Manual 6mm",
+  );
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="1"] [data-field="price"]')
+      .inputValue(),
+    "50",
+  );
+
+  // 5. Validación con #quote-pricing-panel plegado en Completo y escritorio.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  assert.equal(
+    await page.locator("#quote-pricing-panel").getAttribute("open"),
+    "",
+  );
+  await page.locator("#quote-pricing-panel > summary").click();
+  assert.equal(
+    await page.locator("#quote-pricing-panel").getAttribute("open"),
+    null,
+  );
+  await page.evaluate(() => {
+    const sel = document.querySelector("#quote-price-mode");
+    sel.value = "fixed";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    const fp = document.querySelector("#quote-fixed-price");
+    fp.value = "";
+    fp.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.locator("#quote-save").click();
+  assert.equal(
+    await page.locator("#quote-pricing-panel").getAttribute("open"),
+    "",
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.id),
+    "quote-fixed-price",
+  );
+
+  // Dejar el editor limpio para la comprobación siguiente de vistas.
+  await page.evaluate(() => vidresNavigate("inicio"));
+
   await page.evaluate(async (id) => {
     const key = "vs-quote-prototype-v1";
     await VSStorage.write(

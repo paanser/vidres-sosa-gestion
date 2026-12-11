@@ -20,6 +20,8 @@ on:
       - quote-list.js
       - materials.js
       - material-catalog.js
+      - aramar-catalog.js
+      - data/aramar-catalog.json
       - scripts/check-quote-views-browser.cjs
       - milestones.js
       - scripts/check-milestones-browser.cjs
@@ -63,6 +65,8 @@ on:
       - quote-list.js
       - materials.js
       - material-catalog.js
+      - aramar-catalog.js
+      - data/aramar-catalog.json
       - scripts/check-quote-views-browser.cjs
       - milestones.js
       - scripts/check-milestones-browser.cjs

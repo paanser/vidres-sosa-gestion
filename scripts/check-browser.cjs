@@ -224,7 +224,9 @@ async function checkManualNotice(page, context, full) {
         rel.includes("..") ||
         (rel.includes("/") &&
           !rel.startsWith("icons/") &&
-          !rel.startsWith("vendor/"))
+          !rel.startsWith("vendor/") &&
+          rel !== "data/aramar-catalog.json" &&
+          !/^catalog-images\/aramar\/\d+\.webp$/.test(rel))
       )
         return route.fulfill({ status: 404, body: "" });
       let data;
@@ -243,6 +245,7 @@ async function checkManualNotice(page, context, full) {
             ".html": "text/html",
             ".json": "application/json",
             ".png": "image/png",
+            ".webp": "image/webp",
             ".svg": "image/svg+xml",
             ".woff2": "font/woff2",
           }[ext] || "text/plain",

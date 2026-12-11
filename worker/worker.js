@@ -4,6 +4,7 @@ import {
   state,
   saveState,
   filesRoute,
+  productPhotosRoute,
   importsRoute,
   reserveQuoteNumber,
 } from "./data.js";
@@ -162,9 +163,18 @@ export default {
           );
         }
       }
-      if (path.startsWith("/api/files")) {
+      const photos =
+        path === "/api/product-photos" ||
+        path.startsWith("/api/product-photos/");
+      if (photos || path.startsWith("/api/files")) {
         const storageEnv = { ...env, FILES: env.FILES || new D1Files(db) };
-        const r = await filesRoute(req, storageEnv, db, auth, path);
+        const r = await (photos ? productPhotosRoute : filesRoute)(
+          req,
+          storageEnv,
+          db,
+          auth,
+          path,
+        );
         if (r instanceof Response) {
           const h = new Headers(r.headers);
           for (const [k, v] of Object.entries(headers)) h.set(k, v);

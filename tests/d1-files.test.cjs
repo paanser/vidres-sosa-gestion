@@ -33,7 +33,7 @@ test("adjuntos D1 privados: varios bloques se recuperan completos y se borran en
     0,
   );
 });
-test("cuota D1 se aplica de forma transaccional y el tamaño máximo es 8 MB", async () => {
+test("cuota D1 se aplica de forma transaccional y el tamaÃ±o mÃ¡ximo es 8 MB", async () => {
   const { D1Files } = await moduleFiles(),
     env = setup(),
     files = new D1Files(env.DB);
@@ -76,7 +76,7 @@ test("listado de archivos D1 paginado y limpieza en lotes", async () => {
   assert.equal((await files.list({})).objects.length, 0);
 });
 
-test("API real del Worker usa adjuntos D1 cuando no existe binding R2 y exige sesión", async () => {
+test("API real del Worker usa adjuntos D1 cuando no existe binding R2 y exige sesiÃ³n", async () => {
   const worker = (await import("../worker/worker.js")).default,
     env = setup();
   delete env.FILES;
@@ -122,6 +122,51 @@ test("API real del Worker usa adjuntos D1 cuando no existe binding R2 y exige se
     (await call("/api/state", "PUT", current, auth.token)).r.status,
     200,
   );
+  const photoPath = "/api/product-photos/aramar-1028100";
+  const sendPhoto = (bytes, type) =>
+    worker.fetch(
+      new Request("https://worker.invalid" + photoPath, {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer " + auth.token,
+          "Content-Type": type,
+        },
+        body: bytes,
+      }),
+      env,
+    );
+  assert.equal((await call("/api/product-photos")).r.status, 401);
+  assert.equal(
+    (await sendPhoto(new Uint8Array(307201), "image/webp")).status,
+    413,
+  );
+  assert.equal((await sendPhoto(new Uint8Array(12), "image/png")).status, 415);
+  const data = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../catalog-images/aramar/14.webp"),
+  );
+  assert.equal((await sendPhoto(data, "image/webp")).status, 200);
+  assert.equal(
+    (await call("/api/product-photos", "GET", undefined, auth.token)).data
+      .photos[0].productId,
+    "aramar-1028100",
+  );
+  const latest = (await call("/api/state", "GET", undefined, auth.token)).data;
+  assert.equal(
+    (await call("/api/state", "PUT", latest, auth.token)).r.status,
+    200,
+  );
+  const photo = await worker.fetch(
+    new Request("https://worker.invalid" + photoPath, {
+      headers: { Authorization: "Bearer " + auth.token },
+    }),
+    env,
+  );
+  assert.equal(photo.headers.get("content-type"), "image/webp");
+  assert.deepEqual(Buffer.from(await photo.arrayBuffer()), data);
+  assert.equal(
+    (await call(photoPath, "DELETE", undefined, auth.token)).r.status,
+    200,
+  );
   const id = "d".repeat(32),
     bytes = new Uint8Array(650000).fill(76);
   const response = await worker.fetch(
@@ -136,7 +181,7 @@ test("API real del Worker usa adjuntos D1 cuando no existe binding R2 y exige se
             kind: "documents",
             nombre: "privado.txt",
             trabajo: "VS-1",
-            revision: 1,
+            revision: 2,
           }),
         ),
       },
@@ -158,7 +203,7 @@ test("API real del Worker usa adjuntos D1 cuando no existe binding R2 y exige se
   assert.equal(download.status, 200);
   assert.deepEqual(new Uint8Array(await download.arrayBuffer()), bytes);
   assert.equal(
-    (await call("/api/files/" + id, "DELETE", { revision: 2 }, auth.token)).r
+    (await call("/api/files/" + id, "DELETE", { revision: 3 }, auth.token)).r
       .status,
     200,
   );

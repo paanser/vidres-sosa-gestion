@@ -431,7 +431,50 @@
       decoded.cleanup();
     }
   }
+  const photoPath = (id) => "/api/product-photos/" + encodeURIComponent(id);
+  async function compressProductPhoto(file) {
+    const decoded = await decodeMeasureSource(file);
+    try {
+      const scale = Math.min(
+        1,
+        640 / Math.max(decoded.originalWidth, decoded.originalHeight),
+      );
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(decoded.originalWidth * scale));
+      canvas.height = Math.max(1, Math.round(decoded.originalHeight * scale));
+      const context = canvas.getContext("2d");
+      context.fillStyle = "white";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(decoded.drawable, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.78, 0.65, 0.45]) {
+        const blob = await new Promise((resolve) =>
+          canvas.toBlob(resolve, "image/webp", quality),
+        );
+        if (blob && blob.size <= 307200) return blob;
+      }
+      throw Error("No se pudo comprimir la foto a 300 KB.");
+    } finally {
+      decoded.cleanup();
+    }
+  }
   window.VSFiles = {
+    compressProductPhoto,
+    productPhotos: async () =>
+      (await VSAuth.json("/api/product-photos")).photos,
+    getProductPhotoBlob: async (id, signal) =>
+      (await VSAuth.request(photoPath(id), { signal })).blob(),
+    putProductPhoto: async (id, file) => {
+      const body = await compressProductPhoto(file);
+      return (
+        await VSAuth.request(photoPath(id), {
+          method: "PUT",
+          body,
+          headers: { "Content-Type": body.type },
+        })
+      ).json();
+    },
+    removeProductPhoto: (id) =>
+      VSAuth.request(photoPath(id), { method: "DELETE" }),
     ready,
     all,
     put: async (kind, item) => {

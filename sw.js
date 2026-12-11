@@ -1,6 +1,6 @@
 "use strict";
 const RELEASE = "__BUILD_VERSION__";
-const VERSION = RELEASE.startsWith("__") ? "20261211-tarifa-agc" : RELEASE;
+const VERSION = RELEASE.startsWith("__") ? "20261211-catalogo-aramar" : RELEASE;
 const PREFIX = "vidres-sosa:" + self.registration.scope + ":",
   CACHE = PREFIX + VERSION;
 const ASSETS = [
@@ -18,6 +18,7 @@ const ASSETS = [
   "calculations.js",
   "files.js",
   "material-catalog.js",
+  "aramar-catalog.js",
   "supplier-order-schema.js",
   "backup.js",
   "tariffs.js",

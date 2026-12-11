@@ -46,6 +46,21 @@
         directory.get(key).count++;
       }
     }
+    const aramar = VSAramarCatalog.supplier(records);
+    const keyAramar = supplierKey(aramar.name);
+    if (!directory.has(keyAramar))
+      directory.set(keyAramar, { ...aramar, count: 0 });
+    directory.get(keyAramar).count +=
+      5371 -
+      items.filter(
+        (p) =>
+          p.id.startsWith("aramar-") &&
+          p.offers.some(
+            (o) =>
+              supplierKey(namesById.get(o.supplierId) || supplierName(o)) ===
+              keyAramar,
+          ),
+      ).length;
     return [...directory.values()].sort((a, b) =>
       a.name.localeCompare(b.name, "es"),
     );
@@ -450,9 +465,135 @@
       </details>
     </article>`;
   }
+  function catalogCard(product, offer, row) {
+    const src = VSAramarCatalog.thumbnail(product.id);
+    const net =
+      offer.listPrice === row.l && offer.discountPercent === row.d
+        ? row.n
+        : offer.price;
+    return (
+      '<li><button type="button" class="aramar-item" data-open-product="' +
+      esc(product.id) +
+      '">' +
+      (src
+        ? '<img loading="lazy" decoding="async" alt="" src="' + src + '">'
+        : '<span class="aramar-placeholder">Sin foto</span>') +
+      "<span><strong>" +
+      esc(product.reference) +
+      "</strong><small>" +
+      esc(product.name) +
+      "</small><small>" +
+      esc(product.category) +
+      (row.p ? " · Pág. " + esc(row.p) : "") +
+      "</small></span>" +
+      "<span><strong>" +
+      esc(unitPriceFormat.format(net)) +
+      "</strong><small>Tarifa " +
+      esc(unitPriceFormat.format(offer.listPrice ?? offer.price)) +
+      " · " +
+      esc(offer.discountPercent ?? 0) +
+      " % dto.</small></span></button></li>"
+    );
+  }
+  function showProductPhoto(host, product, photoMap) {
+    const panel = document.createElement("section");
+    panel.className = "material-photo-panel";
+    panel.innerHTML =
+      '<button type="button" data-enlarge aria-label="Ampliar foto"><img alt="Foto del producto" loading="lazy" decoding="async"></button><label><span>Añadir foto</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic"></label><button type="button" data-remove hidden>Quitar foto</button><small role="status"></small><dialog><img alt="Foto ampliada"><button type="button">Cerrar</button></dialog>';
+    host.prepend(panel);
+    const enlarge = panel.querySelector("[data-enlarge]"),
+      img = enlarge.firstChild,
+      remove = panel.querySelector("[data-remove]"),
+      input = panel.querySelector("input"),
+      notice = panel.querySelector("small"),
+      dialog = panel.querySelector("dialog");
+    let url = "",
+      disposed = false;
+    const base = VSAramarCatalog.thumbnail(product.id);
+    const setImage = (src) => {
+      enlarge.hidden = !src;
+      if (src) img.src = src;
+      else img.removeAttribute("src");
+      panel.querySelector("label span").textContent = src
+        ? "Cambiar foto"
+        : "Añadir foto";
+    };
+    setImage(base);
+    const stop = () => {
+      disposed = true;
+      if (url) URL.revokeObjectURL(url);
+      observer.disconnect();
+    };
+    const observer = new MutationObserver(() => {
+      if (!panel.isConnected) stop();
+    });
+    observer.observe(document.body, { subtree: true, childList: true });
+    const render = async () => {
+      const map = await photoMap;
+      if (disposed) return;
+      input.disabled = !map;
+      if (!map) {
+        notice.textContent = "Fotos personalizadas no disponibles.";
+        return;
+      }
+      remove.hidden = !map.has(product.id);
+      if (!remove.hidden) {
+        const blob = await VSFiles.getProductPhotoBlob(product.id);
+        if (disposed) return;
+        if (url) URL.revokeObjectURL(url);
+        url = URL.createObjectURL(blob);
+        setImage(url);
+      } else {
+        if (url) URL.revokeObjectURL(url);
+        url = "";
+        setImage(base);
+        notice.textContent = base ? "" : "Sin foto";
+      }
+    };
+    const error = (e) => {
+      notice.textContent = e.message;
+    };
+    render().catch(error);
+    enlarge.onclick = () => {
+      dialog.querySelector("img").src = img.src;
+      dialog.showModal();
+    };
+    dialog.querySelector("button").onclick = () => dialog.close();
+    const update = async (file) => {
+      input.disabled = remove.disabled = true;
+      try {
+        const map = await photoMap;
+        if (file)
+          map.set(product.id, await VSFiles.putProductPhoto(product.id, file));
+        else {
+          await VSFiles.removeProductPhoto(product.id);
+          map.delete(product.id);
+        }
+        notice.textContent = "";
+        await render();
+      } catch (e) {
+        error(e);
+      } finally {
+        input.value = "";
+        input.disabled = remove.disabled = false;
+      }
+    };
+    input.onchange = () => {
+      if (input.files[0]) update(input.files[0]);
+    };
+    remove.onclick = () => update(null);
+    return stop;
+  }
   function render(root, openSupplierEditor) {
     const prefix = "catalog-material";
-    const pageSize = 8;
+    let view = "list",
+      catalogItems = [];
+    const isAramar = () => VSAramarCatalog.isSupplier(activeSupplier);
+    const visibleItems = () => (isAramar() ? catalogItems : items);
+    const photos = VSFiles.productPhotos()
+      .then((list) => new Map(list.map((photo) => [photo.productId, photo])))
+      .catch(() => null);
+    let releasePhoto = () => {};
     let activeSupplier = "";
     let activeProduct = "";
     let pageIndex = 0;
@@ -538,14 +679,15 @@
         </details>
         <div class="supplier-product-list">
           <div class="supplier-search-bar">
-            <input type="search" id="material-search" aria-label="Buscar producto o referencia" placeholder="Producto o referencia…" autocomplete="off">
+            <input type="search" id="material-search" aria-label="Buscar por referencia, nombre o precio" placeholder="Referencia, nombre o precio…" autocomplete="off">
             <button type="button" id="material-toggle-filters" aria-controls="material-filters" aria-expanded="false">Filtros</button>
           </div>
           <div id="material-filters" class="supplier-catalog-filters" hidden>
             <label>Categoría<select id="material-category"></select></label>
-            <label>Orden<select id="material-sort"><option value="name">Nombre (A–Z)</option><option value="date">Fecha del precio</option></select></label>
+            <label>Orden<select id="material-sort"><option value="name">Nombre (A–Z)</option><option value="reference">Referencia</option><option value="asc">Precio ascendente</option><option value="desc">Precio descendente</option><option value="date">Fecha del precio</option></select></label>
             <button type="button" id="material-reset-filters">Limpiar filtros</button>
           </div>
+          <div class="supplier-view-toggle" role="group" aria-label="Vista de productos"><button type="button" data-catalog-view="list">Listado</button><button type="button" data-catalog-view="grid">Cuadrícula</button></div>
           <div class="supplier-product-labels supplier-product-grid" aria-hidden="true"><span>Producto</span><span>Categoría</span><span>Fecha del precio</span><span>Coste sin IVA</span></div>
           <ul id="material-results" class="supplier-catalog-list"></ul>
           <div class="supplier-pagination">
@@ -637,7 +779,7 @@
     }
 
     function catalogRows() {
-      return items.flatMap((product) => {
+      return visibleItems().flatMap((product) => {
         const offers = activeSupplier ? scopedOffers(product) : product.offers;
         const offer = displayOffer(product, offers);
         return offer ? [{ product, offer, offers }] : [];
@@ -646,6 +788,23 @@
 
     function renderResults() {
       const rows = catalogRows();
+      const toggle = find(".supplier-view-toggle");
+      toggle.hidden = !isAramar();
+      toggle.querySelectorAll("button").forEach((button) => {
+        button.setAttribute(
+          "aria-pressed",
+          String(view === button.dataset.catalogView),
+        );
+        button.onclick = () => {
+          view = button.dataset.catalogView;
+          renderResults();
+        };
+      });
+      results.classList.toggle(
+        "supplier-catalog-grid-cards",
+        isAramar() && view === "grid",
+      );
+      find(".supplier-product-labels").hidden = isAramar();
       const names = sorted(rows.map(({ product }) => product.category));
       const selectedCategory = category.value;
       category.innerHTML =
@@ -661,22 +820,48 @@
         .filter(
           ({ product, offers }) =>
             (!category.value || product.category === category.value) &&
-            matches(search.value, [
+            matches(search.value.replace(/€/g, "").trim(), [
               product.name,
               product.category,
               product.reference,
+              VSAramarCatalog.row(product.id)?.f,
+              VSAramarCatalog.row(product.id)?.p,
+              VSAramarCatalog.prices(VSAramarCatalog.row(product.id)?.n),
               ...offers.flatMap((offer) => [
                 offer.reference,
+                VSAramarCatalog.prices(offer.price, offer.listPrice),
                 !activeSupplier && catalogSupplierName(offer),
               ]),
             ]),
         )
         .sort(
           (a, b) =>
+            (search.value.trim()
+              ? Number(b.product.reference === search.value.trim()) -
+                  Number(a.product.reference === search.value.trim()) ||
+                Number(
+                  (b.product.reference || "").startsWith(search.value.trim()),
+                ) -
+                  Number(
+                    (a.product.reference || "").startsWith(search.value.trim()),
+                  )
+              : 0) ||
+            (sort.value === "reference"
+              ? (a.product.reference || "").localeCompare(
+                  b.product.reference || "",
+                  "es",
+                )
+              : sort.value === "asc"
+                ? a.offer.price - b.offer.price
+                : sort.value === "desc"
+                  ? b.offer.price - a.offer.price
+                  : 0) ||
             (sort.value === "date"
               ? (b.offer.date || "").localeCompare(a.offer.date || "")
-              : 0) || a.product.name.localeCompare(b.product.name, "es"),
+              : 0) ||
+            a.product.name.localeCompare(b.product.name, "es"),
         );
+      const pageSize = isAramar() ? 24 : 8;
       const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
       pageIndex = Math.min(pageIndex, totalPages - 1);
       const start = pageIndex * pageSize;
@@ -686,6 +871,8 @@
           .slice(start, end)
           .map(({ product, offer }) => {
             const reference = offer.reference || product.reference;
+            const row = VSAramarCatalog.row(product.id);
+            if (row && isAramar()) return catalogCard(product, offer, row);
             const date =
               offer.date && /^\d{4}-\d{2}-\d{2}$/.test(offer.date)
                 ? offer.date.split("-").reverse().join("/")
@@ -710,6 +897,7 @@
     }
 
     function show(section) {
+      releasePhoto();
       for (const panel of [directory, catalog, detail])
         panel.hidden = panel !== section;
       window.scrollTo(0, 0);
@@ -729,7 +917,8 @@
     }
 
     function renderDetail(openOffers) {
-      const product = items.find((item) => item.id === activeProduct);
+      releasePhoto();
+      const product = visibleItems().find((item) => item.id === activeProduct);
       const offer =
         product &&
         displayOffer(
@@ -741,6 +930,12 @@
         return;
       }
       detailBody.innerHTML = card(product, offer, prefix, openOffers);
+      if (VSAramarCatalog.row(product.id)) {
+        const reset = detailBody.querySelector("[data-delete-product]");
+        reset.hidden = !items.some((saved) => saved.id === product.id);
+        reset.textContent = "Restablecer producto de tarifa";
+      }
+      releasePhoto = showProductPhoto(detailBody, product, photos);
       detailBody.querySelector("[data-edit-current-offer]").onclick = () => {
         detailBody.querySelector("[data-material-offers]").open = true;
         const editor = detailBody.querySelector("[data-current-offer]");
@@ -755,7 +950,11 @@
           "submit",
           VSForms.guard(async () => {
             await updateProducts((items) => {
-              const item = items.find((item) => item.id === product.id);
+              let item = items.find((item) => item.id === product.id);
+              if (!item && VSAramarCatalog.row(product.id)) {
+                item = structuredClone(product);
+                items.push(item);
+              }
               if (!item) throw Error("El producto ya no existe.");
               if (editingProduct) {
                 Object.assign(item, readProduct(form, items));
@@ -803,6 +1002,7 @@
       entry = directoryEntries.find(
         (supplier) => supplierKey(supplier.name) === activeSupplier,
       );
+      if (isAramar()) catalogItems = VSAramarCatalog.merge(items, entry);
       renderDirectory();
       if (directory.hidden) {
         if (activeSupplier && !entry) {
@@ -847,7 +1047,8 @@
       filterButton.setAttribute("aria-expanded", String(open));
     }
 
-    function openCatalog(key) {
+    async function openCatalog(key) {
+      view = "list";
       activeSupplier = key;
       entry = directoryEntries.find(
         (supplier) => supplierKey(supplier.name) === key,
@@ -868,6 +1069,18 @@
       renderResults();
       show(catalog);
       title.focus({ preventScroll: true });
+      if (isAramar()) {
+        status.textContent = "Cargando tarifa ARAMAR…";
+        try {
+          await VSAramarCatalog.load();
+          if (activeSupplier !== key || !catalog.isConnected) return;
+          catalogItems = VSAramarCatalog.merge(items, entry);
+          status.textContent = "";
+          renderResults();
+        } catch (error) {
+          if (activeSupplier === key) status.textContent = error.message;
+        }
+      }
     }
 
     function closeCatalog() {
@@ -954,11 +1167,19 @@
       try {
         if (
           removing &&
-          !(await VSUI.confirm("¿Eliminar este producto del catálogo?"))
+          !(await VSUI.confirm(
+            VSAramarCatalog.row(id)
+              ? "¿Restablecer los datos de este producto a la tarifa original?"
+              : "¿Eliminar este producto del catálogo?",
+          ))
         )
           return;
         await updateProducts((items) => {
-          const index = items.findIndex((product) => product.id === id);
+          let index = items.findIndex((product) => product.id === id);
+          if (index < 0 && !removing && VSAramarCatalog.row(id)) {
+            const product = catalogItems.find((p) => p.id === id);
+            if (product) index = items.push(structuredClone(product)) - 1;
+          }
           if (index < 0) throw Error("El producto ya no existe.");
           if (removing) {
             items.splice(index, 1);
@@ -970,7 +1191,9 @@
           else product.preferredOfferId = button.dataset.prefer;
         });
         status.textContent = removing
-          ? "Producto eliminado."
+          ? VSAramarCatalog.row(id)
+            ? "Producto restablecido."
+            : "Producto eliminado."
           : "Preferencia guardada.";
         refresh();
         if (activeProduct === id) renderDetail(!removing);

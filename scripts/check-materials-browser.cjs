@@ -18,6 +18,73 @@ module.exports = async (page) => {
   const backToProducts = () =>
     detail.getByRole("button", { name: "Volver a productos" }).click();
   await directory.waitFor();
+  await directory
+    .getByRole("button", { name: "Ver productos de ARAMAR" })
+    .click();
+  const first = catalog.locator('[data-open-product="aramar-1028100"]');
+  await first.waitFor();
+  assert.equal(
+    await catalog
+      .locator('[data-catalog-view="list"]')
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(await results.locator("[data-open-product]").count(), 24);
+  for (const term of ["1028100", "Barra 1996", "124,14", "124.14", "146,05€"]) {
+    await catalog.locator("#material-search").fill(term);
+    await first.waitFor();
+  }
+  await catalog.locator('[data-catalog-view="grid"]').click();
+  assert.ok(
+    await first
+      .locator("img")
+      .evaluate((img) => img.complete && img.naturalWidth > 0),
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await first.click();
+  const photo = detail.locator(".material-photo-panel");
+  await photo.getByRole("button", { name: "Ampliar foto" }).click();
+  await photo.getByRole("button", { name: "Cerrar" }).click();
+  await photo
+    .locator("input")
+    .setInputFiles(
+      require("node:path").resolve(
+        __dirname,
+        "../catalog-images/aramar/14.webp",
+      ),
+    );
+  await photo.locator("[data-remove]").waitFor();
+  await page.waitForFunction(() =>
+    document.querySelector("[data-enlarge] img")?.src.startsWith("blob:"),
+  );
+  await detail.getByText("Editar producto", { exact: true }).click();
+  await detail
+    .locator('[data-edit-product] [name="name"]')
+    .fill("Perfil ARAMAR de prueba");
+  await detail.getByRole("button", { name: "Guardar producto" }).click();
+  await detail
+    .getByRole("heading", { name: "Perfil ARAMAR de prueba" })
+    .waitFor();
+  await page.reload();
+  await page.locator('#nav [data-page="proveedores"]').click();
+  await directory
+    .getByRole("button", { name: "Ver productos de ARAMAR" })
+    .click();
+  await catalog.locator("#material-search").fill("Perfil ARAMAR de prueba");
+  await first.click();
+  await photo.locator("[data-remove]").click();
+  await page.waitForFunction(() =>
+    document.querySelector("[data-enlarge] img")?.src.endsWith("/14.webp"),
+  );
+  await backToProducts();
+  await backToDirectory();
+  console.log(
+    "PASS ARAMAR: listado, precios, cuadrícula móvil, foto privada y nombre persistente",
+  );
   assert.equal(await quick.isVisible(), false);
   assert.equal(await results.isVisible(), false);
   await page.locator("#material-new-supplier").click();
@@ -190,6 +257,12 @@ module.exports = async (page) => {
   };
   const supplierFilter = dialog.locator("#quote-material-supplier");
   const categoryFilter = dialog.locator("#quote-material-category");
+  await supplierFilter.selectOption("ARAMAR");
+  await selectMaterial("124,14", "Perfil ARAMAR de prueba");
+  assert.match(
+    await dialog.locator("#quote-material-offer option").textContent(),
+    /ARAMAR/,
+  );
   await supplierFilter.selectOption("Proveedor Norte");
   await selectMaterial("silicona", names[0]);
   assert.equal(await dialog.locator("#quote-material-offer option").count(), 1);

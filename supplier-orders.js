@@ -302,10 +302,32 @@
       f.quote.value = start.quoteId || "";
       const offerChoices = [],
         quoteChoices = [];
+      let baseLoaded = false;
       function updateSources() {
+        const aramar = VSAramarCatalog.isSupplier(start.supplierName);
+        if (aramar && !baseLoaded) {
+          VSAramarCatalog.load()
+            .then(() => {
+              baseLoaded = true;
+              if (form.isConnected) updateSources();
+            })
+            .catch((error) => {
+              find('[role="alert"]').textContent = error.message;
+            });
+        }
+        const saved = VSCatalog.products();
+        const available =
+          aramar && baseLoaded
+            ? VSAramarCatalog.merge(
+                saved,
+                VSAramarCatalog.supplier(
+                  VSStorage.read(VSStorage.keys.proveedores, []),
+                ),
+              )
+            : saved;
         const q = quoteById(start.quoteId);
         offerChoices.length = quoteChoices.length = 0;
-        for (const p of VSCatalog.products())
+        for (const p of available)
           for (const o of p.offers) {
             if (
               supplierMatches(start, o.supplierId, VSCatalog.supplierLabel(o))

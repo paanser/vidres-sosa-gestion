@@ -1331,12 +1331,24 @@
       submit.hidden = false;
     }
     function renderMaterialCatalog(selectedId = "") {
-      const catalog = VSCatalog.products();
+      const aramar = VSAramarCatalog.supplier(
+        VSStorage.read(VSStorage.keys.proveedores, []),
+      );
+      const saved = VSCatalog.products();
+      const catalog =
+        supplierFilter.value === aramar.name
+          ? VSAramarCatalog.merge(saved, aramar)
+          : saved;
       for (const [select, empty, values] of [
         [
           supplierFilter,
           "Todos los proveedores",
-          catalog.flatMap((item) => item.offers.map(VSCatalog.supplierLabel)),
+          [
+            aramar.name,
+            ...catalog.flatMap((item) =>
+              item.offers.map(VSCatalog.supplierLabel),
+            ),
+          ],
         ],
         [
           categoryFilter,
@@ -1371,14 +1383,22 @@
       picker.innerHTML = items.length
         ? `<label>Producto<select data-search-select="Buscar producto, categoría o proveedor" id="quote-material-product">
         <option value="" hidden>Selecciona un producto</option>
-        ${items.map((item) => `<option value="${esc(item.id)}" data-search-detail="${esc([item.category, ...new Set(item.offers.map(VSCatalog.supplierLabel))].join(" · "))}" data-search-text="${esc(item.reference)}" ${item.id === selectedId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}
+        ${items.map((item) => `<option value="${esc(item.id)}" data-search-detail="${esc([item.category, ...new Set(item.offers.map(VSCatalog.supplierLabel))].join(" · "))}" data-search-text="${esc([item.reference, VSAramarCatalog.row(item.id)?.f, VSAramarCatalog.prices(VSAramarCatalog.row(item.id)?.n, ...item.offers.flatMap((o) => [o.price, o.listPrice]))].join(" "))}" ${item.id === selectedId ? "selected" : ""}>${esc(item.name)}</option>`).join("")}
       </select></label>`
         : `<p class="muted">${catalog.length ? "No hay materiales para estos filtros." : "El catálogo está vacío. Crea un producto para añadirlo al presupuesto."}</p>`;
       VSSelectSearch.init(picker);
       renderOffer();
     }
     supplierFilter.value = categoryFilter.value = "";
-    supplierFilter.onchange = categoryFilter.onchange = () => {
+    supplierFilter.onchange = categoryFilter.onchange = async () => {
+      if (VSAramarCatalog.isSupplier(supplierFilter.value)) {
+        try {
+          await VSAramarCatalog.load();
+        } catch (error) {
+          notice.textContent = error.message;
+          return;
+        }
+      }
       notice.textContent = "";
       renderMaterialCatalog();
     };

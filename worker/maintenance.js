@@ -36,7 +36,7 @@ export async function maintenance(env) {
   if (candidates.length) {
     const { results } = await db
       .prepare(
-        "SELECT object_key FROM files WHERE object_key IN(" +
+        "SELECT object_key FROM (SELECT object_key FROM files UNION ALL SELECT object_key FROM product_photos) WHERE object_key IN(" +
           candidates.map(() => "?").join(",") +
           ")",
       )

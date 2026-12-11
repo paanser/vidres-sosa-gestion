@@ -33,6 +33,7 @@ function loadAsset(element, start, label) {
     "calculations",
     "files",
     "material-catalog",
+    "aramar-catalog",
     "supplier-order-schema",
     "backup",
     "migration",

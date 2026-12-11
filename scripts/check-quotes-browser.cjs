@@ -833,6 +833,8 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#quote-quick").click();
+  // El descarte del borrador anterior puede esperar la confirmación del diálogo.
+  await page.locator("#quick-client").waitFor();
   assert.equal(
     await page.locator("#quote-mode-quick").getAttribute("aria-pressed"),
     "true",

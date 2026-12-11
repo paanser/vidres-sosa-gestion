@@ -22,7 +22,7 @@ module.exports = async (page) => {
     .getByRole("button", { name: "Ver productos de ARAMAR" })
     .click();
   const first = catalog.locator('[data-open-product="aramar-1028100"]');
-  await first.waitFor();
+  await results.locator("[data-open-product]").first().waitFor();
   assert.equal(
     await catalog
       .locator('[data-catalog-view="list"]')
@@ -30,10 +30,30 @@ module.exports = async (page) => {
     "true",
   );
   assert.equal(await results.locator("[data-open-product]").count(), 24);
-  for (const term of ["1028100", "Barra 1996", "124,14", "124.14", "146,05€"]) {
+  for (const term of [
+    "1028100",
+    "Barra 1996",
+    "carriles",
+    "124,14",
+    "124.14",
+    "146,05€",
+  ]) {
     await catalog.locator("#material-search").fill(term);
     await first.waitFor();
   }
+  await catalog.locator("#material-search").clear();
+  await catalog.getByRole("button", { name: "Filtros" }).click();
+  await catalog.locator("#material-category").selectOption("Correderas aéreas");
+  await results.locator("[data-open-product]").first().waitFor();
+  await catalog.locator("#material-search").fill("carriles");
+  await first.waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await catalog.locator("#material-category").selectOption("");
+  await catalog.locator("#material-toggle-filters").click();
   await catalog.locator('[data-catalog-view="grid"]').click();
   assert.ok(
     await first

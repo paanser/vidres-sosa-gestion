@@ -25,14 +25,32 @@
         throw error;
       }));
   }
+  const CATEGORIES = {
+    1: "Correderas aéreas",
+    2: "Instalaciones",
+    3: "Mamparas y complementos",
+    4: "Perfiles aluminio e inox",
+    5: "Herrajes, accesorios y vitrina",
+    6: "Adhesivos, calzos y marquetería",
+    7: "Herramientas y protección",
+    8: "Abrasivos, brocas y muelas",
+    9: "Decoración",
+    10: "Maquinaria",
+  };
+  function productName(row) {
+    if (!row.t) return ["Ref. " + row.r, row.f].filter(Boolean).join(" · ");
+    const format =
+      row.f && !row.t.toLowerCase().includes(row.f.toLowerCase()) ? row.f : "";
+    return [row.t, format].filter(Boolean).join(" · ");
+  }
   function merge(saved, record) {
     const products = new Map(saved.map((p) => [p.id, p]));
     for (const [id, row] of rows) {
       if (products.has(id)) continue;
       products.set(id, {
         id,
-        name: ["Ref. " + row.r, row.f].filter(Boolean).join(" · "),
-        category: "Grupo " + row.g,
+        name: productName(row),
+        category: CATEGORIES[row.c] || "Grupo " + row.g,
         reference: row.r,
         unit: row.u,
         ...(row.b ? { barLength: row.b } : {}),

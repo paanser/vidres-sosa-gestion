@@ -1143,6 +1143,109 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   await page.setViewportSize({ width: 1280, height: 800 });
 
+  await page.evaluate(() => window.vidresNavigate("consultor"));
+  await page.locator("#consult-provider").selectOption("agc");
+  await page.locator("#consult-provider").dispatchEvent("change");
+  assert.match(
+    await page.locator("#consult-results").textContent(),
+    /Precio neto.*HE Cortada.*MF/,
+  );
+  await page.evaluate(() => window.vidresNavigate("ajustes-tarifas"));
+  await page.locator("summary").getByText("Tarifa AGC").click();
+  await set("#tariff-agc-search", "Matelux Clear 4mm");
+  assert.match(
+    await page.locator("#tariff-agc-results").textContent(),
+    /13,75.*15,81.*22,00/,
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.vidresNavigate("presupuestos"));
+  await page.locator("#quote-quick").click();
+  await page.locator("#quick-provider").selectOption("agc");
+  await page.locator("#quick-provider").dispatchEvent("change");
+  assert.equal(
+    await page.locator('#quick-glass option[value^="reuglass-"]').count(),
+    0,
+  );
+  assert.equal(
+    await page.locator('#quick-glass option[value^="controlglass-"]').count(),
+    0,
+  );
+  assert.ok(await page.locator('#quick-glass option[value^="agc-"]').count());
+  await set("#quick-w", "1.000");
+  await set("#quick-h", "1.000");
+  await selectBySearch(page, "#quick-glass", "agc-3", "Planibel Clearlite 4mm");
+  assert.equal(await page.locator("#quick-agc-mode").inputValue(), "mf");
+  assert.match(await page.locator("#quick-result").textContent(), /11,92/);
+  await page.locator("#quick-agc-mode").selectOption("he");
+  await page.locator("#quick-agc-mode").dispatchEvent("change");
+  assert.match(await page.locator("#quick-result").textContent(), /8,57/);
+  await page.locator("#quick-agc-mode").selectOption("neto");
+  await page.locator("#quick-agc-mode").dispatchEvent("change");
+  assert.match(await page.locator("#quick-result").textContent(), /7,45/);
+  await selectBySearch(page, "#quick-glass", "agc-263", "Pyrobel 07mm");
+  assert.equal(await page.locator("#quick-agc-mode").inputValue(), "mf");
+  assert.equal(
+    await page.locator('#quick-agc-mode option[value="neto"]').isDisabled(),
+    true,
+  );
+  assert.equal(
+    await page.locator('#quick-agc-mode option[value="he"]').isDisabled(),
+    true,
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    true,
+  );
+  await page.locator("#quote-mode-full").click();
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-field="tariffProvider"]')
+      .inputValue(),
+    "agc",
+  );
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-field="agcMode"]')
+      .inputValue(),
+    "mf",
+  );
+  await set("#quote-client", "Cliente AGC Prueba");
+  await page.locator("#quote-save").click();
+  await page.waitForFunction(() =>
+    VSStorage.read("vs-quote-prototype-v1", []).some(
+      (q) => q.client === "Cliente AGC Prueba",
+    ),
+  );
+  await page.evaluate(async () => {
+    const quote = VSStorage.read("vs-quote-prototype-v1", []).find(
+      (q) => q.client === "Cliente AGC Prueba",
+    );
+    await vidresQuoteOpenSaved(quote.id);
+  });
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-field="tariffProvider"]')
+      .inputValue(),
+    "agc",
+  );
+  assert.equal(
+    await page
+      .locator('.quote-line[data-line="0"] [data-field="agcMode"]')
+      .inputValue(),
+    "mf",
+  );
+  await page.evaluate(async () => {
+    const key = "vs-quote-prototype-v1";
+    await VSStorage.write(
+      key,
+      VSStorage.read(key, []).filter((q) => q.client !== "Cliente AGC Prueba"),
+    );
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
   // Dejar el editor limpio para la comprobación siguiente de vistas.
   await page.evaluate(() => vidresNavigate("inicio"));
 

@@ -68,7 +68,9 @@ test("Control Glass 2026 catalog is complete, isolated and exact", () => {
   const all = tariffs.catalog();
   assert.equal(
     all.length,
-    tariffs.catalog([], { provider: "reuglass" }).length + cg.length,
+    tariffs.catalog([], { provider: "reuglass" }).length +
+      cg.length +
+      tariffs.catalog([], { provider: "agc" }).length,
   );
   assert.equal(new Set(all.map((item) => item.id)).size, all.length);
   assert.equal(cg.filter((item) => tariffs.isSubstitution(item)).length, 57);
@@ -106,4 +108,60 @@ test("Control Glass 2026 catalog is complete, isolated and exact", () => {
     /tarifa-controlglass-2026\.pdf/,
   );
   assert.ok(fs.existsSync("documents/tarifa-controlglass-2026.pdf"));
+});
+
+test("catálogo AGC separado de Reuglass y Control Glass", () => {
+  const groups = tariffs.agcGroups();
+  assert.equal(groups.length, 333);
+  assert.ok(groups.every((g) => !/#¡REF!/i.test(g.name)));
+  assert.ok(!groups.some((g) => /Clearsight double AR 6mm/i.test(g.name)));
+  assert.ok(
+    groups.every(
+      (g) =>
+        (g.prices.neto === null || g.prices.neto > 0) &&
+        (g.prices.he === null || g.prices.he > 0) &&
+        g.prices.mf > 0,
+    ),
+  );
+
+  const clearlite4 = groups.find((g) => g.name === "Planibel Clearlite 4mm");
+  assert.deepEqual(
+    { ...clearlite4.prices },
+    { neto: 7.45, he: 8.57, mf: 11.92 },
+  );
+  const matelux4 = groups.find((g) => g.name === "Matelux Clear 4mm");
+  assert.deepEqual({ ...matelux4.prices }, { neto: 13.75, he: 15.81, mf: 22 });
+
+  const pyrobel7 = groups.find((g) => g.name === "Pyrobel 07mm");
+  assert.deepEqual({ ...pyrobel7.prices }, { neto: null, he: null, mf: 210 });
+  const br2 = groups.find((g) => g.name === "Stratobel Security BR2-S 902-7-B");
+  assert.deepEqual({ ...br2.prices }, { neto: null, he: null, mf: 171.71 });
+  const xray = groups.find(
+    (g) => g.name === "PROTECTIVE GLASS X-RAY LX (2MMPb) 9 MM",
+  );
+  assert.deepEqual({ ...xray.prices }, { neto: null, he: null, mf: 3500 });
+
+  assert.equal(tariffs.providerOf(clearlite4.ids.mf), "agc");
+  assert.deepEqual(
+    { ...tariffs.agcModeOf(clearlite4.ids.he) },
+    {
+      groupId: clearlite4.groupId,
+      mode: "he",
+    },
+  );
+  assert.equal(tariffs.agcTariffFor(clearlite4.groupId, "he").price, 8.57);
+  assert.equal(tariffs.agcTariffFor(pyrobel7.groupId, "neto").mode, "mf");
+
+  const agcCatalog = tariffs.catalog([], { provider: "agc" });
+  assert.ok(agcCatalog.every((item) => tariffs.providerOf(item) === "agc"));
+  assert.ok(agcCatalog.every((item) => item.price > 0));
+
+  const all = tariffs.catalog([]);
+  assert.equal(new Set(all.map((item) => item.id)).size, all.length);
+
+  const table = tariffs.glassTable("Planibel Clearlite 4mm", "agc");
+  assert.match(table, /Precio neto/);
+  assert.match(table, /HE Cortada/);
+  assert.match(table, /11,92/);
+  assert.doesNotMatch(tariffs.documentPanel("agc"), /\.pdf/i);
 });

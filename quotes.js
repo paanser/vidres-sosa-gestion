@@ -17,8 +17,10 @@
       ),
     config = () => VSStorage.read(C, {});
   const lineProviders = new WeakMap(),
+    lineAgcModes = new WeakMap(),
     editedDoubleBases = new WeakSet();
-  let quickEmptyProvider = "reuglass";
+  let quickEmptyProvider = "reuglass",
+    quickEmptyAgcMode = "mf";
   function providerMeta(id) {
     return (
       window.vidresTariffs.providers.find((p) => p.id === id) ||
@@ -31,7 +33,7 @@
     const ref = line.tariff || line.faceOne || line.faceTwo;
     if (ref) {
       const p = window.vidresTariffs.providerOf(ref);
-      if (p === "controlglass" || p === "reuglass") return p;
+      if (p === "controlglass" || p === "agc" || p === "reuglass") return p;
       if (VSStorage.read(T, []).some((item) => item.id === ref))
         return "custom";
     }
@@ -257,9 +259,61 @@
       l.glass || tariffs().find((t) => t.id === l.tariff)?.name || "";
     return name
       .replace(/^tarifa\s+[^·]+\s*·\s*/i, "")
-      .replace(/\s*·\s*(MF|Sustituciones|Templado)\s*$/i, "")
+      .replace(
+        /\s*·\s*(MF|Sustituciones|Templado|Precio neto|HE Cortada)\s*$/i,
+        "",
+      )
       .trim();
   };
+  function glassOptionsHtml(line, provider) {
+    if (provider === "agc") {
+      const agcInfo = window.vidresTariffs.agcModeOf(line.tariff);
+      return window.vidresTariffs
+        .agcGroups()
+        .map(
+          (g) =>
+            `<option value="${esc(g.groupId)}" ${agcInfo?.groupId === g.groupId ? "selected" : ""}>${esc(g.name)} · MF ${money(g.prices.mf)}/m²</option>`,
+        )
+        .join("");
+    }
+    return regularTariffs(provider)
+      .map(
+        (tariff) =>
+          `<option value="${esc(tariff.id)}" ${line.tariff === tariff.id ? "selected" : ""}>${esc(tariff.name)} · ${money(tariff.price)}/m²</option>`,
+      )
+      .join("");
+  }
+  function agcModeSelectHtml(line, provider, isQuick = false) {
+    if (provider !== "agc") return "";
+    const agcInfo = window.vidresTariffs.agcModeOf(line.tariff);
+    const group = agcInfo
+      ? window.vidresTariffs
+          .agcGroups()
+          .find((g) => g.groupId === agcInfo.groupId)
+      : null;
+    let currentMode =
+      agcInfo?.mode ||
+      lineAgcModes.get(line) ||
+      (isQuick ? quickEmptyAgcMode : "mf");
+    if (group && group.prices[currentMode] === null) currentMode = "mf";
+    const modes = [
+      ["mf", "MF"],
+      ["he", "HE Cortada"],
+      ["neto", "Precio neto"],
+    ];
+    return `<label class="quote-key-field">Tipo de precio AGC<select ${isQuick ? 'id="quick-agc-mode"' : 'data-field="agcMode"'} ${line.doubleGlazing ? "disabled" : ""}>${modes
+      .map(([mode, label]) => {
+        const price = group ? group.prices[mode] : undefined;
+        const unavailable = group && price === null;
+        const text = unavailable
+          ? `${label} · No disponible`
+          : group
+            ? `${label} · ${money(price)}/m²`
+            : label;
+        return `<option value="${mode}" ${currentMode === mode ? "selected" : ""} ${unavailable ? "disabled" : ""}>${esc(text)}</option>`;
+      })
+      .join("")}</select></label>`;
+  }
   const regularTariffs = (provider = "reuglass") =>
     (provider === "reuglass"
       ? [...tariffs("reuglass"), ...tariffs("custom")]
@@ -348,7 +402,7 @@
             `<option value="${esc(t.id)}" data-search-text="${esc(t.name)}" ${l[field] === t.id ? "selected" : ""}>${esc(glassName({ glass: t.name }))} · +${money(t.price)}/m²</option>`,
         )
         .join("")}</select></label>`;
-    return `<label class="quote-edges"><input type="checkbox" data-field="doubleGlazing" ${l.doubleGlazing ? "checked" : ""}>Calcular doble acristalamiento</label>${l.doubleGlazing ? `<div class="quote-fields"><label>Composición base<input data-field="doubleComposition" maxlength="40" value="${esc(l.doubleComposition || "4/16/4")}"></label><label>Precio base del doble (€/m²)<input data-field="doubleBase" type="text" inputmode="decimal" data-price-input value="${esc(l.doubleBase ?? defaultBase)}"></label>${face("faceOne", "Sustitución cara 1")}${face("faceTwo", "Sustitución cara 2")}</div><p>Base ${money(num(l.doubleBase))}/m² + cara 1 ${money(num(l.faceOnePrice))}/m² + cara 2 ${money(num(l.faceTwoPrice))}/m² = <strong>${money(num(l.price))}/m²</strong>. Selecciona solo las caras que cambian respecto al vidrio base de 4 mm.</p>` : ""}`;
+    return `<label class="quote-edges"><input type="checkbox" data-field="doubleGlazing" ${l.doubleGlazing ? "checked" : ""}>Calcular doble acristalamiento</label>${l.doubleGlazing ? `${provider === "agc" ? '<p class="muted">La tarifa AGC no incluye tabla de sustituciones de doble acristalamiento. Introduce el precio base manualmente o cambia a Reuglass/Control Glass para usar sustituciones.</p>' : ""}<div class="quote-fields"><label>Composición base<input data-field="doubleComposition" maxlength="40" value="${esc(l.doubleComposition || "4/16/4")}"></label><label>Precio base del doble (€/m²)<input data-field="doubleBase" type="text" inputmode="decimal" data-price-input value="${esc(l.doubleBase ?? defaultBase)}"></label>${face("faceOne", "Sustitución cara 1")}${face("faceTwo", "Sustitución cara 2")}</div><p>Base ${money(num(l.doubleBase))}/m² + cara 1 ${money(num(l.faceOnePrice))}/m² + cara 2 ${money(num(l.faceTwoPrice))}/m² = <strong>${money(num(l.price))}/m²</strong>. Selecciona solo las caras que cambian respecto al vidrio base de 4 mm.</p>` : ""}`;
   }
   const emptyLine = () => ({
     w: "",
@@ -708,14 +762,7 @@
           <label class="quote-key-field">Ancho (${unit()})<input id="quick-w" data-measure type="text" inputmode="decimal" value="${esc(display(line.w))}"></label>
           <label class="quote-key-field">Alto (${unit()})<input id="quick-h" data-measure type="text" inputmode="decimal" value="${esc(display(line.h))}"></label>
           <label class="quote-key-field">Cantidad<input id="quick-qty" type="number" min="1" step="1" value="${esc(line.qty || 1)}"></label>
-        </div></fieldset><div class="quote-fields"><label class="quote-key-field">Proveedor<select id="quick-provider">${providerOptionsHtml(provider)}</select></label><label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${regularTariffs(
-          provider,
-        )
-          .map(
-            (tariff) =>
-              `<option value="${esc(tariff.id)}" ${line.tariff === tariff.id ? "selected" : ""}>${esc(tariff.name)} · ${money(tariff.price)}/m²</option>`,
-          )
-          .join("")}</select></label>
+        </div></fieldset><div class="quote-fields"><label class="quote-key-field">Proveedor<select id="quick-provider">${providerOptionsHtml(provider)}</select></label><label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${glassOptionsHtml(line, provider)}</select></label>${agcModeSelectHtml(line, provider, true)}
         </div>
         <section class="quick-double">${doubleFields(line, provider)}${weightFields(line)}${line.doubleGlazing ? pieceSurchargeFields(line) + surchargeFields() : supplementFields(line)}</section>
         ${edgeFields(line, true)}</section>
@@ -756,13 +803,25 @@
       document.querySelector("#quick-provider")?.value || lineProvider(line);
     if (idx >= 0) lineProviders.set(line, provider);
     else quickEmptyProvider = provider;
-    const tariff = regularTariffs(provider).find(
-      (item) => item.id === document.querySelector("#quick-glass").value,
-    );
+    const agcMode =
+      document.querySelector("#quick-agc-mode")?.value ||
+      lineAgcModes.get(line) ||
+      quickEmptyAgcMode ||
+      "mf";
+    if (idx >= 0) lineAgcModes.set(line, agcMode);
+    else quickEmptyAgcMode = agcMode;
+    const selectedGlass = document.querySelector("#quick-glass").value;
+    const tariff =
+      provider === "agc"
+        ? selectedGlass
+          ? window.vidresTariffs.agcTariffFor(selectedGlass, agcMode)
+          : null
+        : regularTariffs(provider).find((item) => item.id === selectedGlass);
     if (tariff) {
       line.tariff = tariff.id;
       line.glass = tariff.name;
       line.price = tariff.price;
+      if (provider === "agc") lineAgcModes.set(line, tariff.mode);
     } else if (line.tariff) {
       line.tariff = "";
       line.glass = "";
@@ -1442,16 +1501,7 @@
       )
       .join(
         "",
-      )}</div></fieldset>${doubleFields(l, provider)}<div class="quote-fields quote-glass-fields"><label class="quote-key-field">Proveedor<select data-field="tariffProvider">${providerOptionsHtml(provider)}</select></label><label class="quote-key-field">Tarifa de vidrio<select data-field="tariff" data-search-select="Vidrio, tarifa o precio" ${l.doubleGlazing ? "disabled" : ""}><option value="">Sin tarifa · precio manual</option>${regularTariffs(
-      provider,
-    )
-      .map(
-        (t) =>
-          `<option value="${esc(t.id)}" ${l.tariff === t.id ? "selected" : ""}>${esc(t.name)} · ${money(t.price)}/m²</option>`,
-      )
-      .join(
-        "",
-      )}</select></label><label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>${weightFields(l)}${l.doubleGlazing ? pieceSurchargeFields(l) + (i === draft.lines.findIndex((line) => line.doubleGlazing) ? surchargeFields() : "") : supplementFields(l)}${edgeFields(l)}<div class="quote-fields quote-extras"><h4>Concepto adicional (opcional)</h4><label>Descripción del concepto adicional<input data-field="extraDescription" maxlength="160" placeholder="Ej.: montaje, transporte, herrajes" value="${esc(l.extraDescription || "")}"></label><label>Coste adicional (€ por toda esta línea)<input type="text" inputmode="decimal" data-price-input data-field="extraAmount" value="${esc(l.extraAmount ?? "")}"></label><label>Presentación al cliente<select data-field="extraMode"><option value="description" ${l.extraMode === "description" ? "selected" : ""}>Mostrar descripción debajo del vidrio, con el precio incluido</option><option value="included" ${!["description", "separate"].includes(l.extraMode) ? "selected" : ""}>Solo uso interno, con el precio incluido</option><option value="separate" ${l.extraMode === "separate" ? "selected" : ""}>Como concepto separado</option></select></label></div><div class="quote-result">${lineResult(a, l)}</div></div>`;
+      )}</div></fieldset>${doubleFields(l, provider)}<div class="quote-fields quote-glass-fields"><label class="quote-key-field">Proveedor<select data-field="tariffProvider">${providerOptionsHtml(provider)}</select></label><label class="quote-key-field">Tarifa de vidrio<select data-field="tariff" data-search-select="Vidrio, tarifa o precio" ${l.doubleGlazing ? "disabled" : ""}><option value="">Sin tarifa · precio manual</option>${glassOptionsHtml(l, provider)}</select></label>${agcModeSelectHtml(l, provider, false)}<label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>${weightFields(l)}${l.doubleGlazing ? pieceSurchargeFields(l) + (i === draft.lines.findIndex((line) => line.doubleGlazing) ? surchargeFields() : "") : supplementFields(l)}${edgeFields(l)}<div class="quote-fields quote-extras"><h4>Concepto adicional (opcional)</h4><label>Descripción del concepto adicional<input data-field="extraDescription" maxlength="160" placeholder="Ej.: montaje, transporte, herrajes" value="${esc(l.extraDescription || "")}"></label><label>Coste adicional (€ por toda esta línea)<input type="text" inputmode="decimal" data-price-input data-field="extraAmount" value="${esc(l.extraAmount ?? "")}"></label><label>Presentación al cliente<select data-field="extraMode"><option value="description" ${l.extraMode === "description" ? "selected" : ""}>Mostrar descripción debajo del vidrio, con el precio incluido</option><option value="included" ${!["description", "separate"].includes(l.extraMode) ? "selected" : ""}>Solo uso interno, con el precio incluido</option><option value="separate" ${l.extraMode === "separate" ? "selected" : ""}>Como concepto separado</option></select></label></div><div class="quote-result">${lineResult(a, l)}</div></div>`;
   }
   function lineResult(c, line) {
     const sale = `<p class="quote-line-sale"><strong>Precio de esta partida sin IVA: ${money(c.glassSale)}</strong>${c.energySale ? `<br>Recargo energético separado sin IVA: ${money(c.energySale)}` : ""}${c.separate && c.extraSale ? `<br>Concepto separado sin IVA: ${money(c.extraSale)}` : ""}${c.includedMaterialSale ? `<br>Materiales incluidos: ${money(c.includedMaterialSale)}` : ""}${c.energySale || c.extraSale ? `<br>Total de la partida sin IVA: ${money(c.sale + (c.includedMaterialSale || 0))}` : ""}</p>`;
@@ -1495,10 +1545,19 @@
       if (l.materialPricingMode)
         for (const key of materialModeKeys)
           if (el.querySelector(`[data-field="${key}"]:disabled`)) delete l[key];
+      let selectedAgcGroup = null;
       el.querySelectorAll("[data-field]:not(:disabled)").forEach((input) => {
         const key = input.dataset.field;
         if (key === "tariffProvider") {
           lineProviders.set(l, input.value);
+          return;
+        }
+        if (key === "agcMode") {
+          lineAgcModes.set(l, input.value);
+          return;
+        }
+        if (key === "tariff" && lineProvider(l) === "agc") {
+          selectedAgcGroup = input.value;
           return;
         }
         if (key === "materialSaleUnitPrice" && !input.value.trim()) {
@@ -1512,6 +1571,16 @@
               ? (VSMeasureInput.read(input).cm ?? "")
               : input.value;
       });
+      if (lineProvider(l) === "agc" && selectedAgcGroup !== null) {
+        const resolved = selectedAgcGroup
+          ? window.vidresTariffs.agcTariffFor(
+              selectedAgcGroup,
+              lineAgcModes.get(l) || "mf",
+            )
+          : null;
+        l.tariff = resolved?.id || "";
+        if (resolved) lineAgcModes.set(l, resolved.mode);
+      }
       if (l.doubleGlazing) readDouble(l);
       fillThickness(l);
       const thicknessInput = el.querySelector('[data-field="thickness"]');
@@ -2294,6 +2363,7 @@
             } else {
               ql.tariff = "";
             }
+            lineAgcModes.set(ql, "mf");
             ql.faceOne = "";
             ql.faceTwo = "";
             ql.faceOnePrice = 0;
@@ -2307,6 +2377,7 @@
             if (ql.doubleGlazing) doublePrice(ql);
           } else {
             quickEmptyProvider = nextProvider;
+            quickEmptyAgcMode = "mf";
           }
         }
         sync();
@@ -2329,7 +2400,9 @@
           !["sizeSupplement", "areaSupplement"].includes(
             e.target.dataset.field,
           )) ||
-        ["quick-client", "quick-glass"].includes(e.target.id) ||
+        ["quick-client", "quick-glass", "quick-agc-mode"].includes(
+          e.target.id,
+        ) ||
         ["edgeMode", "edgeTariff"].includes(e.target.dataset.field)
       )
         sync();
@@ -2355,6 +2428,7 @@
         } else {
           l.tariff = "";
         }
+        lineAgcModes.set(l, "mf");
         l.faceOne = "";
         l.faceTwo = "";
         l.faceOnePrice = 0;
@@ -2391,10 +2465,10 @@
       l.glass = "";
       l.tariff = "";
     }
-    if (el && ["glass", "tariff"].includes(e.target.dataset.field)) {
+    if (el && ["glass", "tariff", "agcMode"].includes(e.target.dataset.field)) {
       const l = draft.lines[Number(el.dataset.line)],
         t = regularTariffs(lineProvider(l)).find((t) =>
-          e.target.dataset.field === "tariff"
+          ["tariff", "agcMode"].includes(e.target.dataset.field)
             ? t.id === l.tariff
             : t.name.trim().toLocaleLowerCase("es") ===
               l.glass.trim().toLocaleLowerCase("es"),
@@ -2406,7 +2480,10 @@
         l.price = t.price;
         if (l.edgeMode === "tariff") l.edgePrice = edgeTariff(l)?.edge ?? "";
         l.tariff = t.id;
-      } else if (wasTariff || e.target.dataset.field === "tariff") {
+      } else if (
+        wasTariff ||
+        ["tariff", "agcMode"].includes(e.target.dataset.field)
+      ) {
         l.price = "";
         if (l.edgeMode === "tariff") l.edgePrice = edgeTariff(l)?.edge ?? "";
       }
@@ -2416,6 +2493,7 @@
       [
         "glass",
         "tariff",
+        "agcMode",
         "doubleGlazing",
         "doubleBase",
         "doubleComposition",

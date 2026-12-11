@@ -575,3 +575,21 @@ test("espesor Control Glass: N+N.P, Protek y Defender hasta 40 mm", () => {
     12,
   );
 });
+
+test("espesor AGC: 1,9mm, barra 10/10.2 y 12/12.2, Pyrobel 54mm y 44.1(Espía)", () => {
+  assert.equal(inferThickness({ glass: "Planibel Clear 1,9mm" }), 1.9);
+  assert.equal(inferThickness({ glass: "Stratobel Clearlite 10/10.2" }), 20);
+  assert.equal(
+    inferThickness({ glass: "Stratobel Matelux Antislip 12/12.2" }),
+    24,
+  );
+  assert.equal(inferThickness({ glass: "Pyrobel 54mm ISO" }), 54);
+  assert.equal(
+    inferThickness({ glass: "Str Classic Bronze pvb Mid Brown 44.1(Espía)" }),
+    8,
+  );
+  assert.equal(
+    inferThickness({ glass: "Str Classic Bronze pvb Mid Brown 44.1 (Espía)" }),
+    8,
+  );
+});

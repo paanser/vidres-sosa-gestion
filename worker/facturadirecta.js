@@ -40,7 +40,10 @@ export function quoteInvoice(quote, tariffs = []) {
       ""
     )
       .replace(/^tarifa\s+[^·]+\s*·\s*/i, "")
-      .replace(/\s*·\s*(MF|Sustituciones|Templado)\s*$/i, "")
+      .replace(
+        /\s*·\s*(MF|Sustituciones|Templado|Precio neto|HE Cortada)\s*$/i,
+        "",
+      )
       .trim();
     const description = `${name || "Vidrio"} · ${utils.formatMeters(value.w)} × ${utils.formatMeters(value.h)} m · ${value.qty} ud.`;
     const extra = calculations.customerExtra(line, value);

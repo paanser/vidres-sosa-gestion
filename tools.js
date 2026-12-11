@@ -193,13 +193,29 @@
     );
   }
 
+  function consultAgcResults() {
+    if (selected !== "all") {
+      const group = window.vidresTariffs
+        .agcGroups()
+        .find((item) => item.groupId === selected);
+      if (group && window.vidresTariffs.matches({ name: group.name }, query)) {
+        const { neto, he, mf } = group.prices;
+        return `<div class="consult-table"><table><thead><tr><th>Vidrio</th><th>Precio neto</th><th>HE Cortada</th><th>MF</th></tr></thead><tbody><tr><th scope="row">${esc(group.name)}</th>${[neto, he, mf].map((p) => `<td>${p === null ? "—" : money(p)}</td>`).join("")}</tr></tbody></table></div>`;
+      }
+      return '<p class="muted">No hay vidrios que coincidan.</p>';
+    }
+    return window.vidresTariffs.glassTable(query, "agc");
+  }
   function consult() {
-    const list = consultTariffs();
-    const filtered = list.filter(
-      (t) =>
-        (selected === "all" || t.id === selected) &&
-        window.vidresTariffs.matches(t, query),
-    );
+    const isAgc = consultProvider === "agc";
+    const list = isAgc ? window.vidresTariffs.agcGroups() : consultTariffs();
+    const filtered = isAgc
+      ? []
+      : list.filter(
+          (t) =>
+            (selected === "all" || t.id === selected) &&
+            window.vidresTariffs.matches(t, query),
+        );
     const providerOptions = window.vidresTariffs.providers
       .map(
         (p) =>
@@ -211,23 +227,24 @@
       providerOptions +
       '</select></label><label>Tarifa<select id="consult-filter" data-search-select="Vidrio, tarifa o precio"><option value="all">Todas las tarifas</option>' +
       list
-        .map(
-          (t) =>
-            '<option value="' +
-            esc(t.id) +
-            '" ' +
-            (selected === t.id ? "selected" : "") +
-            ">" +
-            esc(t.name) +
-            " · " +
-            euro(t.price) +
-            "/m²</option>",
+        .map((t) =>
+          isAgc
+            ? `<option value="${esc(t.groupId)}" ${selected === t.groupId ? "selected" : ""}>${esc(t.name)} · MF ${euro(t.prices.mf)}/m²</option>`
+            : '<option value="' +
+              esc(t.id) +
+              '" ' +
+              (selected === t.id ? "selected" : "") +
+              ">" +
+              esc(t.name) +
+              " · " +
+              euro(t.price) +
+              "/m²</option>",
         )
         .join("") +
       '</select></label><label>Buscar vidrio<input id="consult-search" placeholder="Laminado, 5+5, templado…" value="' +
       esc(query) +
       '" autocomplete="off"></label></div><div id="consult-results">' +
-      results(filtered) +
+      (isAgc ? consultAgcResults() : results(filtered)) +
       "</div></section>" +
       window.vidresTariffs.documentPanel(consultProvider)
     );
@@ -376,6 +393,12 @@
             <p><a href="documents/tarifa-controlglass-2026.pdf" target="_blank" rel="noopener">Abrir PDF completo de Tarifa Control Glass 2026</a> · Precios sin IVA por m²</p>
             <label>Buscar vidrio<input id="tariff-cg-search" type="search" placeholder="Float, Protek, Defender, Guardian Sun…"></label>
             <div id="tariff-cg-results">${window.vidresTariffs.glassTable("", "controlglass")}</div>
+          </details>
+          <details class="price-group">
+            <summary>Tarifa AGC</summary>
+            <p>Precios netos en €/m² sin IVA (Precio neto, HE Cortada y MF).</p>
+            <label>Buscar vidrio<input id="tariff-agc-search" type="search" placeholder="Planibel, Stratobel, Pyrobel, Lacobel…"></label>
+            <div id="tariff-agc-results">${window.vidresTariffs.glassTable("", "agc")}</div>
           </details>
           <details class="price-group">
             <summary>Añadir tarifa de vidrio</summary>
@@ -763,8 +786,16 @@
     if (e.target.id === "tariff-cg-search")
       document.querySelector("#tariff-cg-results").innerHTML =
         window.vidresTariffs.glassTable(e.target.value, "controlglass");
+    if (e.target.id === "tariff-agc-search")
+      document.querySelector("#tariff-agc-results").innerHTML =
+        window.vidresTariffs.glassTable(e.target.value, "agc");
     if (e.target.id === "consult-search") {
       query = e.target.value;
+      if (consultProvider === "agc") {
+        document.querySelector("#consult-results").innerHTML =
+          consultAgcResults();
+        return;
+      }
       const f = consultTariffs().filter(
         (t) =>
           (selected === "all" || t.id === selected) &&

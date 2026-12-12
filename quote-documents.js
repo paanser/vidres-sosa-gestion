@@ -1,6 +1,18 @@
 "use strict";
 (() => {
   const { esc, num, money } = VSUtils;
+  function formatMargin(percent) {
+    return Number.isFinite(percent)
+      ? percent.toLocaleString("es-ES", {
+          maximumFractionDigits: 2,
+          signDisplay: "exceptZero",
+        }) + " %"
+      : "";
+  }
+  function marginLabel(percent) {
+    const formatted = formatMargin(percent);
+    return formatted ? `Margen añadido (${formatted})` : "Margen añadido";
+  }
   window.VSQuoteDocuments = {
     create({
       config,
@@ -47,7 +59,17 @@
           minimumFractionDigits: 4,
           maximumFractionDigits: 4,
         }) + " m²";
-      function glassCostTable(line, a, priceMode) {
+      function glassCostTable(line, a, p) {
+        const configuredMargin = num(p.margin);
+        let marginPercent =
+          a.glassCost > 0 ? (a.margin / a.glassCost) * 100 : undefined;
+        if (
+          p.priceMode !== "fixed" &&
+          VSCalculations.glassMarginMode(p) === "cost" &&
+          (a.glassCost > 0 || configuredMargin)
+        ) {
+          marginPercent = configuredMargin;
+        }
         const round = VSCalculations.round2;
         const costs = [
           [`Cristal · ${money(num(line.price))}/m²`, a.glassUnitCost * a.qty],
@@ -89,7 +111,7 @@
         const glassSaleAmount = a.area * a.glassSaleRate * a.qty;
         const glassSaleSubtotal = round(a.sale - a.extraCost);
         const glassSaleLabel =
-          priceMode === "fixed"
+          p.priceMode === "fixed"
             ? "Cristal a tarifa de venta"
             : a.glassSaleRate === num(line.price)
               ? "Cristal a precio de venta"
@@ -115,15 +137,15 @@
           ].some(
             (amount) => round(round(amount / a.qty) * a.qty) !== round(amount),
           );
-        const html = `<table class="quote-glass-cost"><caption>${title}</caption><thead><tr><th scope="col">Desglose</th><th scope="col">Por unidad</th><th scope="col">Partida · ${a.qty} ud.</th></tr></thead><tbody>${row("Superficie facturable", formatArea(a.area), formatArea(a.area * a.qty))}${a.real !== a.area ? row("Superficie real", formatArea(a.real), formatArea(a.real * a.qty)) : ""}${a.ml ? row("Longitud de pulido", formatMeasure(a.ml * a.edgeParts, "ml"), formatMeasure(a.ml * a.edgeParts * a.qty, "ml")) : ""}${a.weight ? row("Peso del vidrio", formatMeasure(a.weight / a.qty, "kg"), formatMeasure(a.weight, "kg")) : ""}${costRows}${adjustment ? row("Ajuste de redondeo", "—", money(adjustment)) : ""}${row("Subtotal de vidrios", money(round(a.glassCost / a.qty)), money(a.glassCost), "quote-cost-subtotal")}${amountRow("Margen añadido", a.margin)}${amountRow("Vidrios a precio de venta sin IVA", glassSaleSubtotal, "quote-cost-subtotal")}${a.extraCost ? row(line.extraDescription || "Concepto adicional", "—", money(a.extraCost)) + row("Coste de la partida", "—", money(a.cost), "quote-cost-subtotal") : ""}</tbody></table>`;
+        const html = `<table class="quote-glass-cost"><caption>${title}</caption><thead><tr><th scope="col">Desglose</th><th scope="col">Por unidad</th><th scope="col">Partida · ${a.qty} ud.</th></tr></thead><tbody>${row("Superficie facturable", formatArea(a.area), formatArea(a.area * a.qty))}${a.real !== a.area ? row("Superficie real", formatArea(a.real), formatArea(a.real * a.qty)) : ""}${a.ml ? row("Longitud de pulido", formatMeasure(a.ml * a.edgeParts, "ml"), formatMeasure(a.ml * a.edgeParts * a.qty, "ml")) : ""}${a.weight ? row("Peso del vidrio", formatMeasure(a.weight / a.qty, "kg"), formatMeasure(a.weight, "kg")) : ""}${costRows}${adjustment ? row("Ajuste de redondeo", "—", money(adjustment)) : ""}${row("Subtotal de vidrios", money(round(a.glassCost / a.qty)), money(a.glassCost), "quote-cost-subtotal")}${amountRow(marginLabel(marginPercent), a.margin)}${amountRow("Vidrios a precio de venta sin IVA", glassSaleSubtotal, "quote-cost-subtotal")}${a.extraCost ? row(line.extraDescription || "Concepto adicional", "—", money(a.extraCost)) + row("Coste de la partida", "—", money(a.cost), "quote-cost-subtotal") : ""}</tbody></table>`;
         return { html, showRoundingNote };
       }
       function glassCostTables(breakdown, quote) {
-        const priceMode = pricing(quote).priceMode;
+        const p = pricing(quote);
         const tables = quote.lines.flatMap((line, i) =>
           isNonGlass(line) || breakdown.lines[i].mapfre
             ? []
-            : [glassCostTable(line, breakdown.lines[i], priceMode)],
+            : [glassCostTable(line, breakdown.lines[i], p)],
         );
         const note = tables.some((table) => table.showRoundingNote)
           ? '<div class="quote-cost-rounding">Las tarifas y los importes por unidad se muestran redondeados. Los totales se calculan antes de ese redondeo.</div>'
@@ -135,7 +157,11 @@
           breakdown.cost -
             breakdown.lines.reduce((sum, line) => sum + line.cost, 0),
         );
-        return `${adjustment ? `Ajuste de redondeo del presupuesto: ${money(adjustment)}<br>` : ""}Coste interno: <strong>${money(breakdown.cost)}</strong><br>Margen añadido: <strong>${money(breakdown.margin)}</strong><br>Base imponible de venta: <strong>${money(breakdown.totals.base)}</strong>`;
+        const marginPercent =
+          breakdown.cost > 0
+            ? (breakdown.margin / breakdown.cost) * 100
+            : undefined;
+        return `${adjustment ? `Ajuste de redondeo del presupuesto: ${money(adjustment)}<br>` : ""}Coste interno: <strong>${money(breakdown.cost)}</strong><br>${marginLabel(marginPercent)}: <strong>${money(breakdown.margin)}</strong><br>Base imponible de venta: <strong>${money(breakdown.totals.base)}</strong>`;
       }
       function quotePdfName(quote, internal = false) {
         const reference = String(quote.id || "borrador").replace(

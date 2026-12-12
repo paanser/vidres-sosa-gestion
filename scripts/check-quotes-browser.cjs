@@ -775,6 +775,11 @@ module.exports = async function checkQuotes(page, context, root) {
     /16,00\s*€32,00/,
   );
   assert.match(await summary.textContent(), /551,17.*280,94.*832,11.*1006,85/);
+  assert.match(
+    costRows.find((row) => row.startsWith("Margen añadido")),
+    /^Margen añadido \(\+80 %\)/,
+  );
+  assert.match(await summary.textContent(), /Margen añadido \(\+50,97 %\):/);
   assert.match(await summary.textContent(), /se muestran redondeados/);
   await page.locator("#quote-pdf-internal").click();
   assert.deepEqual(
@@ -784,6 +789,15 @@ module.exports = async function checkQuotes(page, context, root) {
     costRows,
   );
   assert.equal(await page.evaluate(() => window.breakdownPDF?.pages), 1);
+  assert.match(
+    await page.locator("#quote-print").textContent(),
+    /Margen añadido \(\+50,97 %\):/,
+  );
+  await page.locator("#quote-pdf").click();
+  assert.doesNotMatch(
+    await page.locator("#quote-print").textContent(),
+    /Coste interno|Margen añadido/,
+  );
   const margin = page.locator("#quote-margin");
   await margin.fill("120");
   assert.match(

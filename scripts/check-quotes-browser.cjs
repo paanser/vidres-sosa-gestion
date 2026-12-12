@@ -1252,6 +1252,154 @@ module.exports = async function checkQuotes(page, context, root) {
   });
   await page.setViewportSize({ width: 1280, height: 800 });
 
+  await page.evaluate(() => vidresNavigate("consultor"));
+  await page.locator("#consult-provider").selectOption("mapfre");
+  await set("#consult-search", "x8t");
+  assert.match(
+    await page.locator("#consult-results").textContent(),
+    /X8T.*Según TSR/,
+  );
+  assert.equal(await page.locator("#consult-results tbody tr").count(), 1);
+  const pdf = page.locator(
+    'a[href="documents/tarifa-mapfre-tarragona-2026.pdf"]',
+  );
+  assert.equal(await pdf.count(), 1);
+  await page.getByText("Condiciones de aplicación (págs. 2–3)").click();
+  assert.ok(await page.getByText(/YYT se aplica una sola vez/).isVisible());
+  for (const provider of ["reuglass", "agc", "controlglass"]) {
+    await page.locator("#consult-provider").selectOption(provider);
+    assert.equal(await page.locator("#consult-search").inputValue(), "");
+    assert.doesNotMatch(
+      await page.locator("#consult-results").textContent(),
+      /X8T|Según TSR/,
+    );
+    assert.equal(await pdf.count(), 0);
+  }
+  await page.evaluate(() => vidresNavigate("ajustes-tarifas"));
+  await page.getByText("MAPFRE 2026 · Aseguradora", { exact: true }).click();
+  await set("#tariff-mapfre-search", "ZA8");
+  assert.match(
+    await page.locator("#tariff-mapfre-results").textContent(),
+    /ZA8.*h.*24,24/,
+  );
+  assert.ok(await pdf.isVisible());
+  await page.evaluate(() => vidresNavigate("proveedores"));
+  assert.equal(
+    await page.getByText("MAPFRE 2026 · Aseguradora", { exact: true }).count(),
+    0,
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => vidresNavigate("presupuestos"));
+  await page.locator("#quote-quick").click();
+  await page.locator("#quick-provider").selectOption("mapfre");
+  const code = page.locator('[data-mapfre-field="code"]');
+  assert.equal(await code.locator("option").count(), 213);
+  assert.equal(
+    await code.locator('option[value="mapfre-2026-YYT"]').count(),
+    0,
+  );
+  assert.equal(await page.locator("#quick-glass, .quick-double").count(), 0);
+  await selectBySearch(
+    page,
+    '[data-mapfre-field="code"]',
+    "mapfre-2026-A2T",
+    "A2T",
+  );
+  await set('[data-mapfre-field="w"]', "0.510");
+  await set('[data-mapfre-field="h"]', "0.430");
+  assert.match(
+    await page.locator("#quick-result").textContent(),
+    /0,2193 m².*8,79/,
+  );
+  assert.match(await page.locator("#quick-result").textContent(), /27,97/);
+  await page.locator("#quote-mapfre-intervention").uncheck();
+  await page.locator("#quote-mode-full").click();
+  assert.equal(await code.inputValue(), "mapfre-2026-A2T");
+  assert.match(
+    await page.locator(".quote-result").textContent(),
+    /0,2193 m².*8,79/,
+  );
+  assert.equal(
+    await page.locator("#quote-mapfre-intervention").isChecked(),
+    false,
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator("#quote-mode-quick").click();
+  await selectBySearch(
+    page,
+    '[data-mapfre-field="code"]',
+    "mapfre-2026-ZB9",
+    "ZB9",
+  );
+  assert.equal(await page.locator(".quote-grand-total").count(), 0);
+  assert.equal(await page.locator('[data-mapfre-field="w"]').count(), 0);
+  await set('[data-mapfre-field="price"]', "500,00");
+  await page.locator('[data-mapfre-field="tsr"]').check();
+  assert.match(
+    await page.locator("#quick-result").textContent(),
+    /Informar al TSR/,
+  );
+  assert.equal(await page.locator("#quote-mapfre-intervention").count(), 0);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async (text) => {
+        window.mapfreCopy = text;
+      },
+    });
+  });
+  await page.locator("#quick-copy").click();
+  assert.match(
+    await page.evaluate(() => window.mapfreCopy),
+    /MAPFRE ZB9.*1 ud.*500,00/,
+  );
+  await page.locator("#quote-mode-full").click();
+  await set("#quote-client", "Cliente MAPFRE Prueba");
+  await page.locator("#quote-save").click();
+  const mapfreQuote = () =>
+    VSStorage.read("vs-quote-prototype-v1", []).find(
+      (q) => q.client === "Cliente MAPFRE Prueba",
+    );
+  await page.waitForFunction(mapfreQuote);
+  const savedMapfre = await page.evaluate(mapfreQuote);
+  assert.equal(Number(savedMapfre.lines[0].mapfrePrice), 500);
+  assert.equal(savedMapfre.lines[0].mapfreTsr, true);
+  assert.equal(savedMapfre.mapfreIntervention, false);
+  await page.reload();
+  await page.waitForFunction(() => window.vidresQuoteOpenSaved);
+  await page.evaluate((id) => vidresQuoteOpenSaved(id), savedMapfre.id);
+  assert.equal(await code.inputValue(), "mapfre-2026-ZB9");
+  await page.locator("#quote-pdf").click();
+  assert.match(
+    await page.locator("#quote-print").textContent(),
+    /MAPFRE ZB9.*1 ud.*500,00/,
+  );
+  await page.locator(`[data-saved-quote="${savedMapfre.id}"] summary`).click();
+  await page.locator(`[data-duplicate="${savedMapfre.id}"]`).click();
+  assert.equal(await code.inputValue(), "mapfre-2026-ZB9");
+  assert.equal(
+    await page.locator('[data-mapfre-field="tsr"]').isChecked(),
+    true,
+  );
+  await page.evaluate(async (id) => {
+    const key = "vs-quote-prototype-v1";
+    await VSStorage.write(
+      key,
+      VSStorage.read(key, []).filter((quote) => quote.id !== id),
+    );
+    vidresNavigate("inicio");
+  }, savedMapfre.id);
+  console.log(
+    "PASS MAPFRE: consulta y ajustes aislados, presupuesto rápido y completo, TSR, YYT, móvil, guardado y PDF",
+  );
+
   // Dejar el editor limpio para la comprobación siguiente de vistas.
   await page.evaluate(() => vidresNavigate("inicio"));
 

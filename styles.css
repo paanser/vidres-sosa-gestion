@@ -7359,3 +7359,9 @@ select[name="estado"]:has(option:nth-child(6):checked) {
     grid-column: 2;
   }
 }
+
+.mapfre-fields > label,
+.mapfre-fields select {
+  min-width: 0;
+  max-width: 100%;
+}

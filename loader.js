@@ -30,6 +30,7 @@ function loadAsset(element, start, label) {
     "ui",
     "utils",
     "storage",
+    "mapfre-tariff",
     "calculations",
     "files",
     "material-catalog",

@@ -1,4 +1,5 @@
 import calculations from "../calculations.js";
+import mapfre from "../mapfre-tariff.js";
 import materials from "../material-catalog.js";
 import { validateOperations } from "./operations.js";
 import supplierOrders from "../supplier-order-schema.js";
@@ -357,6 +358,11 @@ export function checked(values) {
       )
         fail(400, "Opciones de PDF no válidas");
     }
+    if (
+      q.mapfreIntervention != null &&
+      typeof q.mapfreIntervention !== "boolean"
+    )
+      fail(400, "Estado de intervención MAPFRE no válido");
     if (q.job && !jobs.has(q.job)) fail(400, "Presupuesto sin trabajo");
     if (
       !Array.isArray(q.lines) ||
@@ -373,6 +379,16 @@ export function checked(values) {
       fail(413, "Demasiados dibujos: reduce el tamaño o divide el presupuesto");
     q.lines.forEach((l) => {
       if (!object(l)) fail(400, "Línea no válida");
+      if (mapfre.isLine(l)) {
+        if (l.kind != null || l.doubleGlazing === true)
+          fail(400, "Tipo de línea MAPFRE no válido");
+        if (l.mapfreTsr != null && typeof l.mapfreTsr !== "boolean")
+          fail(400, "Autorización TSR no válida");
+        const result = mapfre.lineDetails(l);
+        if (result.missing) fail(400, result.missing);
+        number(result.amount);
+        return;
+      }
       if (Object.hasOwn(l, "materialPricingMode")) {
         const mode = l.materialPricingMode,
           snapshot = l.materialSnapshot;

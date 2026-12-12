@@ -222,6 +222,9 @@
           `<option value="${esc(p.id)}" ${consultProvider === p.id ? "selected" : ""}>${esc(p.label)}</option>`,
       )
       .join("");
+    if (consultProvider === "mapfre") {
+      return `<section class="panel"><h2>Consultor de tarifas</h2><div class="quote-fields"><label>Tarifa / aseguradora<select id="consult-provider">${providerOptions}</select></label><label>Buscar código, familia o descripción<input type="search" id="consult-search" value="${esc(query)}"></label></div>${window.vidresTariffs.documentPanel("mapfre")}<div id="consult-results">${window.vidresTariffs.glassTable(query, "mapfre")}</div></section>`;
+    }
     return (
       '<section class="panel"><h2>Consultor de tarifas</h2><p class="muted">Consulta rápida por proveedor sin mezclar tarifas ni crear presupuestos.</p><div class="quote-fields"><label>Proveedor<select id="consult-provider">' +
       providerOptions +
@@ -399,6 +402,12 @@
             <p>Precios netos en €/m² sin IVA (Precio neto, HE Cortada y MF).</p>
             <label>Buscar vidrio<input id="tariff-agc-search" type="search" placeholder="Planibel, Stratobel, Pyrobel, Lacobel…"></label>
             <div id="tariff-agc-results">${window.vidresTariffs.glassTable("", "agc")}</div>
+          </details>
+          <details class="price-group">
+            <summary>MAPFRE 2026 · Aseguradora</summary>
+            ${window.vidresTariffs.documentPanel("mapfre")}
+            <label>Buscar código, familia o descripción<input id="tariff-mapfre-search" type="search"></label>
+            <div id="tariff-mapfre-results">${window.vidresTariffs.glassTable("", "mapfre")}</div>
           </details>
           <details class="price-group">
             <summary>Añadir tarifa de vidrio</summary>
@@ -789,8 +798,16 @@
     if (e.target.id === "tariff-agc-search")
       document.querySelector("#tariff-agc-results").innerHTML =
         window.vidresTariffs.glassTable(e.target.value, "agc");
+    if (e.target.id === "tariff-mapfre-search")
+      document.querySelector("#tariff-mapfre-results").innerHTML =
+        window.vidresTariffs.glassTable(e.target.value, "mapfre");
     if (e.target.id === "consult-search") {
       query = e.target.value;
+      if (consultProvider === "mapfre") {
+        document.querySelector("#consult-results").innerHTML =
+          window.vidresTariffs.glassTable(query, "mapfre");
+        return;
+      }
       if (consultProvider === "agc") {
         document.querySelector("#consult-results").innerHTML =
           consultAgcResults();
@@ -853,6 +870,7 @@
     if (e.target.id === "consult-provider") {
       consultProvider = e.target.value;
       selected = "all";
+      query = "";
       window.vidresToolsRender("consultor");
       return;
     }

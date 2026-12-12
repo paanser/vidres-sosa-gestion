@@ -2,6 +2,10 @@
 (function (root) {
   const U =
     typeof module !== "undefined" ? require("./utils.js") : root.VSUtils;
+  const mapfre =
+    typeof module !== "undefined"
+      ? require("./mapfre-tariff.js")
+      : root.VSMapfreTariff;
   const { num, round6 } = U;
   const isNonGlass = (line) =>
     ["concept", "aluminum", "material"].includes(line.kind);
@@ -403,7 +407,8 @@
     quote.lines.forEach((line, index) => {
       const result = results[index];
       const area = result.area * result.qty;
-      if (!isNonGlass(line) && area > 0) glass.push({ result, area });
+      if (!isNonGlass(line) && !result.mapfre && area > 0)
+        glass.push({ result, area });
       if (line.kind === "material" && line.extraMode === "included")
         materials.push(result);
     });
@@ -434,6 +439,16 @@
       marginRate = num(config.margin),
       factor = marginFactor(marginRate, glassMarginMode(config)),
       lines = quote.lines.map((line) => {
+        if (mapfre?.isLine(line)) {
+          const result = mapfre.lineDetails(line);
+          return {
+            mapfre: result,
+            sale: result.amount ?? 0,
+            cost: 0,
+            margin: 0,
+            area: 0,
+          };
+        }
         if (line.kind === "aluminum" || line.kind === "material") {
           if (line.kind === "material" && line.materialPricingMode != null) {
             const result = materialPricing(line, config);
@@ -522,21 +537,34 @@
         };
       });
     includeMaterials(quote, lines);
+    const mapfreLines = lines.flatMap((line) =>
+      line.mapfre ? [line.mapfre] : [],
+    );
+    const baremo = mapfreLines.length
+      ? mapfre.summarize(mapfreLines, quote.mapfreIntervention !== false)
+      : null;
+    const commercialLines = baremo
+      ? quote.lines.filter((line) => !mapfre.isLine(line))
+      : quote.lines;
     // Sin opciones nuevas se conserva el redondeo de presupuestos anteriores.
     const legacy =
         config.priceMode !== "fixed" &&
         !marginRate &&
-        !quote.lines.some((l) => num(l.extraAmount) || isNonGlass(l)),
-      base = legacy
-        ? totals(quote.lines, config).base
-        : round2(lines.reduce((n, l) => n + l.sale, 0)),
-      cost = legacy ? base : round2(lines.reduce((n, l) => n + l.cost, 0)),
+        !commercialLines.some((l) => num(l.extraAmount) || isNonGlass(l)),
+      commercialBase = legacy
+        ? totals(commercialLines, config).base
+        : round2(lines.reduce((n, l) => n + (l.mapfre ? 0 : l.sale), 0)),
+      base = round2(commercialBase + (baremo?.subtotal ?? 0)),
+      cost = legacy
+        ? commercialBase
+        : round2(lines.reduce((n, l) => n + l.cost, 0)),
       rate = config.vat === "" || config.vat == null ? 21 : num(config.vat),
       iva = round2((base * rate) / 100);
     return {
       lines,
       cost,
-      margin: round2(base - cost),
+      margin: round2(commercialBase - cost),
+      ...(baremo ? { mapfre: baremo } : {}),
       totals: { base, iva, total: round2(base + iva) },
     };
   }

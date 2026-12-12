@@ -181,6 +181,11 @@
       defaultDoubleBase: "",
     },
     {
+      id: "mapfre",
+      label: "MAPFRE 2026 · Aseguradora",
+      kind: "insurer",
+    },
+    {
       id: "custom",
       label: "Tarifas propias (CSV / manual)",
     },
@@ -192,6 +197,7 @@
       return providerOf(itemOrId.id || itemOrId.name || "");
     }
     const text = String(itemOrId).trim();
+    if (text.startsWith("mapfre-2026-")) return "mapfre";
     if (/^controlglass-/i.test(text) || /^Tarifa Control Glass\b/i.test(text))
       return "controlglass";
     if (/^agc-/i.test(text) || /^Tarifa AGC\b/i.test(text)) return "agc";
@@ -870,6 +876,7 @@
   }
   function catalog(current = [], options = {}) {
     const provider = options?.provider;
+    if (provider === "mapfre") return VSMapfreTariff.catalog;
     const customItems = (current || []).map((item) => ({
       ...item,
       provider: item.provider || providerOf(item),
@@ -910,8 +917,16 @@
       .split(/\s+/)
       .every((term) => text.includes(term));
   }
+  function mapfreTable(query) {
+    const { esc, money } = VSUtils;
+    const entries = VSMapfreTariff.search(query);
+    if (!entries.length)
+      return '<p class="muted">No hay códigos que coincidan.</p>';
+    return `<div class="consult-table" tabindex="0" aria-label="Baremo MAPFRE"><table><thead><tr><th>Código</th><th>Familia</th><th>Descripción</th><th>Unidad</th><th>Precio sin IVA</th></tr></thead><tbody>${entries.map((entry) => `<tr><th scope="row">${entry.code}</th><td>${entry.family} · ${esc(VSMapfreTariff.families[entry.family])}</td><td>${esc(entry.name)}</td><td>${entry.unit}</td><td>${entry.price === null ? "Según TSR / consultar" : money(entry.price)}</td></tr>`).join("")}</tbody></table></div>`;
+  }
   function glassTable(query = "", provider = "reuglass") {
     const { esc, money } = VSUtils;
+    if (provider === "mapfre") return mapfreTable(query);
     if (provider === "controlglass") {
       const rows = controlGlassRows.filter(
         ([name, mf, tempered]) =>
@@ -965,6 +980,10 @@
       .join("")}</tbody></table></div>`;
   }
   function documentPanel(provider = "reuglass") {
+    if (provider === "mapfre") {
+      const { esc } = VSUtils;
+      return `<p><a href="${VSMapfreTariff.pdf}" target="_blank" rel="noopener">Abrir PDF completo de MAPFRE 2026 · Tarragona</a></p><details class="price-group"><summary>Condiciones de aplicación (págs. 2–3)</summary><ul>${VSMapfreTariff.conditions.map((condition) => `<li>${esc(condition)}</li>`).join("")}</ul></details>`;
+    }
     if (provider === "controlglass") {
       return '<section class="panel"><h2>Tarifa Control Glass 2026</h2><p>Precios de tarifa en €/m² sin IVA (V7 2026), separados en Corte/Laminado (MF), Templado y Suplementos de unidad aislante (Sustituciones). El guion indica espesor no disponible.</p><p><strong>Mínimos facturables (múltiplos de 6×6 cm):</strong> 0,50 m² en monolítico, laminado a medida fija, templado y laminado templado; 0,70 m² en unidad de vidrio aislante; 1 m² en curvados e impresión digital/serigrafía; 1 m.l. en barrotillo/perfil duplo; 0,10 m² en Neoceram.</p><p><strong>Doble acristalamiento (pág. 7–8):</strong> el precio base queda editable a mano en cada presupuesto; cámaras 18–20 mm +1,60 €/m², 22–24 mm +1,90 €/m², Warm Edge hasta +4,00 €/m², argón doble +3,00 €/m², triple +6,00 €/m², cantos industriales desde 0,60 a 2,50 €/ml y barrotillo inglés desde 11,00 €/ml.</p><p><strong>Butirales, manufacturas y recargos (págs. 4–6, 9–10):</strong> butirales acústico/color/Vanceva, serigrafía e impresión digital, antical, manufacturas monolíticas y laminadas, recargos por grandes formatos (&gt;6/8/10/12 m² y &gt;3210 mm), formas y decalajes en el PDF completo.</p><a href="documents/tarifa-controlglass-2026.pdf" target="_blank" rel="noopener">Abrir PDF completo de Tarifa Control Glass 2026</a></section>';
     }

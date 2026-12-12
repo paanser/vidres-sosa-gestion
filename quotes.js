@@ -16,6 +16,8 @@
         provider ? { provider } : {},
       ),
     config = () => VSStorage.read(C, {});
+  const mapfre = window.VSMapfreTariff;
+  const mapfrePlaceholder = "mapfre-2026-";
   const lineProviders = new WeakMap(),
     lineAgcModes = new WeakMap(),
     editedDoubleBases = new WeakSet();
@@ -29,6 +31,7 @@
   }
   function lineProvider(line) {
     if (!line) return "reuglass";
+    if (mapfre.isLine(line)) return "mapfre";
     if (lineProviders.has(line)) return lineProviders.get(line);
     const ref = line.tariff || line.faceOne || line.faceTwo;
     if (ref) {
@@ -265,6 +268,75 @@
       )
       .trim();
   };
+  function tariffSelect(provider, quick = false) {
+    return `<label class="quote-key-field">Tarifa / aseguradora<select ${quick ? 'id="quick-provider"' : 'data-field="tariffProvider"'}>${providerOptionsHtml(provider)}</select></label>`;
+  }
+  function mapfreFields(line, quick = false) {
+    const { entry } = mapfre.lineDetails(line);
+    const unitLabel = entry?.unit;
+    const groups = Object.entries(mapfre.families).filter(
+      ([family]) => family !== "YY",
+    );
+    const options = groups
+      .map(
+        ([family, name]) =>
+          `<optgroup label="${esc(family + " · " + name)}">${mapfre.catalog
+            .filter((item) => item.family === family)
+            .map(
+              (item) =>
+                `<option value="${item.id}" data-search-text="${esc(family + " · " + name)}" ${item === entry ? "selected" : ""}>${esc(item.code + " · " + item.name)} · ${item.price === null ? "Según TSR / consultar" : money(item.price) + "/" + item.unit}</option>`,
+            )
+            .join("")}</optgroup>`,
+      )
+      .join("");
+    const measurement = (key, label) =>
+      `<label>${label} (${unit()})<input data-mapfre-field="${key}" data-measure type="text" inputmode="decimal" value="${esc(display(line[key]))}"></label>`;
+    return `<div class="quote-fields mapfre-fields">${tariffSelect("mapfre", quick)}
+      <label>Familia y código MAPFRE<select data-mapfre-field="code" data-search-select="Código, familia o trabajo"><option value="">Selecciona un código</option>${options}</select></label>
+      ${unitLabel === "m²" ? measurement("w", "Ancho real") + measurement("h", "Alto real") : unitLabel === "m" ? measurement("w", "Longitud real") : ""}
+      ${entry ? `<label>${unitLabel === "h" ? "Horas" : "Cantidad de piezas"}<input data-mapfre-field="qty" type="number" min="${unitLabel === "h" ? 0.001 : 1}" step="${unitLabel === "h" ? "any" : 1}" max="100000" value="${esc(line.qty ?? 1)}"></label>` : ""}
+      ${entry?.price === null ? `<label>Importe autorizado (€/${unitLabel})<input data-mapfre-field="price" data-price-input type="text" inputmode="decimal" value="${esc(line.mapfrePrice ?? "")}"></label><label><input type="checkbox" data-mapfre-field="tsr" ${line.mapfreTsr === true ? "checked" : ""}> Autorizado por el TSR</label>` : ""}
+    </div>`;
+  }
+  function readMapfreFields(root, line) {
+    const field = (key) => root.querySelector(`[data-mapfre-field="${key}"]`);
+    const tariff = field("code").value || mapfrePlaceholder;
+    for (const key of ["w", "h"]) {
+      const input = field(key);
+      if (input) line[key] = VSMeasureInput.read(input).cm ?? "";
+    }
+    if (field("qty")) line.qty = field("qty").value;
+    if (line.tariff !== tariff) {
+      delete line.mapfrePrice;
+      delete line.mapfreTsr;
+      line.tariff = tariff;
+    } else if (field("price")) {
+      line.mapfrePrice = field("price").value.trim().replace(",", ".");
+      line.mapfreTsr = field("tsr").checked;
+    }
+  }
+  function switchMapfre(line, provider) {
+    if (provider === "mapfre" || mapfre.isLine(line)) {
+      line.tariff = provider === "mapfre" ? mapfrePlaceholder : "";
+      line.glass = "";
+      line.price = "";
+      line.doubleGlazing = false;
+      delete line.mapfrePrice;
+      delete line.mapfreTsr;
+      if (provider !== "mapfre" && !Number.isInteger(Number(line.qty)))
+        line.qty = 1;
+    }
+  }
+  function readMapfreIntervention() {
+    const field = document.querySelector("#quote-mapfre-intervention");
+    if (field) draft.mapfreIntervention = field.checked;
+  }
+  function mapfreLineResult(result) {
+    const { entry, amount, unitPrice, quantity, missing } = result;
+    if (!entry || missing)
+      return `<p>${entry?.price === null ? "Según TSR / consultar. " : ""}${esc(missing)}</p>`;
+    return `<p>${esc(mapfre.formatQuantity(quantity, entry.unit))} × ${money(unitPrice)}/${entry.unit} · <strong>${money(amount)} sin IVA</strong></p>`;
+  }
   function glassOptionsHtml(line, provider) {
     if (provider === "agc") {
       const agcInfo = window.vidresTariffs.agcModeOf(line.tariff);
@@ -346,6 +418,7 @@
   }
   const thicknessSources = new WeakMap();
   function fillThickness(line) {
+    if (mapfre.isLine(line)) return;
     const source = JSON.stringify([
       Boolean(line.doubleGlazing),
       line.doubleComposition,
@@ -675,14 +748,18 @@
       VSMeasureInput.set(
         input,
         draft.lines[Number(input.closest(".quote-line").dataset.line)][
-          input.dataset.field
+          input.dataset.mapfreField || input.dataset.field
         ],
       );
     });
     if (quickMode) {
       const quickLine = quickGlassLine();
-      VSMeasureInput.set(document.querySelector("#quick-w"), quickLine.w);
-      VSMeasureInput.set(document.querySelector("#quick-h"), quickLine.h);
+      for (const key of ["w", "h"]) {
+        const input = editor.querySelector(
+          `#quick-${key}, [data-mapfre-field="${key}"]`,
+        );
+        if (input) VSMeasureInput.set(input, quickLine[key]);
+      }
     }
   }
   function quickGlassIndex() {
@@ -758,14 +835,18 @@
           <datalist id="quick-quote-clients">${names.map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist>
         </div>${customerFields()}</section>
         <section class="quote-form-section"><h3><span class="quote-step">2</span> Medidas y vidrio</h3>
-        <fieldset class="quote-measure-inputs"><legend>Medidas y cantidad · datos para calcular</legend><p class="quote-field-hint">Introduce las medidas reales en ${unit()} y revisa la cantidad de piezas.</p><div class="quote-fields quote-dimensions">
+        ${
+          provider === "mapfre"
+            ? mapfreFields(line, true)
+            : `<fieldset class="quote-measure-inputs"><legend>Medidas y cantidad · datos para calcular</legend><p class="quote-field-hint">Introduce las medidas reales en ${unit()} y revisa la cantidad de piezas.</p><div class="quote-fields quote-dimensions">
           <label class="quote-key-field">Ancho (${unit()})<input id="quick-w" data-measure type="text" inputmode="decimal" value="${esc(display(line.w))}"></label>
           <label class="quote-key-field">Alto (${unit()})<input id="quick-h" data-measure type="text" inputmode="decimal" value="${esc(display(line.h))}"></label>
           <label class="quote-key-field">Cantidad<input id="quick-qty" type="number" min="1" step="1" value="${esc(line.qty || 1)}"></label>
-        </div></fieldset><div class="quote-fields"><label class="quote-key-field">Proveedor<select id="quick-provider">${providerOptionsHtml(provider)}</select></label><label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${glassOptionsHtml(line, provider)}</select></label>${agcModeSelectHtml(line, provider, true)}
+        </div></fieldset><div class="quote-fields">${tariffSelect(provider, true)}<label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${glassOptionsHtml(line, provider)}</select></label>${agcModeSelectHtml(line, provider, true)}
         </div>
         <section class="quick-double">${doubleFields(line, provider)}${weightFields(line)}${line.doubleGlazing ? pieceSurchargeFields(line) + surchargeFields() : supplementFields(line)}</section>
-        ${edgeFields(line, true)}</section>
+        ${edgeFields(line, true)}`
+        }</section>
         <section class="quote-form-section"><h3><span class="quote-step">3</span> Condiciones de cálculo</h3>${minimumAreaFields()}${energyFields()}</section>
         <h3 class="quote-summary-heading">Resumen del presupuesto</h3><div id="quick-result" class="quote-result quick-result">${quickResultHtml()}</div>
         ${documentFields()}<button type="button" id="quick-to-full" class="quick-upgrade-button">Añadir más partidas o margen · Ir a Completo</button><div class="quote-toolbar"><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quick-copy">Copiar mensaje</button><button type="button" id="quick-whatsapp">Enviar por WhatsApp</button><button type="button" class="primary" id="quick-save">Guardar como presupuesto</button></div>
@@ -778,14 +859,18 @@
     const breakdown = details(draft);
     const result = idx >= 0 ? breakdown.lines[idx] : null;
     if (!result) return totalResult(breakdown);
+    if (result.mapfre)
+      return mapfreLineResult(result.mapfre) + totalResult(breakdown);
     return `${surchargeResult(result)}Medida real: ${measures(result.w, result.h)}<br>Medida aplicada: ${measures(result.aw, result.ah)}<br>Peso vidrio: ${result.weight.toFixed(2)} kg${totalResult(breakdown)}`;
   }
   function readQuickForm() {
     const idx = quickGlassIndex(),
       line = idx >= 0 ? draft.lines[idx] : emptyLine(),
       client = document.querySelector("#quick-client"),
-      width = document.querySelector("#quick-w");
-    if (!client || !width) return;
+      width = document.querySelector("#quick-w"),
+      mapfreRoot = document.querySelector(".quick-quote-editor .mapfre-fields");
+    if (!client || (!width && !mapfreRoot)) return;
+    readMapfreIntervention();
     readMinimumArea();
     readSurchargeRules();
     readEnergyFields();
@@ -795,6 +880,12 @@
       delete draft.clientId;
       draft.clientSource = "quote";
       applyClientProfile();
+    }
+    if (mapfreRoot) {
+      readMapfreFields(mapfreRoot, line);
+      if (idx === -1) draft.lines.unshift(line);
+      readDocumentFields();
+      return;
     }
     line.w = VSMeasureInput.read(width).cm ?? "";
     line.h = VSMeasureInput.read(document.querySelector("#quick-h")).cm ?? "";
@@ -1510,6 +1601,9 @@
     if (l.kind === "concept")
       return `<div class="quote-line quote-concept" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.concept}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción libre<textarea data-field="description" maxlength="300" rows="2" placeholder="Ej.: montaje, reparación, transporte…">${esc(l.description || "")}</textarea></label><label>Importe de la partida (€ sin IVA)<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(l.amount ?? "")}"></label></div><p>Importe por todo el concepto, sin medidas ni tarifa. Sin margen; se presenta por separado al cliente.</p></div>`;
     const provider = lineProvider(l);
+    if (provider === "mapfre") {
+      return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · MAPFRE</strong><button type="button" data-remove="${i}">Eliminar</button></div>${measuresPanel}${mapfreFields(l)}<div class="quote-result">${mapfreLineResult(a.mapfre)}</div></div>`;
+    }
     return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · Vidrio</strong><button type="button" data-remove="${i}">Eliminar</button></div>${measuresPanel}<fieldset class="quote-measure-inputs"><legend>Medidas y cantidad · datos para calcular</legend><p class="quote-field-hint">Introduce las medidas reales en ${unit()} y revisa la cantidad de piezas.</p><div class="quote-fields quote-dimensions">${[
       ["w", "Ancho real (" + unit() + ")", display(l.w)],
       ["h", "Alto real (" + unit() + ")", display(l.h)],
@@ -1521,9 +1615,10 @@
       )
       .join(
         "",
-      )}</div></fieldset>${doubleFields(l, provider)}<div class="quote-fields quote-glass-fields"><label class="quote-key-field">Proveedor<select data-field="tariffProvider">${providerOptionsHtml(provider)}</select></label><label class="quote-key-field">Tarifa de vidrio<select data-field="tariff" data-search-select="Vidrio, tarifa o precio" ${l.doubleGlazing ? "disabled" : ""}><option value="">Sin tarifa · precio manual</option>${glassOptionsHtml(l, provider)}</select></label>${agcModeSelectHtml(l, provider, false)}<label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>${weightFields(l)}${l.doubleGlazing ? pieceSurchargeFields(l) + (i === draft.lines.findIndex((line) => line.doubleGlazing) ? surchargeFields() : "") : supplementFields(l)}${edgeFields(l)}<div class="quote-fields quote-extras"><h4>Concepto adicional (opcional)</h4><label>Descripción del concepto adicional<input data-field="extraDescription" maxlength="160" placeholder="Ej.: montaje, transporte, herrajes" value="${esc(l.extraDescription || "")}"></label><label>Coste adicional (€ por toda esta línea)<input type="text" inputmode="decimal" data-price-input data-field="extraAmount" value="${esc(l.extraAmount ?? "")}"></label><label>Presentación al cliente<select data-field="extraMode"><option value="description" ${l.extraMode === "description" ? "selected" : ""}>Mostrar descripción debajo del vidrio, con el precio incluido</option><option value="included" ${!["description", "separate"].includes(l.extraMode) ? "selected" : ""}>Solo uso interno, con el precio incluido</option><option value="separate" ${l.extraMode === "separate" ? "selected" : ""}>Como concepto separado</option></select></label></div><div class="quote-result">${lineResult(a, l)}</div></div>`;
+      )}</div></fieldset>${doubleFields(l, provider)}<div class="quote-fields quote-glass-fields">${tariffSelect(provider)}<label class="quote-key-field">Tarifa de vidrio<select data-field="tariff" data-search-select="Vidrio, tarifa o precio" ${l.doubleGlazing ? "disabled" : ""}><option value="">Sin tarifa · precio manual</option>${glassOptionsHtml(l, provider)}</select></label>${agcModeSelectHtml(l, provider, false)}<label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>${weightFields(l)}${l.doubleGlazing ? pieceSurchargeFields(l) + (i === draft.lines.findIndex((line) => line.doubleGlazing) ? surchargeFields() : "") : supplementFields(l)}${edgeFields(l)}<div class="quote-fields quote-extras"><h4>Concepto adicional (opcional)</h4><label>Descripción del concepto adicional<input data-field="extraDescription" maxlength="160" placeholder="Ej.: montaje, transporte, herrajes" value="${esc(l.extraDescription || "")}"></label><label>Coste adicional (€ por toda esta línea)<input type="text" inputmode="decimal" data-price-input data-field="extraAmount" value="${esc(l.extraAmount ?? "")}"></label><label>Presentación al cliente<select data-field="extraMode"><option value="description" ${l.extraMode === "description" ? "selected" : ""}>Mostrar descripción debajo del vidrio, con el precio incluido</option><option value="included" ${!["description", "separate"].includes(l.extraMode) ? "selected" : ""}>Solo uso interno, con el precio incluido</option><option value="separate" ${l.extraMode === "separate" ? "selected" : ""}>Como concepto separado</option></select></label></div><div class="quote-result">${lineResult(a, l)}</div></div>`;
   }
   function lineResult(c, line) {
+    if (c.mapfre) return mapfreLineResult(c.mapfre);
     const sale = `<p class="quote-line-sale"><strong>Precio de esta partida sin IVA: ${money(c.glassSale)}</strong>${c.energySale ? `<br>Recargo energético separado sin IVA: ${money(c.energySale)}` : ""}${c.separate && c.extraSale ? `<br>Concepto separado sin IVA: ${money(c.extraSale)}` : ""}${c.includedMaterialSale ? `<br>Materiales incluidos: ${money(c.includedMaterialSale)}` : ""}${c.energySale || c.extraSale ? `<br>Total de la partida sin IVA: ${money(c.sale + (c.includedMaterialSale || 0))}` : ""}</p>`;
     return `${sale}${surchargeResult(c)}<div class="quote-line-metrics"><span>Peso vidrio: ${c.thickness ? c.weight.toFixed(2) + " kg" : "pendiente de espesor"}</span><span>Real: ${measures(c.w, c.h)} · ${c.real.toFixed(4)} m²</span><span>Aplicada: ${measures(c.aw, c.ah)} · ${c.area.toFixed(4)} m²</span><span>Canto: ${c.ml.toFixed(2)} ml × ${c.edgeParts} pieza(s) de vidrio · Unidades: ${c.qty} · Canto total: ${(c.ml * c.edgeParts * c.qty).toFixed(2)} ml</span><span>Coste de vidrio y cantos: ${money(c.total - c.energy - c.surcharge - c.supplementTotal)}</span><span>Importe del pulido: ${money(c.ml * c.edgeParts * c.qty * num(line?.edgePrice))} sin IVA</span>${pricing(draft).energyDisabled === true ? "" : c.thickness ? `<span>Recargo energético: ${money(c.energy)} sin IVA${pricing(draft).energyMode === "kg" ? ` (${c.weight.toFixed(2)} kg × ${VSUtils.energyMoney(num(pricing(draft).energy))}/kg)` : ""}</span>` : "<span>Recargo energético pendiente: indica el espesor del vidrio.</span>"}</div>`;
   }
@@ -1536,11 +1631,22 @@
           : "",
       )
       .join("");
-    return `${glassCostTables(breakdown, draft)}${otherCosts}<div class="quote-price-summary">${costSummary(breakdown)}<br>IVA (${esc(pricing(draft).vat ?? 21)} %): <strong>${money(total.iva)}</strong><br>Total con IVA: <strong class="quote-grand-total">${money(total.total)}</strong></div>`;
+    const baremo = breakdown.mapfre;
+    const mapfreSummary = baremo
+      ? `<div class="quote-price-summary">
+      ${baremo.eligible ? `<label><input type="checkbox" id="quote-mapfre-intervention" ${draft.mapfreIntervention !== false ? "checked" : ""}> Aplicar YYT · Intervención base MAPFRE (${money(mapfre.intervention.price)})</label><p>Desmárcala si ya se facturó en la misma intervención.</p>` : ""}
+      <p>Baremo MAPFRE ${baremo.incomplete ? "parcial " : ""}sin IVA: <strong>${money(baremo.subtotal)}</strong></p>
+      ${baremo.notifyTsr ? '<p class="quote-surcharge-notice" role="status"><strong>Informar al TSR</strong></p>' : ""}
+    </div>`
+      : "";
+    if (baremo?.incomplete)
+      return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<p role="status">Total pendiente de completar las partidas MAPFRE.</p>`;
+    return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<div class="quote-price-summary">${costSummary(breakdown)}<br>IVA (${esc(pricing(draft).vat ?? 21)} %): <strong>${money(total.iva)}</strong><br>Total con IVA: <strong class="quote-grand-total">${money(total.total)}</strong></div>`;
   }
   function fromForm() {
     if (!draft || !document.querySelector("#quote-client")) return;
     const previous = JSON.stringify(draft);
+    readMapfreIntervention();
     readMinimumArea();
     readSurchargeRules();
     readEnergyFields();
@@ -1562,6 +1668,10 @@
     };
     document.querySelectorAll(".quote-line").forEach((el) => {
       const l = draft.lines[Number(el.dataset.line)];
+      if (el.querySelector(".mapfre-fields")) {
+        readMapfreFields(el, l);
+        return;
+      }
       if (l.materialPricingMode)
         for (const key of materialModeKeys)
           if (el.querySelector(`[data-field="${key}"]:disabled`)) delete l[key];
@@ -1752,6 +1862,17 @@
     let hiddenLineInvalid = false;
     draft.lines.forEach((line, index) => {
       if (hasFilledLine && blankGlass(line, index)) return;
+      if (mapfre.isLine(line)) {
+        const { missing } = mapfre.lineDetails(line);
+        if (!missing) return;
+        const editor = quickMode
+          ? root
+          : root.querySelector(`.quote-line[data-line="${index}"]`);
+        const control = editor?.querySelector('[data-mapfre-field="code"]');
+        if (quickMode && index !== quickIdx) hiddenLineInvalid = true;
+        else issue(control, missing);
+        return;
+      }
       if (quickMode && index !== quickIdx) {
         if (isNonGlass(line)) {
           if (!line.description?.trim()) hiddenLineInvalid = true;
@@ -2375,7 +2496,12 @@
         const nextProvider = e.target.value;
         if (prevProvider !== nextProvider) {
           if (idx >= 0) {
+            switchMapfre(ql, nextProvider);
             lineProviders.set(ql, nextProvider);
+            if (nextProvider === "mapfre") {
+              sync();
+              return;
+            }
             if (!ql.doubleGlazing && ql.tariff) {
               ql.tariff = "";
               ql.glass = "";
@@ -2420,6 +2546,7 @@
           !["sizeSupplement", "areaSupplement"].includes(
             e.target.dataset.field,
           )) ||
+        e.target.dataset.mapfreField === "code" ||
         ["quick-client", "quick-glass", "quick-agc-mode"].includes(
           e.target.id,
         ) ||
@@ -2440,7 +2567,12 @@
       const nextProvider = e.target.value;
       fromForm();
       if (prevProvider !== nextProvider) {
+        switchMapfre(l, nextProvider);
         lineProviders.set(l, nextProvider);
+        if (nextProvider === "mapfre") {
+          sync();
+          return;
+        }
         if (!l.doubleGlazing && l.tariff) {
           l.tariff = "";
           l.glass = "";
@@ -2460,6 +2592,11 @@
         }
         if (l.doubleGlazing) doublePrice(l);
       }
+      sync();
+      return;
+    }
+    if (el && e.target.dataset.mapfreField === "code") {
+      fromForm();
       sync();
       return;
     }
@@ -2531,6 +2668,12 @@
     }
   };
   window.vidresQuoteInput = (event) => {
+    if (
+      event?.target?.matches(
+        '#quick-provider, [data-field="tariffProvider"], [data-mapfre-field="code"], #quote-mapfre-intervention',
+      )
+    )
+      return;
     if (event?.target?.dataset.field === "materialPricingMode")
       showMaterialMode(event.target.closest(".quote-line"));
     if (
@@ -2594,6 +2737,8 @@
           ...breakdown.totals,
           lines: q.lines.length,
           descriptions: q.lines.map((line, index) => {
+            const item = breakdown.lines[index].mapfre;
+            if (item?.entry) return mapfre.description(item.entry);
             if (isNonGlass(line))
               return line.description || nonGlassTitles[line.kind];
 

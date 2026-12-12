@@ -1712,3 +1712,37 @@ test("POST /ai/leer-medidas valida sesión, formato binario, tamaño, cuota y sa
     global.fetch = originalFetch;
   }
 });
+
+test("persiste MAPFRE y exige autorización TSR antes de guardar en D1", async () => {
+  const env = setup();
+  const { token } = await admin(env);
+  const key = "vs-quote-prototype-v1";
+  const values = empty();
+  const quote = {
+    id: "P-2026-001",
+    client: "Cliente MAPFRE de prueba",
+    date: "2026-12-12",
+    status: "Borrador",
+    mapfreIntervention: false,
+    lines: [
+      { tariff: "mapfre-2026-R1T", qty: 1, w: 51 },
+      {
+        tariff: "mapfre-2026-ZB9",
+        qty: 1,
+        mapfrePrice: "500.01",
+        mapfreTsr: false,
+      },
+    ],
+  };
+  values[key] = [quote];
+  const put = () =>
+    call(env, "/api/state", "PUT", { revision: 0, values }, token);
+  const invalid = await put();
+  assert.equal(invalid.status, 400);
+  assert.match(JSON.stringify(invalid.data), /TSR/);
+  quote.lines[1].mapfreTsr = true;
+  const valid = await put();
+  assert.equal(valid.status, 200, JSON.stringify(valid.data));
+  const saved = await call(env, "/api/state", "GET", undefined, token);
+  assert.deepEqual(saved.data.values[key], [quote]);
+});

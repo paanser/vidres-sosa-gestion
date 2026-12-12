@@ -1,4 +1,5 @@
 import calculations from "../calculations.js";
+import mapfre from "../mapfre-tariff.js";
 import utils from "../utils.js";
 import { KEYS } from "./data.js";
 import { atomic, audit, digest, fail, readJSON, text } from "./security.js";
@@ -19,9 +20,21 @@ const taxKey = (value) =>
 
 export function quoteInvoice(quote, tariffs = []) {
   const result = calculations.quoteDetails(quote);
+  if (result.mapfre?.incomplete)
+    fail(400, "Completa las partidas MAPFRE antes de emitir el documento");
   const lines = quote.lines.flatMap((line, index) => {
     const value = result.lines[index];
     if (value.includedInGlass) return [];
+    if (value.mapfre) {
+      const { entry, quantity, amount } = value.mapfre;
+      return [
+        {
+          description: mapfre.description(entry) + " · " + entry.unit,
+          quantity,
+          amount: cents(amount),
+        },
+      ];
+    }
     if (calculations.isNonGlass(line)) {
       const measure = calculations.materialMeasure(line);
       return [
@@ -62,6 +75,11 @@ export function quoteInvoice(quote, tariffs = []) {
         : []),
     ];
   });
+  if (result.mapfre?.interventionAmount)
+    lines.push({
+      description: "MAPFRE YYT · Intervención base · ud.",
+      amount: cents(result.mapfre.interventionAmount),
+    });
   const base = cents(result.totals.base);
   const difference =
     base - lines.reduce((total, line) => total + line.amount, 0);

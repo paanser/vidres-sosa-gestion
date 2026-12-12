@@ -121,7 +121,7 @@
       function glassCostTables(breakdown, quote) {
         const priceMode = pricing(quote).priceMode;
         const tables = quote.lines.flatMap((line, i) =>
-          isNonGlass(line)
+          isNonGlass(line) || breakdown.lines[i].mapfre
             ? []
             : [glassCostTable(line, breakdown.lines[i], priceMode)],
         );
@@ -144,6 +144,21 @@
         );
         return `Presupuesto-${reference}-${internal ? "interno" : "cliente"}.pdf`;
       }
+      function mapfreDescription(item) {
+        const { entry, quantity, unitPrice } = item;
+        return (
+          VSMapfreTariff.description(entry) +
+          " · " +
+          VSMapfreTariff.formatQuantity(quantity, entry.unit) +
+          " × " +
+          money(unitPrice) +
+          "/" +
+          entry.unit
+        );
+      }
+      function interventionText() {
+        return "MAPFRE YYT · Intervención base · 1 ud.";
+      }
       function renderQuoteDocument(host, quote, internal = false) {
         const c = config(),
           company = c.company || {},
@@ -151,10 +166,13 @@
           client = clientData(quote);
         const breakdown = details(quote),
           t = breakdown.totals;
+        const intervention = breakdown.mapfre?.interventionAmount;
         const rows = internal
           ? quote.lines
               .map((line, i) => {
                 const a = breakdown.lines[i];
+                if (a.mapfre)
+                  return `<tr><td>${esc(mapfreDescription(a.mapfre))}</td><td>—</td><td>—</td><td>${money(a.sale)}</td></tr>`;
                 const label =
                   line.kind === "aluminum"
                     ? aluminumDescription(line)
@@ -168,7 +186,9 @@
               .join("")
           : "";
         const options = pdfOptions(quote),
-          hasGlass = quote.lines.some((line) => !isNonGlass(line)),
+          hasGlass = quote.lines.some(
+            (line, i) => !isNonGlass(line) && !breakdown.lines[i].mapfre,
+          ),
           number = (n, digits = 2) =>
             Number(n).toLocaleString("es-ES", {
               maximumFractionDigits: digits,
@@ -189,6 +209,8 @@
             .map((line, i) => {
               const a = breakdown.lines[i];
               if (a.includedInGlass) return "";
+              if (a.mapfre)
+                return `<tr><td>${esc(mapfreDescription(a.mapfre))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
               if (isNonGlass(line))
                 return `<tr><td>${line.kind === "aluminum" ? aluminumDescription(line) : esc(nonGlassDescription(line))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
               const values = {
@@ -225,12 +247,15 @@
           .map((v) => `<br>${lines(v)}`)
           .join(
             "",
-          )}</section></div></header><div class="quote-doc-dates"><p><strong>Fecha oferta:</strong> ${esc(dateLabel(quote.date))}</p>${showValidity ? `<p><strong>Fecha validez:</strong> ${esc(dateLabel(addDays(quote.date, Number(company.validity) || 30)))}</p>` : ""}${quote.job ? `<p><strong>Parte relacionado:</strong> ${esc(quote.job)}</p>` : ""}</div>${internal ? glassCostTables(breakdown, quote) : ""}<table class="quote-doc-items"><thead><tr><th>Concepto</th>${internal ? "<th>Coste</th><th>Margen añadido</th>" : columns.map(([, label]) => `<th>${label}</th>`).join("")}<th>Importe sin IVA</th></tr></thead><tbody>${internal ? rows : customerRows}</tbody></table>${(internal || options.observations) && quote.observations ? `<section class="quote-doc-notes"><h2>OBSERVACIONES</h2><p>${lines(quote.observations)}</p></section>` : ""}${(internal || options.conditions) && company.conditions ? `<section class="quote-doc-notes"><h2>CONDICIONES</h2><p>${lines(company.conditions)}</p></section>` : ""}${internal && pricing(quote).priceMode === "fixed" ? `<p>Tarifa de venta del vidrio: ${money(num(pricing(quote).fixedPrice))}/m²</p>` : ""}${internal ? `<p>${costSummary(breakdown)}<br>${hasGlass && pricing(quote).priceMode !== "fixed" ? `Margen del vidrio sobre ${pricing(quote).marginScope === "glass" ? "coste del cristal, del canto pulido y de los recargos" : pricing(quote).marginMode === "sale" ? "venta sin IVA" : "coste"} (${esc(pricing(quote).margin || 0)} %)` : ""}</p>` : ""}<footer class="quote-doc-footer"><div class="quote-doc-summary">${hasGlass && (internal || options.quantity) ? `<span>Total unidades: ${breakdown.lines.reduce((n, a, i) => n + (isNonGlass(quote.lines[i]) ? 0 : a.qty), 0)}</span>` : ""}${
+          )}</section></div></header><div class="quote-doc-dates"><p><strong>Fecha oferta:</strong> ${esc(dateLabel(quote.date))}</p>${showValidity ? `<p><strong>Fecha validez:</strong> ${esc(dateLabel(addDays(quote.date, Number(company.validity) || 30)))}</p>` : ""}${quote.job ? `<p><strong>Parte relacionado:</strong> ${esc(quote.job)}</p>` : ""}</div>${internal ? glassCostTables(breakdown, quote) : ""}<table class="quote-doc-items"><thead><tr><th>Concepto</th>${internal ? "<th>Coste</th><th>Margen añadido</th>" : columns.map(([, label]) => `<th>${label}</th>`).join("")}<th>Importe sin IVA</th></tr></thead><tbody>${internal ? rows : customerRows}${intervention ? `<tr><td>${interventionText()}</td>${internal ? "<td>—</td><td>—</td>" : emptyCells}<td>${money(intervention)}</td></tr>` : ""}</tbody></table>${(internal || options.observations) && quote.observations ? `<section class="quote-doc-notes"><h2>OBSERVACIONES</h2><p>${lines(quote.observations)}</p></section>` : ""}${(internal || options.conditions) && company.conditions ? `<section class="quote-doc-notes"><h2>CONDICIONES</h2><p>${lines(company.conditions)}</p></section>` : ""}${internal && pricing(quote).priceMode === "fixed" ? `<p>Tarifa de venta del vidrio: ${money(num(pricing(quote).fixedPrice))}/m²</p>` : ""}${internal ? `<p>${costSummary(breakdown)}<br>${hasGlass && pricing(quote).priceMode !== "fixed" ? `Margen del vidrio sobre ${pricing(quote).marginScope === "glass" ? "coste del cristal, del canto pulido y de los recargos" : pricing(quote).marginMode === "sale" ? "venta sin IVA" : "coste"} (${esc(pricing(quote).margin || 0)} %)` : ""}</p>` : ""}<footer class="quote-doc-footer"><div class="quote-doc-summary">${hasGlass && (internal || options.quantity) ? `<span>Total unidades: ${breakdown.lines.reduce((n, a, i) => n + (isNonGlass(quote.lines[i]) || a.mapfre ? 0 : a.qty), 0)}</span>` : ""}${
           hasGlass && (internal || options.area)
             ? `<span>Total m²: ${number(
                 breakdown.lines.reduce(
                   (n, a, i) =>
-                    n + (isNonGlass(quote.lines[i]) ? 0 : a.area * a.qty),
+                    n +
+                    (isNonGlass(quote.lines[i]) || a.mapfre
+                      ? 0
+                      : a.area * a.qty),
                   0,
                 ),
                 4,
@@ -243,15 +268,21 @@
           company = c.company || {},
           breakdown = details(q),
           totals = breakdown.totals,
-          detail = q.lines
-            .map((line, i) => {
+          detail = [
+            ...q.lines.map((line, i) => {
               const result = breakdown.lines[i];
               if (result.includedInGlass) return "";
+              if (result.mapfre)
+                return `• ${mapfreDescription(result.mapfre)}: ${money(result.sale)}`;
               if (isNonGlass(line))
                 return `• ${nonGlassDescription(line)}: ${money(result.sale)}`;
               const extra = VSCalculations.customerExtra(line, result);
               return `• ${glassName(line) || "Vidrio"} ${measures(result.w, result.h)} (${result.qty} ud.): ${money(result.glassSale)}${extra ? `\n• ${extra.description}${extra.amount == null ? "" : `: ${money(extra.amount)}`}` : ""}${result.energySale ? `\n• Recargo energético: ${money(result.energySale)}` : ""}`;
-            })
+            }),
+            breakdown.mapfre?.interventionAmount
+              ? `• ${interventionText()}: ${money(breakdown.mapfre.interventionAmount)}`
+              : "",
+          ]
             .filter(Boolean)
             .join("\n"),
           template =

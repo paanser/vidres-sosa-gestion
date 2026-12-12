@@ -1387,7 +1387,9 @@ module.exports = async function checkQuotes(page, context, root) {
   assert.equal(savedMapfre.lines[0].mapfreTsr, true);
   assert.equal(savedMapfre.mapfreIntervention, false);
   await page.reload();
-  await page.waitForFunction(() => window.vidresQuoteOpenSaved);
+  await page.waitForFunction(
+    () => window.vidresQuoteOpenSaved && window.vidresNavigate,
+  );
   await page.evaluate((id) => vidresQuoteOpenSaved(id), savedMapfre.id);
   assert.equal(await code.inputValue(), "mapfre-2026-ZB9");
   await page.locator("#quote-pdf").click();

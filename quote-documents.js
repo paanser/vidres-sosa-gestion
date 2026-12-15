@@ -13,6 +13,8 @@
     const formatted = formatMargin(percent);
     return formatted ? `Margen añadido (${formatted})` : "Margen añadido";
   }
+  const internalMoney = (amount) =>
+    Number.isFinite(amount) ? money(amount) : "—";
   window.VSQuoteDocuments = {
     create({
       config,
@@ -62,11 +64,13 @@
       function glassCostTable(line, a, p) {
         const configuredMargin = num(p.margin);
         let marginPercent =
-          a.glassCost > 0 ? (a.margin / a.glassCost) * 100 : undefined;
+          a.materialCost > 0
+            ? (a.materialMargin / a.materialCost) * 100
+            : undefined;
         if (
           p.priceMode !== "fixed" &&
           VSCalculations.glassMarginMode(p) === "cost" &&
-          (a.glassCost > 0 || configuredMargin)
+          a.materialCost > 0
         ) {
           marginPercent = configuredMargin;
         }
@@ -96,7 +100,7 @@
           ].filter(([, amount]) => amount),
         ];
         const adjustment = round(
-          a.glassCost -
+          a.materialCost -
             costs.reduce((sum, [, amount]) => sum + round(amount), 0),
         );
         const row = (label, unit, total, className = "") =>
@@ -117,7 +121,7 @@
           unit;
         const title = `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
         const glassSaleAmount = a.area * a.glassSaleRate * a.qty;
-        const glassSaleSubtotal = round(a.sale - a.extraCost);
+        const glassSaleSubtotal = round(a.sale - a.additionalAmount);
         const glassSaleLabel =
           p.priceMode === "fixed"
             ? "Cristal a tarifa de venta"
@@ -138,14 +142,17 @@
           Math.abs(round(a.glassSaleRate) - a.glassSaleRate) > 1e-8 ||
           [
             ...costs.map(([, amount]) => amount),
-            a.glassCost,
-            a.margin,
+            a.materialCost,
+            a.materialMargin,
             glassSaleAmount,
             glassSaleSubtotal,
           ].some(
             (amount) => round(round(amount / a.qty) * a.qty) !== round(amount),
           );
-        const html = `<table class="quote-glass-cost"><caption>${title}</caption><thead><tr><th scope="col">Desglose</th><th scope="col">Por unidad</th><th scope="col">Partida · ${a.qty} ud.</th></tr></thead><tbody>${row("Superficie facturable", formatArea(a.area), formatArea(a.area * a.qty))}${a.real !== a.area ? row("Superficie real", formatArea(a.real), formatArea(a.real * a.qty)) : ""}${a.ml ? row("Longitud de pulido", formatMeasure(a.ml * a.edgeParts, "ml"), formatMeasure(a.ml * a.edgeParts * a.qty, "ml")) : ""}${a.weight ? row("Peso del vidrio", formatMeasure(a.weight / a.qty, "kg"), formatMeasure(a.weight, "kg")) : ""}${costRows}${adjustment ? row("Ajuste de redondeo", "—", money(adjustment)) : ""}${row("Subtotal de vidrios", money(round(a.glassCost / a.qty)), money(a.glassCost), "quote-cost-subtotal")}${amountRow(marginLabel(marginPercent), a.margin)}${amountRow("Vidrios a precio de venta sin IVA", glassSaleSubtotal, "quote-cost-subtotal")}${a.extraCost ? row(line.extraDescription || "Concepto adicional", "—", money(a.extraCost)) + row("Coste de la partida", "—", money(a.cost), "quote-cost-subtotal") : ""}</tbody></table>`;
+        const extraLabel = line.extraDescription
+          ? `Concepto adicional · ${line.extraDescription}`
+          : "Concepto adicional";
+        const html = `<table class="quote-glass-cost"><caption>${title}</caption><thead><tr><th scope="col">Desglose</th><th scope="col">Por unidad</th><th scope="col">Partida · ${a.qty} ud.</th></tr></thead><tbody>${row("Superficie facturable", formatArea(a.area), formatArea(a.area * a.qty))}${a.real !== a.area ? row("Superficie real", formatArea(a.real), formatArea(a.real * a.qty)) : ""}${a.ml ? row("Longitud de pulido", formatMeasure(a.ml * a.edgeParts, "ml"), formatMeasure(a.ml * a.edgeParts * a.qty, "ml")) : ""}${a.weight ? row("Peso del vidrio", formatMeasure(a.weight / a.qty, "kg"), formatMeasure(a.weight, "kg")) : ""}${costRows}${adjustment ? row("Ajuste de redondeo", "—", money(adjustment)) : ""}${amountRow("Coste de materiales de la partida", a.materialCost, "quote-cost-subtotal")}${amountRow(marginLabel(marginPercent), a.materialMargin)}${amountRow("Vidrios a precio de venta sin IVA", glassSaleSubtotal, "quote-cost-subtotal")}${a.additionalAmount ? row(extraLabel, "—", money(a.additionalAmount)) : ""}</tbody></table>`;
         return { html, showRoundingNote };
       }
       function glassCostTables(breakdown, quote) {
@@ -161,15 +168,24 @@
         return tables.map((table) => table.html).join("") + note;
       }
       function costSummary(breakdown) {
+        const { materialCost, materialMargin, additionalAmount, mapfre } =
+          breakdown;
         const adjustment = VSCalculations.round2(
-          breakdown.cost -
-            breakdown.lines.reduce((sum, line) => sum + line.cost, 0),
+          materialCost +
+            materialMargin -
+            breakdown.lines.reduce(
+              (sum, line) => sum + line.materialCost + line.materialMargin,
+              0,
+            ),
         );
-        const marginPercent =
-          breakdown.cost > 0
-            ? (breakdown.margin / breakdown.cost) * 100
-            : undefined;
-        return `${adjustment ? `Ajuste de redondeo del presupuesto: ${money(adjustment)}<br>` : ""}Coste interno: <strong>${money(breakdown.cost)}</strong><br>${marginLabel(marginPercent)}: <strong>${money(breakdown.margin)}</strong><br>Base imponible de venta: <strong>${money(breakdown.totals.base)}</strong>`;
+        const percent =
+          materialCost > 0
+            ? formatMargin((materialMargin / materialCost) * 100)
+            : "";
+        const margin = percent
+          ? ` (${percent}): <strong>${money(materialMargin)}</strong>`
+          : `: —${materialMargin && Number.isFinite(materialMargin) ? ` · <strong>${money(materialMargin)}</strong>` : ""}`;
+        return `${Number.isFinite(adjustment) && adjustment ? `Ajuste de redondeo del presupuesto: ${money(adjustment)}<br>` : ""}Coste interno (materiales): <strong>${internalMoney(materialCost)}</strong><br>Margen sobre materiales${margin}<br>${additionalAmount > 0 ? `Mano de obra y conceptos adicionales: <strong>${money(additionalAmount)}</strong><br>` : ""}${mapfre ? `Baremo MAPFRE sin IVA: <strong>${money(mapfre.subtotal)}</strong><br>` : ""}Base imponible de venta: <strong>${money(breakdown.totals.base)}</strong>`;
       }
       function quotePdfName(quote, internal = false) {
         const reference = String(quote.id || "borrador").replace(
@@ -219,7 +235,11 @@
                       : isNonGlass(line)
                         ? esc(line.description)
                         : `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
-                return `<tr><td>${label}</td><td>${money(a.cost)}</td><td>${money(a.margin)}</td><td>${money(a.sale)}</td></tr>`;
+                const materialCells =
+                  line.kind === "concept"
+                    ? "<td>—</td><td>—</td>"
+                    : `<td>${internalMoney(a.materialCost)}</td><td>${internalMoney(a.materialMargin)}</td>`;
+                return `<tr><td>${label}</td>${materialCells}<td>${money(a.sale)}</td></tr>`;
               })
               .join("")
           : "";

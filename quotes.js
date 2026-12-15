@@ -1808,21 +1808,24 @@
     const otherCosts = draft.lines
       .map((line, i) =>
         isNonGlass(line)
-          ? `<div class="quote-other-cost"><span>${esc(line.description || nonGlassTitles[line.kind])}${line.kind === "material" ? " · Venta sin IVA" : ""}</span><strong>${money(line.kind === "material" ? breakdown.lines[i].sale : breakdown.lines[i].cost)}</strong></div>`
+          ? `<div class="quote-other-cost"><span>${esc(line.description || nonGlassTitles[line.kind])}${line.kind === "material" ? " · Venta sin IVA" : ""}</span><strong>${money(line.kind === "aluminum" ? breakdown.lines[i].materialCost : breakdown.lines[i].sale)}</strong></div>`
           : "",
       )
       .join("");
     const baremo = breakdown.mapfre;
-    const mapfreSummary = baremo
-      ? `<div class="quote-price-summary">
+    const bluntPending = breakdown.lines.some((line) => line.blunt?.missing);
+    const mapfreSummary =
+      baremo &&
+      (baremo.eligible || baremo.notifyTsr || baremo.incomplete || bluntPending)
+        ? `<div class="quote-price-summary">
       ${baremo.eligible ? `<label><input type="checkbox" id="quote-mapfre-intervention" ${draft.mapfreIntervention !== false ? "checked" : ""}> Aplicar YYT · Intervención base MAPFRE (${money(mapfre.intervention.price)})</label><p>Desmárcala si ya se facturó en la misma intervención.</p>` : ""}
-      <p>Baremo MAPFRE ${baremo.incomplete ? "parcial " : ""}sin IVA: <strong>${money(baremo.subtotal)}</strong></p>
+      ${baremo.incomplete || bluntPending ? `<p>Baremo MAPFRE ${baremo.incomplete ? "parcial " : ""}sin IVA: <strong>${money(baremo.subtotal)}</strong></p>` : ""}
       ${baremo.notifyTsr ? '<p class="quote-surcharge-notice" role="status"><strong>Informar al TSR</strong></p>' : ""}
     </div>`
-      : "";
+        : "";
     if (baremo?.incomplete)
       return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<p role="status">Total pendiente de completar las partidas MAPFRE.</p>`;
-    if (breakdown.lines.some((line) => line.blunt?.missing))
+    if (bluntPending)
       return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<p role="status">Total pendiente de completar las puntas romas.</p>`;
     return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<div class="quote-price-summary">${costSummary(breakdown)}<br>IVA (${esc(pricing(draft).vat ?? 21)} %): <strong>${money(total.iva)}</strong><br>Total con IVA: <strong class="quote-grand-total">${money(total.total)}</strong></div>`;
   }

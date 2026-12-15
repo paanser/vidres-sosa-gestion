@@ -513,6 +513,9 @@
             sale: result.amount ?? 0,
             cost: 0,
             margin: 0,
+            materialCost: 0,
+            materialMargin: 0,
+            additionalAmount: 0,
             area: 0,
           };
         }
@@ -520,12 +523,16 @@
           if (line.kind === "material" && line.materialPricingMode != null) {
             const result = materialPricing(line, config);
             const cost = result?.cost ?? NaN,
-              sale = result?.sale ?? NaN;
+              sale = result?.sale ?? NaN,
+              margin = result?.profit ?? NaN;
             return {
               ...calc({}, {}),
               cost,
               sale,
-              margin: result?.profit ?? NaN,
+              margin,
+              materialCost: cost,
+              materialMargin: margin,
+              additionalAmount: 0,
               glassCost: 0,
               extraCost: 0,
               glassSale: sale,
@@ -551,11 +558,15 @@
           const sale = round(
             materialFixedSale(line) ?? cost * marginFactor(num(rate), mode),
           );
+          const margin = round2(sale - cost);
           return {
             ...calc({}, {}),
             cost,
             sale,
-            margin: round2(sale - cost),
+            margin,
+            materialCost: cost,
+            materialMargin: margin,
+            additionalAmount: 0,
             glassCost: 0,
             extraCost: 0,
             glassSale: sale,
@@ -589,12 +600,17 @@
             config.energySeparate === true && !isConcept
               ? round2(dimensions.energy * (fixedPrice ? 1 : factor))
               : 0;
+        const lineMaterialCost = isConcept ? 0 : glassCost;
+        const additionalAmount = isConcept ? sale : extraCost;
         return {
           ...dimensions,
           glassCost,
           extraCost,
           cost,
           margin: round2(sale - cost),
+          materialCost: lineMaterialCost,
+          additionalAmount,
+          materialMargin: round2(sale - additionalAmount - lineMaterialCost),
           sale,
           glassSaleRate,
           glassSale: round2(sale - extraSale - energySale),
@@ -627,10 +643,21 @@
         : round2(lines.reduce((n, l) => n + l.cost, 0)),
       rate = config.vat === "" || config.vat == null ? 21 : num(config.vat),
       iva = round2((base * rate) / 100);
+    const totalMaterialCost = legacy
+      ? commercialBase
+      : round2(lines.reduce((sum, line) => sum + line.materialCost, 0));
+    const additionalAmount = round2(
+      lines.reduce((sum, line) => sum + line.additionalAmount, 0),
+    );
     return {
       lines,
       cost,
       margin: round2(commercialBase - cost),
+      materialCost: totalMaterialCost,
+      additionalAmount,
+      materialMargin: round2(
+        commercialBase - totalMaterialCost - additionalAmount,
+      ),
       ...(baremo ? { mapfre: baremo } : {}),
       totals: { base, iva, total: round2(base + iva) },
     };

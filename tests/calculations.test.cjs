@@ -5,6 +5,7 @@ const {
   totals,
   quoteDetails,
   inferThickness,
+  round2,
 } = require("../calculations.js");
 const { round6, num } = require("../utils.js");
 test("redondeo comercial y múltiplos exactos", () => {
@@ -78,10 +79,47 @@ test("presupuestos antiguos conservan importes y redondeo fiscal", () => {
     { w: 6, h: 6, price: 1 },
   ];
   assert.deepEqual(quoteDetails({ lines }).totals, totals(lines));
+  const saved = quoteDetails(JSON.parse(JSON.stringify({ lines })));
+  assert.equal(saved.totals.base, 0.01);
+  assert.equal(saved.materialCost, 0.01);
+  assert.equal(saved.lines[0].materialCost + saved.lines[1].materialCost, 0);
+  assert.equal(saved.materialMargin, 0);
+  assert.equal(saved.additionalAmount, 0);
   assert.deepEqual(
     quoteDetails({ lines, pricing: { vat: 0, margin: "" } }).totals,
     totals(lines, { vat: 0 }),
   );
+});
+
+test("el coste y margen de materiales excluyen el extra y la mano de obra", () => {
+  const glass = { w: 60, h: 60, qty: 2, price: 138.89, extraAmount: 10 };
+  const concept = { kind: "concept", description: "Mano de obra", amount: 30 };
+  const amounts = ({ materialCost, materialMargin, additionalAmount }) => [
+    materialCost,
+    materialMargin,
+    additionalAmount,
+  ];
+  for (const extraMode of ["included", "description", "separate"]) {
+    const mixed = quoteDetails({
+      lines: [{ ...glass, extraMode }, concept],
+      pricing: { margin: 20 },
+    });
+    assert.deepEqual(amounts(mixed), [100, 20, 40]);
+    assert.deepEqual(mixed.lines.map(amounts), [
+      [100, 20, 10],
+      [0, 0, 30],
+    ]);
+    assert.deepEqual(mixed.totals, { base: 160, iva: 33.6, total: 193.6 });
+  }
+  const otherOnly = quoteDetails({ lines: [concept] });
+  assert.deepEqual(amounts(otherOnly), [0, 0, 30]);
+  assert.deepEqual(otherOnly.totals, { base: 30, iva: 6.3, total: 36.3 });
+  const fixedWithoutCost = quoteDetails({
+    lines: [{ ...glass, price: 0 }],
+    pricing: { priceMode: "fixed", fixedPrice: 100 },
+  });
+  assert.deepEqual(amounts(fixedWithoutCost), [0, 72, 10]);
+  assert.equal(fixedWithoutCost.totals.base, 82);
 });
 
 test("el concepto libre mantiene su importe con margen sobre coste o venta", () => {
@@ -107,7 +145,9 @@ test("el concepto libre mantiene su importe con margen sobre coste o venta", () 
   assert.equal(quoteDetails(q).margin, 36);
   assert.equal(quoteDetails(q).lines[1].margin, 0);
   q.pricing.margin = 100;
-  assert.ok(!Number.isFinite(quoteDetails(q).totals.total));
+  const invalid = quoteDetails(q);
+  assert.ok(!Number.isFinite(invalid.totals.total));
+  assert.ok(!Number.isFinite(invalid.materialMargin));
   q.lines.shift();
   assert.deepEqual(quoteDetails(q).totals, { base: 100, iva: 21, total: 121 });
 });
@@ -148,7 +188,6 @@ test("margen incluye cantos y energía; suma de conceptos coincide con base y to
     pricing: { margin: "12,5", energy: 5, energyMode: "percent", vat: 10 },
   };
   const result = quoteDetails(q);
-  const { round2 } = require("../calculations.js");
   assert.equal(
     result.lines[0].glassCost,
     round2(calc(q.lines[0], q.pricing).total),

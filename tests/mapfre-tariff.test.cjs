@@ -71,6 +71,11 @@ test("MAPFRE factura medidas reales y distingue m², m, ud. y h", () => {
   assert.equal(result.totals.base, 88.21);
   assert.equal(result.cost, 0);
   assert.equal(result.margin, 0);
+  for (const entry of [result, ...result.lines]) {
+    assert.equal(entry.materialCost, 0);
+    assert.equal(entry.materialMargin, 0);
+    assert.equal(entry.additionalAmount, 0);
+  }
 });
 
 test("YYT cuenta una vez por presupuesto y puede omitirse al facturar la misma intervención", () => {
@@ -148,6 +153,17 @@ test("el catálogo y cálculo comercial quedan aislados del baremo", () => {
   assert.equal(result.cost, old.cost);
   assert.equal(result.margin, old.margin);
   assert.equal(result.mapfre.subtotal, 24.88);
+  assert.equal(result.materialCost, old.materialCost);
+  assert.equal(result.materialMargin, old.materialMargin);
+  assert.equal(
+    result.totals.base,
+    calculations.round2(
+      result.materialCost +
+        result.materialMargin +
+        result.additionalAmount +
+        result.mapfre.subtotal,
+    ),
+  );
 });
 
 test("MAPFRE cobra el código V por punta con su propio acabado, tramo y facturación", async () => {

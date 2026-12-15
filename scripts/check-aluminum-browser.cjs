@@ -86,7 +86,10 @@ module.exports = async (page) => {
   assert.match(pdf, /1\.?210,00/);
   assert.doesNotMatch(pdf, /800,00|Coste interno|Margen añadido/);
   await page.locator("#quote-pdf-internal").click();
-  assert.match(await page.locator("#quote-print").textContent(), /800,00/);
+  assert.match(
+    await page.locator("#quote-print").textContent(),
+    /Coste interno \(materiales\): 800,00.*Margen sobre materiales \(\+25 %\): 200,00/,
+  );
   await page.locator(`[data-saved-quote="${saved.id}"] summary`).click();
   await page.locator(`[data-duplicate="${saved.id}"]`).click();
   assert.equal(
@@ -122,6 +125,19 @@ module.exports = async (page) => {
     await page.locator("#quote-print").textContent(),
     /Montaje sin vidrio/,
   );
+  await page.locator("#quote-pdf-internal").click();
+  await page.waitForFunction(() => window.pdfWithoutGlassCount === 2);
+  const conceptDocument = page.locator("#quote-print");
+  const cells = await conceptDocument
+    .locator(".quote-doc-items tbody td")
+    .allTextContents();
+  assert.equal(cells.length, 4);
+  assert.deepEqual(cells.slice(0, 3), ["Montaje sin vidrio", "—", "—"]);
+  assert.match(cells[3], /^560,00\s*€$/);
+  assert.match(
+    await conceptDocument.textContent(),
+    /Coste interno \(materiales\): 0,00.*Margen sobre materiales: —.*Mano de obra y conceptos adicionales: 560,00/,
+  );
   await page.locator("#quote-save").click();
   await page.waitForFunction(() =>
     VSStorage.read("vs-quote-prototype-v1", []).some(
@@ -139,7 +155,7 @@ module.exports = async (page) => {
   await page.locator('[data-field="aluminumMargin"]').fill("100");
   await page.locator("#quote-add").click();
   await page.locator("#quote-pdf").click();
-  await page.waitForFunction(() => window.pdfWithoutGlassCount === 2);
+  await page.waitForFunction(() => window.pdfWithoutGlassCount === 3);
   assert.match(await page.locator("#quote-print").textContent(), /1355,20/);
   const download = await Promise.all([
     page.waitForEvent("download"),
@@ -215,7 +231,7 @@ module.exports = async (page) => {
   await page.locator("#quote-add").click();
   await page.locator('[data-field="w"]').fill("1.000");
   await page.locator("#quote-pdf").click();
-  assert.equal(await page.evaluate(() => window.pdfWithoutGlassCount), 3);
+  assert.equal(await page.evaluate(() => window.pdfWithoutGlassCount), 4);
   assert.equal(await page.locator('[data-field="w"]').count(), 1);
   assert.equal(
     await page

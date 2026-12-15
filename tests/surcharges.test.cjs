@@ -246,6 +246,8 @@ test("recargos en venta, IVA, tarifa fija y FacturaDirecta", async () => {
   close(d.lines[0].surcharge, 92.5344);
   assert.equal(d.cost, 298.17);
   assert.equal(d.margin, 59.63);
+  assert.equal(d.materialCost, 298.17);
+  assert.equal(d.materialMargin, 59.63);
   assert.deepEqual(d.totals, { base: 357.8, iva: 75.14, total: 432.94 });
   assert.equal(
     C.quoteDetails({

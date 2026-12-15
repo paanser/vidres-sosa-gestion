@@ -224,6 +224,11 @@ test("FacturaDirecta conserva la cantidad, el importe y el reparto del documento
   checked({ [KEYS.presupuestos]: [quote] });
   const invoice = quoteInvoice(quote);
   const result = quoteDetails(quote);
+  assert.equal(result.materialCost, 184.01);
+  assert.equal(result.materialMargin, 7.5);
+  assert.equal(result.additionalAmount, 0);
+  assert.equal(result.lines[0].materialCost, 144);
+  assert.equal(result.lines[0].materialMargin, 0);
   assert.deepEqual(
     result.lines.map((part) => [part.cost, part.margin, part.sale]),
     [
@@ -329,7 +334,13 @@ test("los cuatro modos aplican la base de compra y el margen sin redondear el PV
     assert.equal(result.cost, 4);
     assert.equal(result.profit, round2(sale - 4));
     assert.equal(result.vat, round2(sale * 0.21));
-    assert.equal(quoteDetails(quote).totals.base, sale);
+    const details = quoteDetails(quote);
+    for (const entry of [details, details.lines[0]]) {
+      assert.equal(entry.materialCost, 4);
+      assert.equal(entry.materialMargin, round2(sale - 4));
+      assert.equal(entry.additionalAmount, 0);
+    }
+    assert.equal(details.totals.base, sale);
     assert.equal(Number(quoteInvoice(quote).totals.base), sale);
   }
   measure(defaultMaterialPricing(bar.materialSnapshot, {}), 10, 5);

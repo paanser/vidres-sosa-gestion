@@ -774,12 +774,15 @@ module.exports = async function checkQuotes(page, context, root) {
     costRows.find((row) => row.startsWith("Recargo energético")),
     /16,00\s*€32,00/,
   );
-  assert.match(await summary.textContent(), /551,17.*280,94.*832,11.*1006,85/);
+  const internalSummary = summary.locator(".quote-price-summary");
+  assert.match(
+    await internalSummary.textContent(),
+    /Coste interno \(materiales\): 351,17.*Margen sobre materiales \(\+80 %\): 280,94.*Mano de obra y conceptos adicionales: 200,00.*832,11.*1006,85/,
+  );
   assert.match(
     costRows.find((row) => row.startsWith("Margen añadido")),
     /^Margen añadido \(\+80 %\)/,
   );
-  assert.match(await summary.textContent(), /Margen añadido \(\+50,97 %\):/);
   assert.match(await summary.textContent(), /se muestran redondeados/);
   await page.locator("#quote-pdf-internal").click();
   assert.deepEqual(
@@ -791,12 +794,12 @@ module.exports = async function checkQuotes(page, context, root) {
   assert.equal(await page.evaluate(() => window.breakdownPDF?.pages), 1);
   assert.match(
     await page.locator("#quote-print").textContent(),
-    /Margen añadido \(\+50,97 %\):/,
+    /Margen sobre materiales \(\+80 %\):/,
   );
   await page.locator("#quote-pdf").click();
   assert.doesNotMatch(
     await page.locator("#quote-print").textContent(),
-    /Coste interno|Margen añadido/,
+    /Coste interno|Margen añadido|Margen sobre materiales|Mano de obra y conceptos adicionales/,
   );
   const margin = page.locator("#quote-margin");
   await margin.fill("120");
@@ -952,6 +955,10 @@ module.exports = async function checkQuotes(page, context, root) {
   assert.equal(
     await page.locator("#quick-result .quote-grand-total").textContent(),
     fullTotalText,
+  );
+  assert.match(
+    await page.locator("#quick-result").textContent(),
+    /Margen sobre materiales \(\+25,01 %\): 8,71.*Mano de obra y conceptos adicionales: 40,00/,
   );
   await set("#quick-w", "1.400");
   await page.locator("#quote-mode-full").click();

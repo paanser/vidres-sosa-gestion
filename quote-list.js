@@ -13,6 +13,11 @@
       let quoteSearch = "";
       let awaitingReply = false;
       const amount = (value) => (Number.isFinite(value) ? money(value) : "—");
+      function quoteReference(q) {
+        return VSUtils.jobReference(
+          q.job && window.vidresGetJobs?.().find((job) => job.id === q.job),
+        );
+      }
       function savedQuoteRow(q) {
         const profit = profitInfo(q),
           status = q.status || "Borrador",
@@ -54,11 +59,14 @@
             )
             .filter(Boolean)
             .join(" · "),
-          detail = [q.client || "Sin cliente", description]
-            .filter(Boolean)
-            .join(" / ");
+          reference = quoteReference(q),
+          label = VSUtils.jobLabel({
+            cliente: q.client || "Sin cliente",
+            referencia: reference,
+          }),
+          detail = [label, description].filter(Boolean).join(" / ");
         return `<tr class="quote-saved" data-saved-quote="${esc(q.id)}">
-      <td class="quote-saved-client"><div class="quote-saved-detail" data-load="${esc(q.id)}" title="${esc(detail)}">${esc(detail)}</div><details class="quote-saved-options"><summary aria-label="Opciones del presupuesto ${esc(q.id)}" title="Opciones del presupuesto">···</summary><div class="quote-saved-actions"><div><button type="button" data-edit-quote="${esc(q.id)}">Editar partidas</button><button type="button" data-order-quote="${esc(q.id)}">Pedir material</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></div></details></td>
+      <td class="quote-saved-client"><div class="quote-saved-detail" data-load="${esc(q.id)}" title="${esc(detail)}">${reference ? `<span class="quote-saved-location">${esc(label)}</span>${esc(description)}` : esc(detail)}</div><details class="quote-saved-options"><summary aria-label="Opciones del presupuesto ${esc(q.id)}" title="Opciones del presupuesto">···</summary><div class="quote-saved-actions"><div><button type="button" data-edit-quote="${esc(q.id)}">Editar partidas</button><button type="button" data-order-quote="${esc(q.id)}">Pedir material</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></div></details></td>
       <td class="quote-saved-state"><span class="quote-state-icon quote-state-${state[0]}" role="img" aria-label="${esc(state[1])}" title="${esc(state[1])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/>${state[2]}</svg></span></td>
       <td><button type="button" class="quote-saved-number" data-load="${esc(q.id)}" aria-label="Abrir presupuesto ${esc(q.id)}">${esc(q.id)}</button></td>
       <td class="quote-saved-date">${esc(dateText)}</td>
@@ -89,7 +97,11 @@
             ? `<div class="quote-saved-cards">${sorted
                 .map((q) => {
                   const profit = profitInfo(q);
-                  return `<article class="quote-saved-card" data-saved-quote="${esc(q.id)}"><div><span>${esc(q.id)} · ${esc(q.client)} · ${esc(q.status || "Borrador")} · Total: ${amount(profit.totals?.total)}</span><div>${VSQuoteDocuments.profitBadge(profit)}</div></div><div class="quote-card-actions"><button type="button" data-load="${esc(q.id)}">Abrir</button><button type="button" data-order-quote="${esc(q.id)}">Pedir material</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></article>`;
+                  const label = VSUtils.jobLabel({
+                    cliente: q.client,
+                    referencia: quoteReference(q),
+                  });
+                  return `<article class="quote-saved-card" data-saved-quote="${esc(q.id)}"><div><span>${esc(q.id)} · ${esc(label)} · ${esc(q.status || "Borrador")} · Total: ${amount(profit.totals?.total)}</span><div>${VSQuoteDocuments.profitBadge(profit)}</div></div><div class="quote-card-actions"><button type="button" data-load="${esc(q.id)}">Abrir</button><button type="button" data-order-quote="${esc(q.id)}">Pedir material</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></article>`;
                 })
                 .join("")}</div>`
             : savedQuotesTable(sorted);

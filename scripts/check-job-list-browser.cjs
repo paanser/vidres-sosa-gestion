@@ -2,6 +2,9 @@ const assert = require("node:assert/strict");
 module.exports = async (page) => {
   const previousPreferences = await page.evaluate(() => ({
     order: localStorage.getItem("vidres-job-order-v1:" + VSAuth.user.id),
+    clientsView: localStorage.getItem(
+      "vidres-section-view-v1:" + VSAuth.user.id + ":clientes",
+    ),
     view: localStorage.getItem(
       "vidres-section-view-v1:" + VSAuth.user.id + ":trabajos",
     ),
@@ -12,21 +15,34 @@ module.exports = async (page) => {
       VSStorage.keys.presupuestos,
       [],
     );
-    const fixture = (id, cliente, responsable, fecha) => ({
+    const fixture = (id, cliente, responsable, fecha, referencia) => ({
       id,
       cliente: "OrdenFixture " + cliente,
       responsable,
       estado: "Pendiente",
       fecha: "2027-01-01",
       descripcion: "Prueba de orden y filtros",
+      ...(referencia ? { referencia } : {}),
       historial: fecha ? [{ de: "", a: "Pendiente", fecha }] : [],
     });
     await VSStorage.patchValues({
       [VSStorage.keys.trabajos]: [
         ...window.jobListOriginal,
         fixture("ORDER-10", "Zeta", "Pau", "2026-11-10T12:00:00Z"),
-        fixture("ORDER-2", "Ana", "Pau", "2026-11-11T12:00:00Z"),
-        fixture("ORDER-3", "Bea", "Otro", "2026-11-11T14:00:00Z"),
+        fixture(
+          "ORDER-2",
+          "Ana",
+          "Pau",
+          "2026-11-11T12:00:00Z",
+          "Hotel Mar · Hab. 204",
+        ),
+        fixture(
+          "ORDER-3",
+          "Ana",
+          "Otro",
+          "2026-11-11T14:00:00Z",
+          "Hotel Sol · Hab. 108",
+        ),
         fixture("ORDER-4", "Sin fecha", "Pau", ""),
       ],
       [VSStorage.keys.presupuestos]: [
@@ -45,6 +61,17 @@ module.exports = async (page) => {
   });
   const refs = () => page.locator(".job-ref").allTextContents();
   await page.locator("#search").fill("OrdenFixture");
+  assert.deepEqual(
+    await page.locator(".job-ref-label:visible").allTextContents(),
+    ["Hotel Sol · Hab. 108", "Hotel Mar · Hab. 204"],
+  );
+  assert.equal(
+    await page
+      .locator(".job-card:visible h3")
+      .filter({ hasText: "OrdenFixture Ana" })
+      .count(),
+    2,
+  );
   const quoteBadges = page.locator(".job-meta .job-quote-check");
   assert.equal(await quoteBadges.count(), 1);
   assert.equal(
@@ -68,6 +95,7 @@ module.exports = async (page) => {
   assert.deepEqual(await refs(), ["ORDER-2"]);
   await page.locator("[data-section-customize]").click();
   await page.locator("[data-section-view]").selectOption("compact");
+  await page.locator('[data-section-field="description"]').uncheck();
   await page.locator("[data-section-close]").click();
   assert.deepEqual(await refs(), ["ORDER-2"]);
   await page.locator('[data-filter="createdTo"]').fill("");
@@ -78,7 +106,8 @@ module.exports = async (page) => {
   assert.equal((await refs()).length, 4);
   await page.locator("#job-order").selectOption("cliente:asc");
   assert.deepEqual(await refs(), ["ORDER-2", "ORDER-3", "ORDER-4", "ORDER-10"]);
-  for (const width of [320, 768, 1280]) {
+  for (const width of [320, 390, 768, 1280]) {
+    assert.equal(await page.locator(".job-ref-label:visible").count(), 2);
     await page.setViewportSize({ width, height: 844 });
     assert.equal(
       await page.evaluate(
@@ -113,6 +142,37 @@ module.exports = async (page) => {
     ),
     "cliente:asc",
   );
+  await page.locator("#search").fill("Hab. 204");
+  assert.deepEqual(await refs(), ["ORDER-2"]);
+  await page.locator('.job-open[data-id="ORDER-2"]').click();
+  const exp = page.locator("#expediente");
+  assert.equal(
+    await exp.locator("[data-exp-work-ref]").textContent(),
+    "Hotel Mar · Hab. 204",
+  );
+  await exp.getByText("Referencia / Ubicación:", { exact: true }).waitFor();
+  await exp.locator("[data-exp-edit]").click();
+  const field = page.locator('#form [name="referencia"]');
+  assert.equal(await field.inputValue(), "Hotel Mar · Hab. 204");
+  assert.equal(await field.getAttribute("maxlength"), "120");
+  await field.fill("  Hotel Mar · Hab. 205  ");
+  await page.locator('#form button[type="submit"]').click();
+  await page.waitForFunction(
+    () =>
+      vidresGetJobs().find((j) => j.id === "ORDER-2")?.referencia ===
+      "Hotel Mar · Hab. 205",
+  );
+  if (await exp.isVisible()) await exp.locator("[data-exp-close]").click();
+  await page.evaluate(() => vidresNavigate("clientes"));
+  await page.locator("#client-search").fill("Hab. 205");
+  const client = page.locator(".client-card:visible");
+  assert.equal(await client.count(), 1);
+  await page.locator("[data-section-customize]").click();
+  await page.locator('[data-section-field="history"]').check();
+  await page.locator("[data-section-close]").click();
+  await client.getByText("Historial de trabajos (2)", { exact: true }).click();
+  assert.equal(await client.locator(".job-ref-label:visible").count(), 2);
+  await page.evaluate(() => vidresNavigate("trabajos"));
   await page
     .locator("#job-order")
     .selectOption(previousPreferences.order || "creation:desc");
@@ -123,6 +183,10 @@ module.exports = async (page) => {
     for (const [key, value] of [
       ["vidres-job-order-v1:" + VSAuth.user.id, previous.order],
       ["vidres-section-view-v1:" + VSAuth.user.id + ":trabajos", previous.view],
+      [
+        "vidres-section-view-v1:" + VSAuth.user.id + ":clientes",
+        previous.clientsView,
+      ],
     ]) {
       if (value === null) localStorage.removeItem(key);
       else localStorage.setItem(key, value);

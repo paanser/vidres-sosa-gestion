@@ -67,7 +67,7 @@
         return {
           date: p.fecha,
           supplier: p.proveedor,
-          customer: job.cliente,
+          customer: VSUtils.jobLabel(job),
           reference: p.referencia,
           type: "cut",
           jobId: job.id,

@@ -30,7 +30,7 @@
               const job = jobs.find((j) => j.id === m.trabajo);
               return (
                 '<article class="measure-card"><div><strong>' +
-                esc(job?.cliente || m.trabajo) +
+                esc(job ? VSUtils.jobLabel(job) : m.trabajo) +
                 "</strong><p>" +
                 esc(m.tipo) +
                 " · " +

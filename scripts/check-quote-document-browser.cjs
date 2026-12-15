@@ -2,6 +2,7 @@ const selectBySearch = require("./search-select-browser.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { inflateSync } = require("node:zlib");
 
 // Usa exclusivamente el Worker simulado de check-browser.cjs.
 module.exports = async function checkQuoteDocument(page, context, root) {
@@ -17,6 +18,22 @@ module.exports = async function checkQuoteDocument(page, context, root) {
     await download.saveAs(path.join(root, "test-results", filename));
     const bytes = await fs.readFile(await download.path());
     assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
+    if (filename.startsWith("presupuesto-parte-")) {
+      const pdf = bytes.toString("latin1");
+      const commands = Array.from(
+        pdf.matchAll(
+          /<<\s*\/Length (\d+)\s*\/Filter \/FlateDecode\s*>>\s*stream\r?\n/g,
+        ),
+        (stream) => {
+          const start = stream.index + stream[0].length;
+          return inflateSync(
+            bytes.subarray(start, start + Number(stream[1])),
+          ).toString("latin1");
+        },
+      ).join("\n");
+      assert.match(commands, /Parte relacionado: VS-PDF-REF/);
+      assert.match(commands, /Hab\. 204/);
+    }
     if (filename === "presupuesto-multipagina.pdf") {
       const count = /\/Count (\d+)/.exec(bytes.toString("latin1"));
       assert.ok(
@@ -360,12 +377,51 @@ module.exports = async function checkQuoteDocument(page, context, root) {
     await page.locator("#quote-client").inputValue(),
     "Cliente de ejemplo",
   );
+  await page.evaluate(async () => {
+    await VSStorage.write(VSStorage.keys.trabajos, [
+      ...vidresGetJobs(),
+      {
+        id: "VS-PDF-REF",
+        cliente: "Cliente de ejemplo",
+        referencia: "Hotel Mar · Hab. 204",
+        estado: "Pendiente",
+      },
+    ]);
+    vidresReloadData();
+    vidresNavigate("presupuestos");
+  });
+  await page.locator("#quote-new").click();
+  await selectBySearch(page, "#quote-job", "VS-PDF-REF", "Hab. 204");
+  await set("#quote-client", "Cliente de ejemplo");
+  await page.locator("#quote-add-concept").click();
+  await set('[data-field="description"]', "Oferta con parte");
+  await set('[data-field="amount"]', "75");
+  for (const mode of ["cliente", "interno"]) {
+    await page
+      .locator(mode === "cliente" ? "#quote-pdf" : "#quote-pdf-internal")
+      .click();
+    assert.match(
+      await page.locator("#quote-print .quote-doc-dates").textContent(),
+      /Parte relacionado: VS-PDF-REF · Hotel Mar · Hab\. 204/,
+    );
+    assert.equal(
+      await page.locator("#quote-print .quote-doc-client strong").textContent(),
+      "Cliente de ejemplo",
+    );
+    await downloadPDF("presupuesto-parte-" + mode + ".pdf");
+  }
   await page.evaluate(async (original) => {
+    await VSStorage.write(
+      VSStorage.keys.trabajos,
+      vidresGetJobs().filter((job) => job.id !== "VS-PDF-REF"),
+    );
     await VSStorage.write("vs-config-v1", original.config);
     await VSStorage.write("vidres-clientes-v1", original.clients);
     vidresReloadData();
     vidresNavigate("inicio");
   }, original);
+  await page.reload();
+  await page.locator("#title").filter({ hasText: "Inicio" }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   console.log(
     "PASS PDF: ficha de cliente, datos rápidos, logo, columnas ocultas sin filtrar datos, totales, guardado/reapertura/duplicado, multipágina y móvil",

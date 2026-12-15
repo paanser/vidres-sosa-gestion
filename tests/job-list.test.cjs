@@ -1,10 +1,27 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { jobCreatedDate, jobMatchesCreation, sortJobs } = require("../utils.js");
+const {
+  jobCreatedDate,
+  jobMatchesCreation,
+  sortJobs,
+  jobReference,
+  jobLabel,
+} = require("../utils.js");
 const job = (id, date, fields = {}) => ({
   id,
   historial: date ? [{ de: "", a: "Pendiente", fecha: date }] : [],
   ...fields,
+});
+test("la etiqueta del parte añade una referencia limpia y respeta los partes antiguos", () => {
+  const cliente = "Rentalmar";
+  for (const referencia of [undefined, "", "   "]) {
+    assert.equal(jobReference({ referencia }), "");
+    assert.equal(jobLabel({ cliente, referencia }), cliente);
+  }
+  const registro = { cliente, referencia: "  Hotel Mar · Hab. 204  " };
+  assert.equal(jobReference(registro), "Hotel Mar · Hab. 204");
+  assert.equal(jobLabel(registro), "Rentalmar · Hotel Mar · Hab. 204");
+  assert.equal(registro.cliente, cliente);
 });
 test("creación usa el alta original y no la cita ni cambios posteriores", () => {
   const j = job("A", "2026-11-10T12:00:00Z", { fecha: "2027-01-01" });

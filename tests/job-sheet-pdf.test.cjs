@@ -24,6 +24,18 @@ test("La hoja normal es A4 de una página, con contacto y sin costes internos", 
   assert.ok(doc.output("arraybuffer").byteLength > 1000);
 });
 
+test("la hoja de visita identifica la ubicación cuando está informada", () => {
+  const commands = (job) => build(job).internal.pages.flat().join("\n");
+  const job = { id: "VS-REF", cliente: "Rentalmar" };
+  const sheet = commands({ ...job, referencia: " Hotel Mar · Hab. 204 " });
+  assert.match(sheet, /Referencia \/ Ubicación/);
+  assert.match(sheet, /Hotel Mar · Hab\. 204/);
+  for (const referencia of [undefined, "  "])
+    assert.doesNotMatch(
+      commands({ ...job, referencia }),
+      /Referencia \/ Ubicación/,
+    );
+});
 test("Los textos largos continúan sin perder el final y reservan cuadrícula", () => {
   const doc = build({
     id: "VS-LARGO",

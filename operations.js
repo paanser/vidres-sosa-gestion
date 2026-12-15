@@ -74,7 +74,7 @@
             (j) => j.fecha === date && (!person || j.responsable === person),
           )
           .sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99"));
-        return `<section><h3>${esc(d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }))}</h3>${items.map((j) => `<article>${button("job", `${esc(j.hora || "Sin hora")} · ${esc(j.cliente)}`, j.id)}<p>${esc(j.responsable || "Sin responsable")} · ${esc(j.descripcion || VSUtils.jobStatusLabel(j.estado))}${j.duracion ? ` · ${esc(j.duracion)} min` : ""}</p>${all.some((b) => overlaps(j, b)) ? '<strong class="operations-warning">Horario solapado</strong>' : ""}${!j.hora || !j.duracion ? "<small>Falta hora o duración para comprobar conflictos</small>" : ""}</article>`).join("") || '<p class="muted">Sin trabajos</p>'}</section>`;
+        return `<section><h3>${esc(d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }))}</h3>${items.map((j) => `<article>${button("job", `${esc(j.hora || "Sin hora")} · ${esc(VSUtils.jobLabel(j))}`, j.id)}<p>${esc(j.responsable || "Sin responsable")} · ${esc(j.descripcion || VSUtils.jobStatusLabel(j.estado))}${j.duracion ? ` · ${esc(j.duracion)} min` : ""}</p>${all.some((b) => overlaps(j, b)) ? '<strong class="operations-warning">Horario solapado</strong>' : ""}${!j.hora || !j.duracion ? "<small>Falta hora o duración para comprobar conflictos</small>" : ""}</article>`).join("") || '<p class="muted">Sin trabajos</p>'}</section>`;
       },
     ).join("")}</div>`;
   }
@@ -92,7 +92,8 @@
       .filter((j) => !j.archivadoEn && j.estado !== "Finalizado")
       .flatMap((j) =>
         alerts(j, today()).map(
-          (a) => `<li>${button("job", esc(j.cliente), j.id)} ${esc(a)}</li>`,
+          (a) =>
+            `<li>${button("job", esc(VSUtils.jobLabel(j)), j.id)} ${esc(a)}</li>`,
         ),
       );
     return items.length
@@ -106,7 +107,7 @@
     selected = id;
     const o = j.operativa || {},
       f = finances(o);
-    const host = header(`${j.cliente} · ${j.id}`);
+    const host = header(`${VSUtils.jobLabel(j)} · ${j.id}`);
     host.innerHTML = `<div class="operations-actions">${embedded ? "" : button("overview", "Agenda y avisos")}${button("schedule", "Planificar visita o montaje")}${button("template", "Guardar como plantilla")}</div>
       <section data-op-section="pedidos"><h3>Pedidos a proveedores</h3><p>Las medidas de corte se copian de las piezas del expediente, sin redondeo de facturación. Revisa medidas, acabados y croquis antes de enviar.</p>${(o.pedidos || []).map((p) => `<article class="operations-card"><strong>${esc(p.proveedor)} · ${esc(p.referencia || "Sin referencia")}</strong><p>Pedido: ${esc(p.fecha)} · Entrega: ${esc(p.entrega || "Sin fecha")}</p><p>${p.piezas.reduce((s, x) => s + x.recibidas, 0)} de ${p.piezas.reduce((s, x) => s + x.cantidad, 0)} piezas recibidas</p>${button("order-pdf", "Hoja de pedido PDF", p.id)}${button("receive", "Registrar recepción", p.id)}${button("edit-order", "Editar entrega y referencia", p.id)}</article>`).join("") || '<p class="muted">Sin pedidos registrados.</p>'}${button("order", "+ Pedido desde medidas")}</section>
       <section data-op-section="cobros"><h3>Importe y cobros</h3><p>Importes con IVA. Saldo pendiente: <strong>${money(f.balance)}</strong> · Cobrado: ${money(f.paid)}</p>${form("sale", input("venta", "Importe acordado con IVA (€)", "number", o.venta ?? "", 'min="0" max="1000000000" step="0.01" required'))}${ledger(o.pagos, "payment", "Registrar anticipo o pago")}</section>
@@ -240,7 +241,7 @@
   }
   function scheduleForm() {
     const j = job(selected);
-    header("Planificar · " + j.cliente).innerHTML = form(
+    header("Planificar · " + VSUtils.jobLabel(j)).innerHTML = form(
       "schedule",
       input("fecha", "Fecha", "date", j.fecha || "", "required") +
         input("hora", "Hora", "time", j.hora || "", "required") +
@@ -349,7 +350,7 @@
     doc.setFontSize(10);
     doc.text(
       doc.splitTextToSize(
-        `${j.id} · ${j.cliente}\n${j.direccion || ""}\n${j.telefono || ""}`,
+        `${j.id} · ${VSUtils.jobLabel(j)}\n${j.direccion || ""}\n${j.telefono || ""}`,
         180,
       ),
       14,

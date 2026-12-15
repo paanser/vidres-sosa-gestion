@@ -273,7 +273,12 @@
           name +
           '"></use></svg>'
         : "";
+  const jobReference = (job) => String(job?.referencia || "").trim();
+  const jobLabel = (job) =>
+    [String(job?.cliente || ""), jobReference(job)].filter(Boolean).join(" · ");
   const api = {
+    jobReference,
+    jobLabel,
     icon,
     energyMoney,
     energyRate,
@@ -847,9 +852,12 @@ if (typeof document !== "undefined") {
       button.disabled = select.disabled;
     },
     jobOption(job, selected = "") {
-      const { esc } = VSUtils;
+      const { esc, jobLabel, jobReference } = VSUtils;
       const detail = [job.direccion, job.poblacion].filter(Boolean).join(" · ");
-      return `<option value="${esc(job.id)}" data-search-detail="${esc(detail)}" data-search-text="${esc(job.descripcion)}" ${job.id === selected ? "selected" : ""}>${esc(job.id)} · ${esc(job.cliente)}</option>`;
+      const search = [jobReference(job), job.descripcion]
+        .filter(Boolean)
+        .join(" ");
+      return `<option value="${esc(job.id)}" data-search-detail="${esc(detail)}" data-search-text="${esc(search)}" ${job.id === selected ? "selected" : ""}>${esc(job.id)} · ${esc(jobLabel(job))}</option>`;
     },
   };
 }

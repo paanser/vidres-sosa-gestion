@@ -7,6 +7,7 @@
   const body = dialog.querySelector("#exp-body"),
     clientName = dialog.querySelector("[data-exp-client]"),
     jobReference = dialog.querySelector("[data-exp-reference]"),
+    workReference = dialog.querySelector("[data-exp-work-ref]"),
     moreButton = dialog.querySelector("[data-exp-more]"),
     moreActions = dialog.querySelector("#exp-more-actions"),
     tabList = dialog.querySelector(".exp-tabs"),
@@ -1132,7 +1133,13 @@
         "direccion",
         [job.direccion, job.poblacion].filter(Boolean).join(", "),
       ) +
-      field("Trabajo (editable)", "trabajo", job.descripcion) +
+      field(
+        "Trabajo (editable)",
+        "trabajo",
+        [VSUtils.jobReference(job), job.descripcion]
+          .filter(Boolean)
+          .join(" · "),
+      ) +
       '<label style="display:grid;gap:5px;margin:12px 0">Responsabilidad por rotura<select name="rotura"><option value="evaluar">Evaluar según causa acreditada</option><option value="empresa">Vidres Sosa: daños imputables</option><option value="preexistentes">Considerar defectos preexistentes</option></select></label>' +
       '<label style="display:grid;gap:5px;margin:12px 0">Daños a elementos existentes<select name="danos"><option value="preexistentes">Riesgos preexistentes informados</option><option value="evaluar">Evaluar según causa acreditada</option><option value="empresa">Vidres Sosa: daños imputables</option></select></label>' +
       '<label style="display:grid;gap:5px;margin:12px 0">Observaciones<textarea name="observaciones" maxlength="1200" rows="3"></textarea></label>' +
@@ -1559,6 +1566,9 @@
     }
     clientName.textContent = j.cliente;
     jobReference.textContent = j.id;
+    const reference = VSUtils.jobReference(j);
+    workReference.textContent = reference;
+    workReference.hidden = !reference;
     window.VSOperations?.unmount();
     tabs.forEach((button) => {
       const selected = button.dataset.expTab === tab;
@@ -1613,6 +1623,7 @@
             <section class="exp-section">
               <h3>Descripción del trabajo</h3>
               <p>${esc(j.descripcion)}</p>
+              ${reference ? `<p><strong>Referencia / Ubicación:</strong> ${esc(reference)}</p>` : ""}
               ${summaryLocation(j)}
             </section>
             ${quoteSummary(j.id)}

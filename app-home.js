@@ -70,7 +70,7 @@
           .join(" · ");
         return `<button type="button" class="cal-agenda-item" data-id="${esc(job.id)}">
           <span class="cal-agenda-job">
-            <strong>${esc(job.cliente)}</strong>
+            <strong>${esc(VSUtils.jobLabel(job))}</strong>
             <span class="muted">${esc(timing)}</span>
             <span>${esc(job.descripcion)}</span>
           </span>
@@ -113,11 +113,15 @@
               '<button type="button" class="cal-job" data-id="' +
               esc(j.id) +
               '" title="' +
-              esc(j.descripcion) +
+              esc(
+                [VSUtils.jobLabel(j), j.descripcion]
+                  .filter(Boolean)
+                  .join(" · "),
+              ) +
               '">' +
               esc(
                 (j.hora ? j.hora + " · " : "") +
-                  j.cliente +
+                  VSUtils.jobLabel(j) +
                   (j.duracion ? " (" + j.duracion + " min)" : ""),
               ) +
               " · " +
@@ -251,7 +255,7 @@
                     '<button type="button" class="home-job" data-id="' +
                     esc(j.id) +
                     '"><span><strong>' +
-                    esc(j.cliente) +
+                    esc(VSUtils.jobLabel(j)) +
                     "</strong><span>" +
                     esc(j.descripcion) +
                     "</span></span><span>" +

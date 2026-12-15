@@ -115,6 +115,8 @@
     doc.setProperties({ title: "Hoja de visita · " + text(job.id) });
     header();
     field("Cliente", job.cliente || client.nombre);
+    const reference = text(job.referencia).trim();
+    if (reference) field("Referencia / Ubicación", reference);
     field("Teléfono", job.telefono || client.telefono);
     field("Dirección", job.direccion || client.direccion);
     field("Población", job.poblacion || client.poblacion);

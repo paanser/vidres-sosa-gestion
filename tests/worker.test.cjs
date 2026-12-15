@@ -66,6 +66,16 @@ const job = {
   estado: "Pendiente",
   fecha: "",
 };
+test("los partes admiten una referencia opcional de hasta 120 caracteres", async () => {
+  const { validateValues } = await import("../worker/data.js");
+  const key = "vidres-sosa-demo-v01";
+  const validate = (j) => validateValues({ [key]: [j] })[key][0];
+  assert.equal(Object.hasOwn(validate(job), "referencia"), false);
+  for (const referencia of ["", "Hotel Mar · Hab. 204", "X".repeat(120)])
+    assert.equal(validate({ ...job, referencia }).referencia, referencia);
+  for (const referencia of ["X".repeat(121), 204, {}, null])
+    assert.throws(() => validate({ ...job, referencia }), /Texto no válido/);
+});
 test("login acepta los cambios del disparador de sesión en el contador D1", async () => {
   const env = setup();
   const batch = env.DB.batch.bind(env.DB);

@@ -16,9 +16,9 @@
       .toLowerCase();
   function source(record, kind) {
     if (kind === "quote" && record.job) {
-      const job = VSStorage.read(VSStorage.keys.trabajos, []).find(
-        (j) => j.id === record.job,
-      );
+      const job = (
+        window.vidresGetJobs?.() || VSStorage.read(VSStorage.keys.trabajos, [])
+      ).find((j) => j.id === record.job);
       if (job) return { record: job, kind: "job" };
     }
     return { record, kind };
@@ -51,6 +51,7 @@
       record.id,
       record.cliente,
       record.client,
+      query && VSUtils.jobReference(source(record, kind).record),
       date,
       date.slice(0, 10).split("-").reverse().join("/"),
       record.estado,

@@ -443,6 +443,12 @@
               autocomplete="organization" /></label
           ><datalist id="known-clients"></datalist>
           <label
+            >Referencia / Ubicación (opcional)<input
+              name="referencia"
+              maxlength="120"
+              placeholder="Ej. Hotel X · Hab. 204, Nave 3..."
+          /></label>
+          <label
             >Dirección de medidas<input name="direccion" maxlength="180"
           /></label>
           <label
@@ -898,6 +904,7 @@
               Expediente de trabajo <span data-exp-reference></span>
             </p>
             <h2 id="exp-title"><span data-exp-client></span></h2>
+            <p class="exp-subtitle" data-exp-work-ref hidden></p>
           </div>
           <div class="exp-header-actions">
             <button type="button" data-exp-edit class="primary">
@@ -1312,8 +1319,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261215-editor-aluminio-compacto"></script>
-    <script src="pwa.js?v=20261215-editor-aluminio-compacto"></script>
-    <script src="loader.js?v=20261215-editor-aluminio-compacto"></script>
+    <script src="auth.js?v=20261215-identificador-partes"></script>
+    <script src="pwa.js?v=20261215-identificador-partes"></script>
+    <script src="loader.js?v=20261215-identificador-partes"></script>
   </body>
 </html>

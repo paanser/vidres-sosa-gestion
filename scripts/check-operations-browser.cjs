@@ -14,6 +14,7 @@ module.exports = async (page, context, root) => {
     values[keys.trabajos].push({
       id: "VS-OPS",
       cliente: "Obra de prueba",
+      referencia: "Portal norte · Local 2",
       descripcion: "Sustitución de templado",
       estado: "Para instalar",
       responsable: "Pau",
@@ -60,9 +61,24 @@ module.exports = async (page, context, root) => {
     });
     await VSStorage.replaceValues(values);
     vidresReloadData();
-    VSOperations.open("VS-OPS");
+    VSOperations.open();
   });
   const dialog = page.locator("#operations-dialog");
+  await dialog
+    .locator(".operations-alerts")
+    .getByRole("button", { name: /Portal norte · Local 2/ })
+    .waitFor();
+  await dialog.locator('[name="week"]').fill("2026-11-13");
+  await dialog.locator('[name="week"]').dispatchEvent("change");
+  await dialog
+    .locator("#operations-agenda")
+    .getByRole("button", { name: /Portal norte · Local 2/ })
+    .click();
+  await dialog
+    .getByRole("heading", {
+      name: /Obra de prueba · Portal norte · Local 2 · VS-OPS/,
+    })
+    .waitFor();
   const submit = async () => {
     await dialog.locator('form button[type="submit"]').click();
     await dialog

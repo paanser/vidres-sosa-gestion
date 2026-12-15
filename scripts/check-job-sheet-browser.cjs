@@ -37,7 +37,12 @@ module.exports = async function checkJobSheetPhotos(page) {
       const second = "VS-PRUEBA-HOJA-2";
       await VSStorage.write(VSStorage.keys.trabajos, [
         ...vidresGetJobs(),
-        { ...currentJob, id: second, cliente: "Hoja sin fotos de medidas" },
+        {
+          ...currentJob,
+          id: second,
+          cliente: "Hoja sin fotos de medidas",
+          referencia: "Hotel Mar · Hab. 204",
+        },
       ]);
       vidresReloadData();
 
@@ -449,7 +454,9 @@ module.exports = async function checkJobSheetPhotos(page) {
     false,
     "Con cero fotos no hay paso de opciones",
   );
-  assert.doesNotMatch(pageCommands(await savePdf()), /Foto de medidas/);
+  const secondSheet = pageCommands(await savePdf());
+  assert.doesNotMatch(secondSheet, /Foto de medidas/);
+  assert.match(secondSheet, /Hotel Mar · Hab\. 204/);
 
   await chooseJob(ids.first);
   await page.evaluate(async (ids) => {

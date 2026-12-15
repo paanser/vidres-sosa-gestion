@@ -175,7 +175,7 @@ window.vidresAppReady = (async () => {
             "<tr><td>" +
             esc(j.id) +
             "</td><td>" +
-            esc(j.cliente) +
+            esc(VSUtils.jobLabel(j)) +
             "</td><td>" +
             esc(j.descripcion) +
             "</td><td>" +
@@ -283,6 +283,9 @@ window.vidresAppReady = (async () => {
             "</div><h3>" +
             esc(j.cliente) +
             "</h3>" +
+            (VSUtils.jobReference(j)
+              ? `<div class="job-ref-label">${esc(VSUtils.jobReference(j))}</div>`
+              : "") +
             VSMilestones.badges(j) +
             "<p>" +
             esc(j.descripcion) +
@@ -451,7 +454,7 @@ window.vidresAppReady = (async () => {
     ];
     $("#client-count").textContent = clientCountLabel(list.length);
     return (
-      '<div class="client-search-row"><div class="client-search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="client-search" type="search" aria-label="Buscar clientes" placeholder="Nombre, dirección o teléfono" aria-controls="client-results" autocomplete="off"></div></div><div id="client-results">' +
+      '<div class="client-search-row"><div class="client-search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="client-search" type="search" aria-label="Buscar clientes" placeholder="Nombre, referencia, dirección o teléfono" aria-controls="client-results" autocomplete="off"></div></div><div id="client-results">' +
       (!list.length
         ? '<div class="empty-state">Todavía no hay clientes. Añade una ficha para empezar.</div>'
         : list
@@ -477,6 +480,7 @@ window.vidresAppReady = (async () => {
                       c.telefono,
                       c.email,
                       ...items.flatMap((j) => [
+                        j.referencia,
                         j.direccion,
                         j.telefono,
                         j.descripcion,
@@ -927,6 +931,7 @@ window.vidresAppReady = (async () => {
             j.fecha,
             (j.fecha || "").split("-").reverse().join("/"),
             j.cliente,
+            j.referencia,
             j.descripcion,
             j.direccion,
             j.poblacion,
@@ -1040,7 +1045,11 @@ window.vidresAppReady = (async () => {
       return;
     } else if (page === "presupuestos") {
       window.vidresQuoteJobs = () =>
-        jobs.map((j) => ({ id: j.id, cliente: j.cliente }));
+        jobs.map((j) => ({
+          id: j.id,
+          cliente: j.cliente,
+          referencia: VSUtils.jobReference(j),
+        }));
       window.vidresQuoteRender?.();
       return;
     } else {
@@ -1369,6 +1378,7 @@ window.vidresAppReady = (async () => {
       if (!job) return;
       for (const key of [
         "cliente",
+        "referencia",
         "descripcion",
         "direccion",
         "poblacion",
@@ -1383,6 +1393,7 @@ window.vidresAppReady = (async () => {
       form.elements["tipoCliente"].value = job.tipoCliente || "Particular";
     } else {
       form.elements.cliente.value = prefill.cliente || "";
+      form.elements.referencia.value = prefill.referencia || "";
       form.elements.descripcion.value = prefill.descripcion || "";
       syncClientAddress();
     }
@@ -2258,6 +2269,7 @@ window.vidresAppReady = (async () => {
         values = Object.fromEntries(
           [
             "cliente",
+            "referencia",
             "descripcion",
             "direccion",
             "poblacion",

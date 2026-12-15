@@ -14,6 +14,12 @@ module.exports = async (page, context, root) => {
     };
     localStorage.removeItem(key);
     await VSStorage.updateValues((values) => {
+      values[VSStorage.keys.trabajos].push({
+        id: "VS-VISTA-REF",
+        cliente: "Cliente de vistas",
+        referencia: "Edificio Ámbar · Hab. 204",
+        estado: "Pendiente",
+      });
       values[VSStorage.keys.presupuestos].push(
         ...["Borrador", "Enviado", "Aceptado", "Rechazado"].map(
           (status, i) => ({
@@ -21,6 +27,7 @@ module.exports = async (page, context, root) => {
             client: "Cliente de vistas",
             date: i < 2 ? "2026-11-14" : "2026-11-13",
             status,
+            ...(i === 0 ? { job: "VS-VISTA-REF" } : {}),
             ...(i === 3
               ? { pricing: { priceMode: "fixed", fixedPrice: 10 } }
               : {}),
@@ -40,6 +47,7 @@ module.exports = async (page, context, root) => {
         ),
       );
     });
+    vidresReloadData();
     vidresNavigate("presupuestos");
     return previous;
   });
@@ -214,11 +222,24 @@ module.exports = async (page, context, root) => {
     await page.locator("[data-section-view]").selectOption(view);
     await page.locator("[data-section-close]").click();
   };
-  for (const width of [390, 1440]) {
+  for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const view of ["cards", "compact"]) {
       await choose(view);
       assert.equal(await page.locator("[data-saved-quote]:visible").count(), 4);
+      const linked = page.locator('[data-saved-quote="VISTA-2"]');
+      assert.match(
+        await linked.textContent(),
+        /Cliente de vistas · Edificio Ámbar · Hab\. 204/,
+      );
+      await page.locator("#quote-search").fill("edificio ambar");
+      assert.deepEqual(
+        await page
+          .locator("[data-saved-quote]:visible")
+          .evaluateAll((rows) => rows.map((row) => row.dataset.savedQuote)),
+        ["VISTA-2"],
+      );
+      await page.locator("#quote-search").fill("Cliente de vistas");
       assert.equal(
         await page.locator(".quote-saved-table").count(),
         view === "compact" ? 1 : 0,
@@ -285,7 +306,13 @@ module.exports = async (page, context, root) => {
     const key = "vidres-section-view-v1:" + VSAuth.user.id + ":presupuestos";
     if (previous.preference === null) localStorage.removeItem(key);
     else localStorage.setItem(key, previous.preference);
-    await VSStorage.write(VSStorage.keys.presupuestos, previous.quotes);
+    await VSStorage.patchValues({
+      [VSStorage.keys.presupuestos]: previous.quotes,
+      [VSStorage.keys.trabajos]: vidresGetJobs().filter(
+        (j) => j.id !== "VS-VISTA-REF",
+      ),
+    });
+    vidresReloadData();
     vidresNavigate("presupuestos");
   }, original);
   await page.locator("#quote-search").fill("");

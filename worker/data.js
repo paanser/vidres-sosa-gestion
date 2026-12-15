@@ -285,6 +285,7 @@ export function validateValues(values) {
     if (typeof j.estado === "string" && Object.hasOwn(legacyStatuses, j.estado))
       j.estado = legacyStatuses[j.estado];
     text(j.cliente, 100, 1);
+    if (Object.hasOwn(j, "referencia")) text(j.referencia, 120);
     validateOperations(j);
     strings(j, {
       descripcion: 180,

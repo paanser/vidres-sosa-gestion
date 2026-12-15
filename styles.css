@@ -7348,7 +7348,7 @@ select[name="estado"]:has(option:nth-child(6):checked) {
 
 .quote-mode-switch {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
   padding: 0.3rem;
   border-radius: var(--vs-radius-12);
@@ -7370,6 +7370,231 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   background: var(--vs-green);
   color: #fff;
   border-color: var(--vs-green);
+}
+
+.quote-compact-editor {
+  display: grid;
+  gap: var(--vs-space-12);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quote-compact-editor .quote-mode-switch {
+  margin: 0;
+}
+.quote-compact-editor [hidden] {
+  display: none !important;
+}
+.quote-compact-editor
+  :is(.quote-compact-panel, .quote-compact-card, .quote-compact-footer) {
+  min-width: 0;
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-12);
+}
+.quote-compact-editor .quote-compact-panel > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  min-height: 44px;
+  cursor: pointer;
+  line-height: 24px;
+}
+.quote-compact-editor .quote-compact-panel > summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.quote-compact-editor .quote-compact-panel[open] > summary::before {
+  transform: rotate(45deg);
+}
+.quote-compact-editor .quote-compact-panel > summary strong {
+  flex: none;
+}
+.quote-compact-editor .quote-compact-panel > summary span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #435b4c;
+}
+.quote-compact-editor .quote-compact-panel-body,
+.quote-compact-editor .quote-compact-card-body,
+.quote-compact-editor .quote-compact-footer {
+  padding: clamp(8px, 2vw, 16px);
+}
+.quote-compact-editor .quote-compact-cards {
+  display: grid;
+  gap: var(--vs-space-8);
+}
+.quote-compact-editor .quote-compact-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  min-width: 0;
+}
+.quote-compact-editor .quote-compact-card-head > img {
+  inline-size: 40px;
+  block-size: 40px;
+  flex: 0 0 40px;
+  object-fit: cover;
+  border-radius: var(--vs-radius-8);
+  margin: 0;
+}
+.quote-compact-editor
+  .quote-compact-card-head:has([aria-expanded="true"])
+  > img {
+  display: none;
+}
+.quote-compact-editor .quote-compact-card-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.quote-compact-editor .quote-compact-card-summary small {
+  display: block;
+  color: #435b4c;
+}
+.quote-compact-editor .quote-compact-card-summary > span:first-child {
+  min-width: 0;
+}
+.quote-compact-editor .quote-compact-card-summary > span:first-child > * {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.quote-compact-editor .quote-compact-card-price {
+  text-align: end;
+}
+.quote-compact-editor .quote-compact-card-body {
+  border-top: 1px solid var(--vs-border);
+  background: var(--vs-surface-subtle);
+}
+.quote-compact-editor .quote-line {
+  padding: clamp(8px, 1.5vw, 14px);
+  margin: 0 0 8px;
+  min-width: 0;
+}
+.quote-compact-editor .quote-line-head {
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+}
+.quote-compact-editor .quote-aluminum-glass {
+  margin-inline-start: 0;
+}
+.quote-compact-editor .quote-aluminum-drawing {
+  max-height: 100px;
+}
+.quote-compact-editor .quote-fields,
+.quote-compact-editor .quote-line-head {
+  gap: 8px;
+}
+.quote-compact-editor .quote-fields > *,
+.quote-compact-editor .quote-line fieldset {
+  min-width: 0;
+}
+.quote-compact-editor .quote-measure-inputs .quote-fields.quote-dimensions,
+.quote-compact-editor .quote-compact-aluminum-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.quote-compact-editor .quote-fields.quote-glass-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.quote-compact-editor .quote-dimensions .quote-key-field:last-child {
+  grid-column: auto;
+}
+.quote-compact-editor .quote-measure-inputs {
+  padding: 6px 8px;
+}
+.quote-compact-editor .quote-measure-inputs .quote-field-hint {
+  display: none;
+}
+.quote-compact-editor .quote-compact-aluminum-description {
+  grid-column: 1 / -1;
+}
+.quote-compact-editor .quote-aluminum-result {
+  padding: 0;
+  margin: 8px 0 0;
+}
+.quote-compact-editor .quote-compact-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  border-inline-start: 3px solid var(--vs-green);
+  padding-inline-start: 10px;
+}
+.quote-compact-editor .quote-compact-notice p {
+  margin: 0;
+}
+.quote-compact-editor .quote-compact-footer {
+  background: var(--vs-surface-accent);
+}
+.quote-compact-editor .quote-compact-footer .quote-summary-rows {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.quote-compact-editor .quote-compact-footer .quote-summary-rows > div {
+  display: block;
+}
+.quote-compact-editor .quote-compact-footer .quote-summary-rows dd {
+  text-align: start;
+}
+.quote-compact-editor .quote-compact-footer .quote-toolbar {
+  margin: 10px 0 0;
+  gap: 8px;
+}
+.quote-compact-editor button,
+.quote-compact-editor :is(input:not([type="checkbox"]), select, textarea) {
+  min-height: 44px;
+  max-width: 100%;
+}
+.quote-compact-editor
+  :is(
+    .quote-compact-card,
+    .quote-compact-notice,
+    .quote-compact-panel-body,
+    .quote-add-actions
+  )
+  button:not(.select-search-trigger, .primary) {
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface);
+  color: #234b39;
+  padding: 6px 10px;
+  font-weight: 650;
+}
+.quote-compact-editor :focus-visible {
+  outline: 2px solid #16634b;
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .quote-compact-editor .quote-compact-card-summary {
+    display: block;
+  }
+  .quote-compact-editor .quote-compact-card-price {
+    display: block;
+    text-align: start;
+  }
+  .quote-compact-editor .quote-compact-card-price small {
+    display: inline;
+  }
+  .quote-compact-editor .quote-compact-footer .quote-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quote-compact-editor .quote-compact-footer #quote-save {
+    grid-column: 1 / -1;
+  }
 }
 
 .quick-hidden-notice {

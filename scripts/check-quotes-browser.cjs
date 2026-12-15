@@ -910,6 +910,10 @@ module.exports = async function checkQuotes(page, context, root) {
     await page.locator("#quote-mode-full").getAttribute("aria-pressed"),
     "false",
   );
+  assert.deepEqual(
+    await page.locator(".quote-mode-switch button").allTextContents(),
+    ["Vidrio", "Aluminio + Vidrio", "Completo"],
+  );
   await set("#quick-client", "Cliente rápido reversible");
   await set("#quick-w", "1.200");
   await set("#quick-h", "0.800");
@@ -932,6 +936,26 @@ module.exports = async function checkQuotes(page, context, root) {
     ),
     true,
   );
+
+  const beforeCompact = await page.locator(".quote-grand-total").textContent();
+  await page.locator("#quote-mode-aluminum").click();
+  assert.deepEqual(
+    await page
+      .locator(".quote-mode-switch [aria-pressed=true]")
+      .allTextContents(),
+    ["Aluminio + Vidrio"],
+  );
+  assert.equal(
+    await page.locator(".quote-grand-total").textContent(),
+    beforeCompact,
+  );
+  assert.equal(
+    await page.locator('.quote-line [data-field="w"]').inputValue(),
+    "1.200",
+  );
+  await page.locator("#quote-mode-quick").click();
+  assert.equal(await page.locator("#quick-glass").inputValue(), quickTariffId);
+  assert.equal(await page.locator('[data-quick-edge="top"]').isChecked(), true);
 
   // 1. Rápido -> Completo sin guardar ni crear "Sin cliente".
   await page.locator("#quick-to-full").click();

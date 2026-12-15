@@ -451,6 +451,7 @@ async function checkLinkedGlass(page, drawing) {
   assert.equal(saved.lines[2].tariff, "mapfre-2026-A2T");
   await page.evaluate((id) => vidresQuoteOpenSaved(id), id);
   assert.equal(await linked.count(), 2);
+  await checkCompactAluminum(page, saved, integratedTotal);
   const expected = await page.evaluate((q) => {
     const breakdown = VSCalculations.quoteDetails(q);
     const group = VSCalculations.aluminumGroups(
@@ -584,6 +585,191 @@ async function checkLinkedGlass(page, drawing) {
   await page.evaluate(() => vidresNavigate("inicio"));
   console.log(
     "PASS aluminio integrado: alta, vínculo y desvínculo, MAPFRE, móvil, Rápido/Completo, guardado, PDF, WhatsApp y eliminación",
+  );
+}
+
+async function checkCompactAluminum(page, saved, integratedTotal) {
+  const viewport = page.viewportSize();
+  await page.locator("#quote-mode-aluminum").click();
+  const compact = page.locator(".quote-compact-editor");
+  const cards = compact.locator("[data-compact-card]");
+  const opened = compact.locator("[data-compact-edit][aria-expanded=true]");
+  const aluminum = cards.first();
+  assert.equal(await cards.count(), 1);
+  assert.equal(await opened.count(), 1);
+  assert.equal(await compact.locator(".quote-line .quote-line").count(), 0);
+  assert.equal(await aluminum.locator(".quote-aluminum-glass").count(), 2);
+  assert.match(
+    await compact.locator(".quote-compact-notice").textContent(),
+    /MAPFRE.*Completo/,
+  );
+  assert.equal(
+    await compact.locator(".quote-grand-total").textContent(),
+    integratedTotal,
+  );
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      `Desbordamiento a ${width}px`,
+    );
+    const edit = await aluminum.locator("[data-compact-edit]").boundingBox();
+    assert.ok(edit && edit.height >= 44);
+  }
+  await page.setViewportSize(viewport);
+  const description = aluminum.locator(
+    '.quote-aluminum [data-field="description"]',
+  );
+  await description.evaluate((field) => {
+    field.focus();
+    field.setSelectionRange(6, 6);
+  });
+  await page.keyboard.type("X");
+  assert.deepEqual(
+    await description.evaluate((field) => [
+      document.activeElement === field,
+      field.selectionStart,
+    ]),
+    [true, 7],
+  );
+  assert.equal(await opened.count(), 1);
+  await page.keyboard.press("Backspace");
+  assert.equal(await description.inputValue(), saved.lines[1].description);
+  const advanced = aluminum
+    .locator(".quote-aluminum-glass [data-compact-options]")
+    .first();
+  await advanced.locator(":scope > summary").click();
+  assert.equal(
+    await advanced.locator('[data-field="extraDescription"]').inputValue(),
+    saved.lines[0].extraDescription,
+  );
+  await advanced.locator(":scope > summary").click();
+
+  await compact.locator("#quote-add-aluminum").click();
+  assert.equal(await cards.count(), 2);
+  assert.equal(await opened.count(), 1);
+  assert.equal(await cards.first().locator("img").first().isVisible(), true);
+  const second = cards.last();
+  const editFirst = aluminum.locator("[data-compact-edit]");
+  await editFirst.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await opened.count(), 1);
+  assert.equal(await editFirst.getAttribute("aria-expanded"), "true");
+  await compact.locator("#quote-save").click();
+  assert.equal(
+    await second.locator("[data-compact-edit]").getAttribute("aria-expanded"),
+    "true",
+  );
+  assert.equal(
+    await second
+      .locator('[data-field="description"]')
+      .evaluate((field) => field === document.activeElement),
+    true,
+  );
+  await second.locator("[data-remove]").click();
+
+  assert.equal(await editFirst.getAttribute("aria-expanded"), "true");
+  await aluminum.locator("[data-add-aluminum-glass]").click();
+  const thirdGlass = aluminum.locator(".quote-aluminum-glass").last();
+  assert.equal(await aluminum.locator(".quote-aluminum-glass").count(), 3);
+  assert.equal(
+    await thirdGlass
+      .locator('[data-field="w"]')
+      .evaluate((field) => field === document.activeElement),
+    true,
+  );
+  await thirdGlass.locator("[data-remove]").click();
+  await compact.locator("#quote-add").click();
+  const singleGlass = cards.last();
+  assert.match(await singleGlass.textContent(), /Vidrio suelto/);
+  await singleGlass
+    .locator('[data-field="glass"]')
+    .fill("Vidrio manual temporal 6 mm");
+  await singleGlass.locator('[data-field="price"]').click();
+  assert.equal(
+    await singleGlass
+      .locator('[data-field="price"]')
+      .evaluate((field) => field === document.activeElement),
+    true,
+  );
+  await singleGlass.locator("[data-remove]").click();
+
+  const client = compact.locator("#quote-compact-client");
+  await client.locator(":scope > summary").click();
+  await client.locator("#quote-compact-vat").fill("0");
+  assert.equal(
+    await compact.locator(".quote-grand-total").textContent(),
+    await compact.locator(".quote-summary-rows dd").first().textContent(),
+  );
+  await client.locator("#quote-compact-vat").fill(String(saved.pricing.vat));
+  await client.locator(":scope > summary").click();
+
+  const labor = compact.locator("#quote-compact-labor");
+  await labor.locator("summary").click();
+  await labor.locator("#quote-add-concept").click();
+  const concept = labor.locator(".quote-concept");
+  await concept.locator("[data-labor-mode]").selectOption("hours");
+  await concept.locator('[data-field="description"]').fill("Montaje temporal");
+  await concept.locator("[data-labor-hours]").fill("2");
+  await concept.locator("[data-labor-rate]").fill("10");
+  await concept.locator("[data-labor-distribution]").selectOption("allocate");
+  await concept.locator("[data-labor-target]").check();
+  assert.match(await labor.locator("summary").textContent(), /20,00/);
+  assert.match(
+    await aluminum.locator(".quote-compact-card-price").textContent(),
+    /montaje incluido/,
+  );
+  await concept.locator("[data-remove]").click();
+  assert.equal(
+    await compact.locator(".quote-grand-total").textContent(),
+    integratedTotal,
+  );
+  await compact.locator("#quote-pdf-internal").click();
+  await page
+    .locator("#quote-pdf-result")
+    .getByText(/PDF interno preparado/)
+    .waitFor();
+  assert.equal(
+    await page.locator("#quote-print .quote-doc-linked-glass").count(),
+    2,
+  );
+  await compact.locator("#quote-mode-quick").click();
+  assert.match(
+    await page.locator(".quick-hidden-notice").textContent(),
+    /2 vidrios vinculados/,
+  );
+  await page.locator("#quote-mode-aluminum").click();
+  const saving = await compact.locator("#quote-save").elementHandle();
+  await compact.locator("#quote-save").click();
+  await page.waitForFunction((button) => !button.isConnected, saving);
+  assert.equal(await compact.isVisible(), true);
+  const updated = await page.evaluate(
+    (id) =>
+      VSStorage.read(VSStorage.keys.presupuestos, []).find(
+        (quote) => quote.id === id,
+      ),
+    saved.id,
+  );
+  assert.equal(updated.editorMode, undefined);
+  assert.deepEqual(updated.lines[2], saved.lines[2]);
+  assert.equal(
+    updated.lines[0].parentAluminumId,
+    saved.lines[0].parentAluminumId,
+  );
+  assert.equal(updated.lines[1].drawing, saved.lines[1].drawing);
+  assert.equal(
+    updated.lines[3].parentAluminumId,
+    saved.lines[3].parentAluminumId,
+  );
+  await compact.locator("[data-switch-full]").click();
+  assert.equal(
+    await page.locator("#quote-mode-full").getAttribute("aria-pressed"),
+    "true",
+  );
+  console.log(
+    "PASS editor compacto: tres modos, grupos, foco, errores plegados, montaje y móvil/escritorio",
   );
 }
 

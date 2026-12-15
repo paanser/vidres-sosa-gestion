@@ -24,7 +24,40 @@ export function quoteInvoice(quote, tariffs = []) {
     fail(400, "Completa las partidas MAPFRE antes de emitir el documento");
   if (result.lines.some((line) => line.blunt?.missing))
     fail(400, "Completa las puntas romas antes de emitir el documento");
+  const { parents, children } = calculations.aluminumGroups(
+    quote.lines,
+    result.lines,
+  );
+  const glassName = (line) =>
+    (
+      line.glass ||
+      tariffs.find((tariff) => tariff.id === line.tariff)?.name ||
+      ""
+    )
+      .replace(/^tarifa\s+[^·]+\s*·\s*/i, "")
+      .replace(
+        /\s*·\s*(MF|Sustituciones|Templado|Precio neto|HE Cortada)\s*$/i,
+        "",
+      )
+      .trim();
   const lines = quote.lines.flatMap((line, index) => {
+    if (children.has(index)) return [];
+    const group = parents.get(index);
+    if (group) {
+      const glass = group.glass.map((i) =>
+        calculations.integratedGlassDescription(
+          quote.lines[i],
+          result.lines[i],
+          glassName(quote.lines[i]),
+        ),
+      );
+      return [
+        {
+          description: [line.description, ...glass].join("\n"),
+          amount: cents(group.customerSale),
+        },
+      ];
+    }
     const value = result.lines[index];
     if (value.includedInGlass) return [];
     if (value.mapfre) {
@@ -58,17 +91,7 @@ export function quoteInvoice(quote, tariffs = []) {
         },
       ];
     }
-    const name = (
-      line.glass ||
-      tariffs.find((tariff) => tariff.id === line.tariff)?.name ||
-      ""
-    )
-      .replace(/^tarifa\s+[^·]+\s*·\s*/i, "")
-      .replace(
-        /\s*·\s*(MF|Sustituciones|Templado|Precio neto|HE Cortada)\s*$/i,
-        "",
-      )
-      .trim();
+    const name = glassName(line);
     const description = `${name || "Vidrio"} · ${utils.formatMeters(value.w)} × ${utils.formatMeters(value.h)} m · ${value.qty} ud.`;
     const extra = calculations.customerExtra(line, value);
     return [

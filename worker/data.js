@@ -452,6 +452,8 @@ export function checked(values) {
       q.lines.filter((line) => line?.kind !== "material").length > 200
     )
       fail(400, "Líneas no válidas");
+    const linkError = calculations.aluminumLinkError(q.lines);
+    if (linkError) fail(400, linkError);
     if (
       q.lines.reduce(
         (n, l) => n + (typeof l?.drawing === "string" ? l.drawing.length : 0),

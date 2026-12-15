@@ -10,6 +10,95 @@
   const isNonGlass = (line) =>
     ["concept", "aluminum", "material"].includes(line.kind);
   const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const isQuoteUuid = (id) =>
+    typeof id === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+      id,
+    );
+  const aluminumMapfreWarning =
+    "Un vidrio de tarifa MAPFRE no puede vincularse a una partida de aluminio.";
+  function aluminumLinkError(lines) {
+    if (
+      !lines.some(
+        (line) =>
+          line?.parentAluminumId !== undefined ||
+          (line?.kind === "aluminum" && line.id !== undefined),
+      )
+    )
+      return "";
+    const ids = new Set();
+    const aluminum = new Set();
+    for (const line of lines) {
+      if (line?.id === undefined) continue;
+      if (ids.has(line.id)) return "Hay identificadores de partida duplicados.";
+      ids.add(line.id);
+      if (line.kind !== "aluminum") continue;
+      if (!isQuoteUuid(line.id)) return "Identificador de aluminio no válido.";
+      aluminum.add(line.id);
+    }
+    for (const line of lines) {
+      if (line?.parentAluminumId === undefined) continue;
+      if (mapfre?.isLine(line)) return aluminumMapfreWarning;
+      if (line.kind != null)
+        return "Solo se pueden vincular vidrios a una partida de aluminio.";
+      if (
+        !isQuoteUuid(line.parentAluminumId) ||
+        !aluminum.has(line.parentAluminumId)
+      )
+        return "El vidrio vinculado no tiene una partida de aluminio válida.";
+    }
+    return "";
+  }
+  function remapQuoteLineIds(lines, newId) {
+    const aluminum = new Map();
+    for (const line of lines) {
+      if (!line.id) continue;
+      const id = newId();
+      if (line.kind === "aluminum") aluminum.set(line.id, id);
+      line.id = id;
+    }
+    for (const line of lines) {
+      if (aluminum.has(line.parentAluminumId))
+        line.parentAluminumId = aluminum.get(line.parentAluminumId);
+    }
+  }
+  function aluminumGroups(lines, amounts) {
+    const aluminum = new Map();
+    const parents = new Map();
+    const children = new Set();
+    lines.forEach((line, index) => {
+      if (line.kind === "aluminum" && line.id) aluminum.set(line.id, index);
+    });
+    lines.forEach((line, index) => {
+      const parent = aluminum.get(line.parentAluminumId);
+      if (parent === undefined || line.kind != null || amounts[index].mapfre)
+        return;
+      children.add(index);
+      if (!parents.has(parent)) parents.set(parent, { glass: [] });
+      parents.get(parent).glass.push(index);
+    });
+    for (const [parent, group] of parents) {
+      const indexes = [parent, ...group.glass];
+      for (const field of [
+        "sale",
+        "materialCost",
+        "materialMargin",
+        "additionalAmount",
+      ])
+        group[field] = round2(
+          indexes.reduce((sum, index) => sum + amounts[index][field], 0),
+        );
+      // Los materiales incluidos en el vidrio se cobran en la salida de cliente.
+      group.customerSale = round2(
+        group.sale +
+          group.glass.reduce(
+            (sum, index) => sum + (amounts[index].includedMaterialSale ?? 0),
+            0,
+          ),
+      );
+    }
+    return { parents, children };
+  }
   // Solo espesores explícitos; los códigos de capas y las cámaras no son vidrio.
   function glassThickness(name) {
     const text = String(name || "")
@@ -701,8 +790,31 @@
       return { description, amount: null };
     return null;
   }
+  function integratedGlassDescription(
+    line,
+    result,
+    name,
+    { dimensions = true, quantity = true } = {},
+  ) {
+    const extra = customerExtra(line, result);
+    return [
+      name || "Vidrio",
+      dimensions &&
+        `${U.formatMeters(result.w)} × ${U.formatMeters(result.h)} m`,
+      quantity && `${result.qty} ud.`,
+      extra?.description,
+      result.energySale && "Recargo energético",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const api = {
+    aluminumGroups,
+    aluminumLinkError,
+    aluminumMapfreWarning,
     customerExtra,
+    integratedGlassDescription,
+    remapQuoteLineIds,
     materialPricing,
     defaultMaterialPricing,
     materialPurchaseUnits,

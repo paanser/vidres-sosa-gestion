@@ -302,4 +302,307 @@ module.exports = async (page) => {
   console.log(
     "PASS aluminio y materiales: dibujo, márgenes por partida, mano de obra, avisos en línea, guardado y PDF",
   );
+  await checkLinkedGlass(page, saved.lines[0].drawing);
 };
+
+async function checkLinkedGlass(page, drawing) {
+  const id = "P-TEST-ALUMINIO-INTEGRADO";
+  const previousViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seed = {
+    id,
+    client: "Aluminio integrado ficticio",
+    date: "2026-12-15",
+    pricing: {
+      vat: 21,
+      margin: 20,
+      energyMode: "m2",
+      energy: 5,
+      energySeparate: true,
+    },
+    lines: [
+      {
+        glass: "Float de prueba",
+        w: 60,
+        h: 60,
+        qty: 2,
+        price: 100,
+        thickness: 6,
+        extraMode: "separate",
+        extraDescription: "Montaje integrado",
+        extraAmount: 14,
+      },
+      {
+        kind: "aluminum",
+        description: "Puerta integrada",
+        amount: 80,
+        aluminumMargin: 25,
+        drawing,
+      },
+      { tariff: "mapfre-2026-A2T", w: 50, h: 60, qty: 1 },
+    ],
+  };
+  await page.evaluate(async (quote) => {
+    const key = VSStorage.keys.presupuestos;
+    await VSStorage.write(key, [...VSStorage.read(key, []), quote]);
+    await vidresQuoteOpenSaved(quote.id);
+  }, seed);
+  const aluminum = page.locator(".quote-aluminum");
+  const linked = page.locator(".quote-aluminum-glass");
+  const picker = aluminum.locator("[data-aluminum-glass-picker]");
+  assert.deepEqual(
+    await picker
+      .locator("option")
+      .evaluateAll((options) => options.map((o) => o.value)),
+    ["", "0"],
+  );
+  const baseline = await page.locator(".quote-grand-total").textContent();
+  await picker.selectOption("0");
+  await aluminum.getByRole("button", { name: "Vincular vidrio" }).click();
+  assert.equal(await linked.count(), 1);
+  assert.equal(
+    await aluminum
+      .locator("xpath=following-sibling::*[1]")
+      .getAttribute("data-line"),
+    "0",
+  );
+  assert.equal(
+    await page.locator(".quote-grand-total").textContent(),
+    baseline,
+  );
+  assert.equal(
+    await linked
+      .locator('[data-field="tariffProvider"] option[value="mapfre"]')
+      .isDisabled(),
+    true,
+  );
+  await linked.locator('[data-field="tariffProvider"]').evaluate((select) => {
+    select.value = "mapfre";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page
+    .getByText(
+      "Un vidrio de tarifa MAPFRE no puede vincularse a una partida de aluminio.",
+      { exact: true },
+    )
+    .and(page.locator(".vs-notices"))
+    .waitFor();
+  assert.equal(
+    await linked.locator('[data-field="tariffProvider"]').inputValue(),
+    "reuglass",
+  );
+  await aluminum
+    .getByRole("button", { name: "Añadir vidrio a esta partida" })
+    .click();
+  assert.equal(await linked.count(), 2);
+  const newGlass = linked.last();
+  for (const [field, value] of [
+    ["w", "1.200"],
+    ["h", "0.600"],
+    ["glass", "Laminado integrado 6 mm"],
+  ]) {
+    await newGlass.locator(`[data-field="${field}"]`).fill(value);
+  }
+  await newGlass.locator('[data-field="glass"]').press("Tab");
+  await newGlass.locator('[data-field="price"]').fill("45");
+  await newGlass.locator('[data-field="price"]').blur();
+  await aluminum.locator("[data-aluminum-total]").waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  const integratedTotal = await page
+    .locator(".quote-grand-total")
+    .textContent();
+  await page.locator("#quote-mode-quick").click();
+  assert.match(
+    await page.locator(".quick-hidden-notice").textContent(),
+    /2 vidrios vinculados a aluminio/,
+  );
+  assert.equal(
+    await page.locator("#quick-result .quote-grand-total").textContent(),
+    integratedTotal,
+  );
+  await page.locator("#quote-mode-full").click();
+  await page.locator("#quote-save").click();
+  const read = () =>
+    page.evaluate(
+      (id) =>
+        VSStorage.read(VSStorage.keys.presupuestos, []).find(
+          (q) => q.id === id,
+        ),
+      id,
+    );
+  await page.waitForFunction(
+    (id) =>
+      VSStorage.read(VSStorage.keys.presupuestos, [])
+        .find((q) => q.id === id)
+        ?.lines.filter((line) => line.parentAluminumId).length === 2,
+    id,
+  );
+  const saved = await read();
+  assert.match(saved.lines[1].id, /^[0-9a-f-]{36}$/);
+  assert.equal(saved.lines[0].parentAluminumId, saved.lines[1].id);
+  assert.equal(saved.lines[3].parentAluminumId, saved.lines[1].id);
+  assert.equal(Number(saved.lines[3].w), 120);
+  assert.equal(Number(saved.lines[3].price), 45);
+  assert.equal(saved.lines[2].tariff, "mapfre-2026-A2T");
+  await page.evaluate((id) => vidresQuoteOpenSaved(id), id);
+  assert.equal(await linked.count(), 2);
+  const expected = await page.evaluate((q) => {
+    const breakdown = VSCalculations.quoteDetails(q);
+    const group = VSCalculations.aluminumGroups(
+      q.lines,
+      breakdown.lines,
+    ).parents.get(1);
+    return {
+      sale: VSUtils.money(group.customerSale),
+      cost: VSUtils.money(group.materialCost),
+      margin: VSUtils.money(group.materialMargin),
+    };
+  }, saved);
+  await page.locator("#quote-pdf").click();
+  const rows = page.locator("#quote-print .quote-doc-items tbody tr");
+  const grouped = rows.filter({ hasText: "Puerta integrada" });
+  await grouped.waitFor({ state: "attached" });
+  assert.equal(await rows.count(), 3); // Aluminio integrado, vidrio MAPFRE y YYT.
+  assert.equal(await grouped.locator("img.quote-aluminum-drawing").count(), 1);
+  assert.match(
+    await grouped.textContent(),
+    /Float de prueba.*2 ud\..*Montaje integrado.*Recargo energético.*Laminado integrado 6 mm/,
+  );
+  assert.equal(await grouped.locator("td").last().textContent(), expected.sale);
+  assert.equal(
+    await page
+      .locator("#quote-print .quote-doc-extra, #quote-print .quote-doc-energy")
+      .count(),
+    0,
+  );
+  await page.locator("#quote-pdf-internal").click();
+  await page
+    .locator("#quote-print .quote-doc-internal")
+    .waitFor({ state: "attached" });
+  assert.deepEqual((await grouped.locator("td").allTextContents()).slice(1), [
+    expected.cost,
+    expected.margin,
+    expected.sale,
+  ]);
+  assert.equal(await page.locator("#quote-print .quote-glass-cost").count(), 2);
+  await checkLargeIntegratedPdf(page, saved);
+  await page.locator("#quote-whatsapp").click();
+  await page.locator("#quote-message-dialog[open]").waitFor();
+  const message = await page
+    .locator("#quote-message-form textarea")
+    .inputValue();
+  assert.ok(message.includes(`Puerta integrada: ${expected.sale}`));
+  assert.match(
+    message,
+    /\n  Float de prueba[^\n]*Montaje integrado[^\n]*\n  Laminado integrado 6 mm/,
+  );
+  await page.locator("#quote-message-cancel").click();
+  await linked
+    .last()
+    .getByRole("button", { name: "Desvincular vidrio" })
+    .click();
+  assert.equal(await linked.count(), 1);
+  assert.equal(
+    await page.locator(".quote-grand-total").textContent(),
+    integratedTotal,
+  );
+  const remove = aluminum.getByRole("button", {
+    name: "Eliminar",
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", {
+    name: "Eliminar partida de aluminio",
+  });
+  await remove.click();
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  assert.equal(await linked.count(), 1);
+  await remove.click();
+  await dialog
+    .getByRole("button", { name: "Dejar los vidrios independientes" })
+    .click();
+  await aluminum.waitFor({ state: "detached" });
+  assert.equal(await aluminum.count(), 0);
+  assert.equal(await linked.count(), 0);
+  assert.equal(await page.locator(".quote-line").count(), 3);
+  await page.locator("#quote-add-aluminum").click();
+  assert.equal(await aluminum.count(), 1);
+  await aluminum.locator("[data-aluminum-glass-picker]").selectOption("0");
+  await aluminum.getByRole("button", { name: "Vincular vidrio" }).click();
+  await remove.click();
+  await dialog
+    .getByRole("button", { name: "Eliminar también los vidrios" })
+    .click();
+  await aluminum.waitFor({ state: "detached" });
+  assert.equal(await page.locator(".quote-line").count(), 2);
+  if (previousViewport) await page.setViewportSize(previousViewport);
+  await page.evaluate(() => vidresNavigate("inicio"));
+  console.log(
+    "PASS aluminio integrado: alta, vínculo y desvínculo, MAPFRE, móvil, Rápido/Completo, guardado, PDF, WhatsApp y eliminación",
+  );
+}
+
+async function checkLargeIntegratedPdf(page, saved) {
+  const { pdf, amount } = await page.evaluate(async (q) => {
+    const aluminum = q.lines[1];
+    q.pdfOptions = { dimensions: false, quantity: false, unitPrice: true };
+    q.lines = [
+      aluminum,
+      ...Array.from({ length: 68 }, (_, index) => ({
+        ...q.lines[0],
+        glass: `Referencia ${String(index + 1).padStart(3, "0")} vidrio laminado de prueba para la puerta integrada`,
+        extraMode: "included",
+      })),
+    ];
+    const docs = VSQuoteDocuments.create({
+      config: () => ({}),
+      clientData: () => ({}),
+      details: VSCalculations.quoteDetails,
+      isNonGlass: VSCalculations.isNonGlass,
+      glassName: (line) => line.glass,
+      pricing: (quote) => quote.pricing,
+      pdfOptions: (quote) => quote.pdfOptions,
+    });
+    const host = document.createElement("section");
+    docs.renderQuoteDocument(host, q);
+    const cells = host.querySelector(".quote-doc-items tbody tr").cells;
+    if (
+      cells.length !== 3 ||
+      cells[1].textContent ||
+      /ud\.|0,600/.test(cells[0].textContent)
+    )
+      throw Error(
+        "El grupo muestra una cantidad, medida o precio unitario oculto.",
+      );
+    const file = VSQuotePDF.create(host, "presupuesto-integrado.pdf");
+    return {
+      pdf: Array.from(new Uint8Array(await file.arrayBuffer())),
+      amount: cells[2].textContent.replace(/[^\d,]/g, ""),
+    };
+  }, saved);
+  const { inflateSync } = require("node:zlib");
+  const binary = Buffer.from(pdf).toString("latin1");
+  const text = [...binary.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+    .map(([, stream]) => {
+      try {
+        return inflateSync(Buffer.from(stream, "latin1")).toString("latin1");
+      } catch {
+        return stream;
+      }
+    })
+    .join("\n");
+  assert.ok([...binary.matchAll(/\/Type \/Page\b/g)].length > 1);
+  assert.match(text, /Referencia 001/);
+  assert.match(text, /Referencia 068/);
+  assert.equal([...text.matchAll(/\/I\d+ Do\b/g)].length, 1);
+  assert.equal(
+    [...text.matchAll(/\(([^()]*)\) Tj/g)].filter(
+      ([, cell]) => cell.replace(/[^\d,]/g, "") === amount,
+    ).length,
+    2, // Un importe de grupo y la misma base imponible en el resumen.
+  );
+}

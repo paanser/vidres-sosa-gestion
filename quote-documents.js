@@ -33,8 +33,18 @@
         /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(l.drawing)
           ? `<img class="quote-aluminum-drawing" src="${esc(l.drawing)}" alt="Dibujo de aluminio">`
           : "";
-      const aluminumDescription = (l) =>
-        `${drawingHtml(l)}<div class="quote-aluminum-description">${esc(l.description)}</div>`;
+      const aluminumDescription = (l, glass = []) =>
+        `${drawingHtml(l)}<div class="quote-aluminum-description">${esc(l.description)}</div>${glass.map((line) => `<div>${esc(line)}</div>`).join("")}`;
+      function integratedGlass(quote, breakdown, group, options) {
+        return group.glass.map((index) =>
+          VSCalculations.integratedGlassDescription(
+            quote.lines[index],
+            breakdown.lines[index],
+            glassName(quote.lines[index]),
+            options,
+          ),
+        );
+      }
       const formatQuantity = new Intl.NumberFormat("es-ES", {
         maximumFractionDigits: 8,
       });
@@ -219,11 +229,24 @@
           client = clientData(quote);
         const breakdown = details(quote),
           t = breakdown.totals;
+        const { parents, children } = VSCalculations.aluminumGroups(
+          quote.lines,
+          breakdown.lines,
+        );
         const intervention = breakdown.mapfre?.interventionAmount;
         const lines = (text) => esc(text || "").replace(/\n/g, "<br>");
         const rows = internal
           ? quote.lines
               .map((line, i) => {
+                if (children.has(i)) return "";
+                const group = parents.get(i);
+                if (group) {
+                  const label = aluminumDescription(
+                    line,
+                    integratedGlass(quote, breakdown, group),
+                  );
+                  return `<tr><td>${label}</td><td>${internalMoney(group.materialCost)}</td><td>${internalMoney(group.materialMargin)}</td><td>${money(group.sale)}</td></tr>`;
+                }
                 const a = breakdown.lines[i];
                 if (a.mapfre)
                   return `<tr><td>${lines(mapfreDescription(a.mapfre))}</td><td>—</td><td>—</td><td>${money(a.sale)}</td></tr>`;
@@ -265,6 +288,15 @@
           emptyCells = columns.map(() => "<td></td>").join(""),
           customerRows = quote.lines
             .map((line, i) => {
+              if (children.has(i)) return "";
+              const group = parents.get(i);
+              if (group) {
+                const label = aluminumDescription(
+                  line,
+                  integratedGlass(quote, breakdown, group, options),
+                );
+                return `<tr><td>${label}</td>${emptyCells}<td>${money(group.customerSale)}</td></tr>`;
+              }
               const a = breakdown.lines[i];
               if (a.includedInGlass) return "";
               if (a.mapfre)
@@ -321,12 +353,22 @@
         }</div><table class="quote-doc-totals"><thead><tr><th>Base imponible</th><th>IVA ${esc(pricing(quote).vat ?? 21)} %</th><th>TOTAL PRESUPUESTO</th></tr></thead><tbody><tr><td>${money(t.base)}</td><td>${money(t.iva)}</td><td><strong>${money(t.total)}</strong></td></tr></tbody></table>${showValidity ? `<p>Validez: ${esc(company.validity || 30)} días desde la fecha del presupuesto.</p>` : ""}</footer>`;
       }
       function messageQuote(q) {
+        const breakdown = details(q);
+        const { parents, children } = VSCalculations.aluminumGroups(
+          q.lines,
+          breakdown.lines,
+        );
         const c = config(),
           company = c.company || {},
-          breakdown = details(q),
           totals = breakdown.totals,
           detail = [
             ...q.lines.map((line, i) => {
+              if (children.has(i)) return "";
+              const group = parents.get(i);
+              if (group) {
+                const glass = integratedGlass(q, breakdown, group).join("\n  ");
+                return `• ${line.description}: ${money(group.customerSale)}\n  ${glass}`;
+              }
               const result = breakdown.lines[i];
               if (result.includedInGlass) return "";
               if (result.mapfre)

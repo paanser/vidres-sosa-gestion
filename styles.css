@@ -4550,6 +4550,30 @@ input[data-measure] {
   max-width: 65mm;
   max-height: 55mm;
 }
+.quote-aluminum-links,
+.quote-aluminum-link-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--vs-space-8);
+}
+.quote-aluminum-links {
+  margin-top: var(--vs-space-12);
+}
+.quote-aluminum-link-picker label {
+  max-width: 100%;
+}
+.quote-aluminum-link-picker select {
+  max-width: min(100%, 28rem);
+}
+.quote-aluminum-links small,
+.quote-aluminum-links strong {
+  flex-basis: 100%;
+}
+.quote-aluminum-glass {
+  margin-inline-start: clamp(0.375rem, 2vw, 1rem);
+  border-inline-start: 3px solid var(--vs-green);
+}
 
 .quote-pdf-result {
   margin-top: 18px;
@@ -6566,7 +6590,8 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   stroke-linejoin: round;
 }
 
-#vs-question {
+#vs-question,
+.quote-aluminum-removal {
   width: min(440px, calc(100vw - 32px));
   padding: var(--vs-space-24);
   border: 1px solid var(--vs-border-strong);
@@ -6575,10 +6600,12 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   color: var(--vs-text);
   box-shadow: var(--vs-shadow-dialog);
 }
-#vs-question::backdrop {
+#vs-question::backdrop,
+.quote-aluminum-removal::backdrop {
   background: #10251b85;
 }
-#vs-question h2 {
+#vs-question h2,
+.quote-aluminum-removal h2 {
   margin: 0;
   font-size: var(--vs-font-20);
 }

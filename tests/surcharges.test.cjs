@@ -19,6 +19,181 @@ const line = {
   qty: 1,
   thickness: 8,
 };
+const unitBlunt = {
+  bluntPricingVersion: 1,
+  bluntCount: 2,
+  bluntUnitPrice: 3.25,
+  bluntBaseProvider: "reuglass",
+  bluntTariffId: "reuglass",
+};
+const small = { ...line, w: 42, h: 42, qty: 3 };
+test("punta roma unitaria por pieza sustituye porcentajes y mínimos", () => {
+  for (const [family, oldAmount] of [
+    ["mono", 21],
+    ["laminated", 30],
+    ["double", 30],
+  ]) {
+    const doubleGlazing = family === "double";
+    const baseline = { ...small, doubleGlazing, supplementFamily: family };
+    const shape = doubleGlazing ? { surcharge_blunt: true } : { shape: 2 };
+    const legacy = C.calc({ ...baseline, ...shape }, config);
+    const current = C.calc({ ...baseline, ...shape, ...unitBlunt }, config);
+    const single = C.calc(
+      { ...baseline, ...shape, ...unitBlunt, bluntCount: "1", qty: 1 },
+      config,
+    );
+    close(legacy.total - C.calc(baseline, config).total, oldAmount);
+    close(current.total - C.calc(baseline, config).total, 19.5);
+    assert.equal(current.blunt.amount, 19.5);
+    assert.equal(single.blunt.amount, 3.25);
+    assert.equal(
+      current.surcharges.some((r) => r.id === "blunt"),
+      false,
+    );
+    assert.equal(current.shape, 0);
+    if (doubleGlazing)
+      assert.equal(
+        C.calc(
+          { ...baseline, ...shape, ...unitBlunt },
+          {
+            surchargeRules: { blunt: false },
+          },
+        ).blunt.amount,
+        0,
+      );
+  }
+  for (const value of [0, -1, 1.5, "", null, 101, "1e1", false])
+    assert.equal(
+      C.calc(
+        { ...small, surcharge_blunt: true, ...unitBlunt, bluntCount: value },
+        config,
+      ).blunt.count,
+      null,
+    );
+  const pending = {
+    ...small,
+    surcharge_blunt: true,
+    ...unitBlunt,
+    bluntUnitPrice: null,
+  };
+  assert.match(C.calc(pending, config).blunt.missing, /pendiente/);
+  assert.equal(
+    C.calc({ ...pending, bluntUnitPrice: 0 }, config).blunt.missing,
+    "",
+  );
+});
+
+test("el Worker diferencia presupuestos históricos, fuentes y precios configurados", async () => {
+  const { checked, KEYS } = await import("../worker/data.js");
+  const save = (glass) =>
+    checked({
+      [KEYS.presupuestos]: [
+        {
+          id: "P-ROMA",
+          client: "Prueba",
+          date: "2026-12-15",
+          lines: [glass],
+          pricing: { vat: 21 },
+        },
+      ],
+    })[KEYS.presupuestos][0].lines[0];
+  const old = { ...small, surcharge_blunt: true };
+  assert.deepEqual(save(old), old);
+  assert.deepEqual(save({ ...old, doubleGlazing: false, shape: 2 }), {
+    ...old,
+    doubleGlazing: false,
+    shape: 2,
+  });
+  for (const provider of ["reuglass", "controlglass", "agc", "custom"]) {
+    const id = provider === "custom" ? "custom:glass-1" : provider;
+    const updated = {
+      ...old,
+      ...unitBlunt,
+      doubleGlazing: false,
+      shape: 2,
+      tariff: provider === "custom" ? "glass-1" : provider + "-1",
+      bluntTariffId: id,
+      bluntBaseProvider: provider,
+    };
+    assert.deepEqual(save(updated), updated);
+    assert.throws(
+      () => save({ ...updated, bluntTariffId: "manual" }),
+      /no coincide/,
+    );
+  }
+  assert.doesNotThrow(() =>
+    save({
+      ...old,
+      ...unitBlunt,
+      faceOne: "controlglass-1",
+      faceTwo: "reuglass-1",
+    }),
+  );
+  for (const count of [0, -1, 2.5, "", 101])
+    assert.throws(
+      () => save({ ...old, ...unitBlunt, bluntCount: count }),
+      /1 y 100/,
+    );
+  for (const price of [null, "", -1, true, 1.001])
+    assert.throws(
+      () => save({ ...old, ...unitBlunt, bluntUnitPrice: price }),
+      /pendiente/,
+    );
+  assert.doesNotThrow(() =>
+    checked({
+      [KEYS.configuracion]: {
+        bluntPrices: {
+          reuglass: { bluntUnitPrice: 0 },
+          agc: { bluntUnitPrice: null },
+        },
+      },
+      [KEYS.tarifas]: [
+        { id: "glass-1", name: "Vidrio", price: 18, bluntUnitPrice: 4.5 },
+      ],
+    }),
+  );
+  assert.throws(
+    () =>
+      checked({
+        [KEYS.configuracion]: {
+          bluntPrices: { mapfre: { bluntUnitPrice: 3 } },
+        },
+      }),
+    /Tarifa/,
+  );
+  assert.throws(
+    () =>
+      checked({
+        [KEYS.tarifas]: [
+          { id: "glass-1", name: "Vidrio", price: 18, bluntUnitPrice: -1 },
+        ],
+      }),
+    /Precio/,
+  );
+});
+
+test("cada tarifa resuelve su precio sin buscar alternativas", () => {
+  global.window = {};
+  require("../tariffs.js");
+  const { bluntPrice, bluntTariffId } = window.vidresTariffs;
+  const config = {
+    bluntPrices: {
+      reuglass: { bluntUnitPrice: 1 },
+      controlglass: { bluntUnitPrice: 2 },
+    },
+  };
+  const custom = [
+    { id: "1", bluntUnitPrice: 3 },
+    { id: "2", bluntUnitPrice: 0 },
+  ];
+  assert.equal(bluntPrice("reuglass", config, custom), 1);
+  assert.equal(bluntPrice("controlglass", config, custom), 2);
+  assert.equal(bluntPrice("agc", config, custom), null);
+  assert.equal(bluntPrice("mapfre", config, custom), null);
+  assert.equal(bluntPrice(bluntTariffId("custom", "1"), config, custom), 3);
+  assert.equal(bluntPrice(bluntTariffId("custom", "2"), config, custom), 0);
+  assert.equal(bluntPrice(bluntTariffId("custom", "3"), config, custom), null);
+});
 const applied = (l) =>
   C.calc({ ...line, ...l }, config)
     .surcharges.filter((r) => r.applied)

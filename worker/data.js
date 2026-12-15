@@ -38,6 +38,74 @@ const number = (v, min = 0, max = 1e12) => {
   )
     fail(400, "Número no válido");
 };
+function validateBluntPrice(value) {
+  if (value != null && calculations.bluntUnitPrice(value) === null)
+    fail(400, "Precio de punta roma no válido");
+}
+function validateBluntLine(line) {
+  const keys = [
+    "bluntCount",
+    "bluntUnitPrice",
+    "bluntTariffId",
+    "mapfreBluntFinish",
+    "mapfreBluntThickness",
+    "mapfreBluntCode",
+    "bluntBaseProvider",
+  ];
+  if (
+    line.bluntPricingVersion == null &&
+    !keys.some((key) => Object.hasOwn(line, key))
+  )
+    return;
+  if (line.bluntPricingVersion !== 1 || line.kind != null)
+    fail(400, "Modalidad de punta roma no válida");
+  if (calculations.bluntCount(line.bluntCount) === null)
+    fail(400, "Introduce entre 1 y 100 puntas romas por pieza.");
+  if (mapfre.isLine(line)) {
+    if (
+      ["bluntUnitPrice", "bluntTariffId", "bluntBaseProvider"].some((key) =>
+        Object.hasOwn(line, key),
+      )
+    )
+      fail(400, "MAPFRE usa su propio baremo de punta roma");
+    strings(line, {
+      mapfreBluntFinish: 10,
+      mapfreBluntThickness: 16,
+      mapfreBluntCode: 3,
+    });
+    return;
+  }
+  if (
+    !calculations.bluntSelected(line) ||
+    keys.slice(3, 6).some((key) => Object.hasOwn(line, key))
+  )
+    fail(400, "Forma o tarifa de punta roma incompatible");
+  if (
+    typeof line.bluntTariffId !== "string" ||
+    !/^(?:reuglass|controlglass|agc|manual|custom:.{1,150})$/.test(
+      line.bluntTariffId,
+    )
+  )
+    fail(400, "Elige la tarifa de punta roma");
+  const source = (ref) => {
+    if (typeof ref !== "string" || !ref) return null;
+    return (
+      /^(reuglass|controlglass|agc)-/i.exec(ref)?.[1].toLowerCase() ||
+      "custom:" + ref
+    );
+  };
+  const base = line.bluntBaseProvider;
+  if (!["reuglass", "controlglass", "agc", "custom"].includes(base))
+    fail(400, "Proveedor base de punta roma no válido");
+  const fallback = base === "custom" ? "manual" : base;
+  const expected = line.doubleGlazing
+    ? [source(line.faceOne) || fallback, source(line.faceTwo) || fallback]
+    : [source(line.tariff) || fallback];
+  if (!expected.includes(line.bluntTariffId))
+    fail(400, "La tarifa de punta roma no coincide con la partida");
+  const { missing } = calculations.bluntDetails(line, Number(line.qty));
+  if (missing) fail(400, missing);
+}
 const strings = (v, fields) => {
   for (const [key, max] of Object.entries(fields))
     if (v[key] != null) text(v[key], max);
@@ -94,6 +162,20 @@ export function validateValues(values) {
             fail(400, "Numeración no válida");
         }
       if (name === "configuracion") {
+        if (value.bluntPrices != null) {
+          if (!object(value.bluntPrices))
+            fail(400, "Precios de punta roma no válidos");
+          for (const [provider, settings] of Object.entries(
+            value.bluntPrices,
+          )) {
+            if (
+              !["reuglass", "controlglass", "agc"].includes(provider) ||
+              !object(settings)
+            )
+              fail(400, "Tarifa de punta roma no válida");
+            validateBluntPrice(settings.bluntUnitPrice);
+          }
+        }
         if (value.materialCategories != null) {
           if (
             !Array.isArray(value.materialCategories) ||
@@ -379,6 +461,7 @@ export function checked(values) {
       fail(413, "Demasiados dibujos: reduce el tamaño o divide el presupuesto");
     q.lines.forEach((l) => {
       if (!object(l)) fail(400, "Línea no válida");
+      validateBluntLine(l);
       if (mapfre.isLine(l)) {
         if (l.kind != null || l.doubleGlazing === true)
           fail(400, "Tipo de línea MAPFRE no válido");
@@ -534,6 +617,8 @@ export function checked(values) {
           typeof l["surcharge_" + key] !== "boolean"
         )
           fail(400, "Forma de vidrio no válida");
+      if (l.mixedFaceTariffs != null && typeof l.mixedFaceTariffs !== "boolean")
+        fail(400, "Selección de tarifas de las caras no válida");
       strings(l, { glass: 200, tariff: 150 });
       for (const field of ["sizeSupplement", "areaSupplement"])
         if (l[field] != null && typeof l[field] !== "boolean")
@@ -635,6 +720,7 @@ export function checked(values) {
     text(t.name, 200, 1);
     number(t.price, 0.001);
     number(t.edge || 0);
+    validateBluntPrice(t.bluntUnitPrice);
   }
   for (const supplier of out[KEYS.proveedores]) {
     text(supplier.name, 120, 1);

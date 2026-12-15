@@ -100,6 +100,51 @@
       automatic: true,
     },
   ];
+  function bluntCount(value) {
+    if (!["number", "string"].includes(typeof value)) return null;
+    const raw = String(value ?? "").trim();
+    if (!/^\d+$/.test(raw)) return null;
+    const count = Number(raw);
+    return Number.isInteger(count) && count >= 1 && count <= 100 ? count : null;
+  }
+  function bluntUnitPrice(value) {
+    if (!["number", "string"].includes(typeof value)) return null;
+    const raw = String(value ?? "")
+      .trim()
+      .replace(",", ".");
+    if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) return null;
+    const price = Number(raw);
+    return price <= 1000000 ? price : null;
+  }
+  function bluntSelected(line) {
+    return (
+      !isNonGlass(line) &&
+      (line.doubleGlazing
+        ? line.surcharge_blunt === true
+        : Number(line.shape) === 2)
+    );
+  }
+  function bluntDetails(line, qty, applied = true) {
+    if (line.bluntPricingVersion !== 1 || !bluntSelected(line)) return null;
+    const count = bluntCount(line.bluntCount);
+    const unitPrice = bluntUnitPrice(line.bluntUnitPrice);
+    const missingPrice = unitPrice === null || !line.bluntTariffId;
+    const missing =
+      count === null
+        ? "Introduce entre 1 y 100 puntas romas por pieza."
+        : missingPrice
+          ? "Precio de punta roma pendiente en tarifa."
+          : "";
+    return {
+      count,
+      qty,
+      unitPrice,
+      applied,
+      missing,
+      missingPrice,
+      amount: applied && !missing ? round2(count * qty * unitPrice) : 0,
+    };
+  }
   function glassSurcharges(line, config, area, qty) {
     if (
       !line.doubleGlazing ||
@@ -112,6 +157,7 @@
     const tier =
       real > 8 ? "area8" : real > 5 ? "area5" : real > 4 ? "area4" : "";
     return surchargeRules.flatMap((rule) => {
+      if (rule.id === "blunt" && line.bluntPricingVersion === 1) return [];
       const count = rule.automatic
         ? (
             rule.id === "longSide"
@@ -204,7 +250,11 @@
             ];
     const rule = rules[Number(line.shape) - 1];
     const shape =
-      rule && real > 0 ? Math.max((base * rule[0]) / 100, rule[1] * qty) : 0;
+      rule &&
+      real > 0 &&
+      !(Number(line.shape) === 2 && line.bluntPricingVersion === 1)
+        ? Math.max((base * rule[0]) / 100, rule[1] * qty)
+        : 0;
     return {
       size,
       surface,
@@ -251,9 +301,21 @@
     if (config.energyMode === "m2") energy = area * qty * energyRate;
     const extras = supplements(line, area, qty);
     const surcharges = glassSurcharges(line, config, area, qty);
-    const surcharge = surcharges.reduce((sum, item) => sum + item.amount, 0);
+    const blunt = bluntDetails(
+      line,
+      qty,
+      !line.doubleGlazing || config.surchargeRules?.blunt !== false,
+    );
+    if (blunt && !(w > 0 && h > 0)) blunt.amount = 0;
+    const bluntAmount = blunt?.amount ?? 0;
+    const surcharge =
+      surcharges.reduce((sum, item) => sum + item.amount, 0) +
+      (line.doubleGlazing ? bluntAmount : 0);
     return {
       ...extras,
+      blunt,
+      supplementTotal:
+        extras.supplementTotal + (line.doubleGlazing ? 0 : bluntAmount),
       surcharges,
       surcharge,
       w,
@@ -270,7 +332,12 @@
       energy,
       glassUnitCost,
       polishingUnitCost,
-      total: subtotal + energy + surcharge + extras.supplementTotal,
+      total:
+        subtotal +
+        energy +
+        surcharge +
+        extras.supplementTotal +
+        (line.doubleGlazing ? 0 : bluntAmount),
     };
   }
   function totals(lines, config = {}) {
@@ -619,6 +686,10 @@
     isNonGlass,
     calc,
     surchargeRules,
+    bluntCount,
+    bluntUnitPrice,
+    bluntSelected,
+    bluntDetails,
     totals,
     quoteDetails,
     round2,

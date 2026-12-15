@@ -824,6 +824,57 @@
     );
   const validNumber = (value, min, max) =>
     Number.isFinite(value) && value >= min && value <= max;
+  const bluntCodes = ["V1T", "V2T", "V3T", "V4T", "V5T", "V6T"].map((code) =>
+    byId.get(idPrefix + code),
+  );
+  const supportsBlunt = (entry) =>
+    entry?.unit === "m²" && /^[A-O]$/.test(entry.family);
+  function bluntOptions(finish, thickness) {
+    if (
+      !["polished", "beveled"].includes(finish) ||
+      !validNumber(thickness, 0.001, 1000)
+    )
+      return [];
+    const offset = finish === "polished" ? 0 : 3;
+    const tier =
+      thickness <= 6
+        ? 0
+        : thickness >= 8 && thickness <= 12
+          ? 1
+          : thickness >= 15
+            ? 2
+            : -1;
+    return tier === -1
+      ? bluntCodes.slice(offset, offset + 3)
+      : [bluntCodes[offset + tier]];
+  }
+  function bluntDetails(line, entry, pieces) {
+    if (line.bluntPricingVersion !== 1) return null;
+    const countValue = String(line.bluntCount ?? "").trim();
+    const count = /^\d+$/.test(countValue) ? Number(countValue) : NaN;
+    const thickness = number(line.mapfreBluntThickness);
+    const options = bluntOptions(line.mapfreBluntFinish, thickness);
+    const code =
+      options.length === 1
+        ? options[0]
+        : options.find((option) => option.code === line.mapfreBluntCode);
+    const missing = !supportsBlunt(entry)
+      ? "Elige un código MAPFRE de vidrio compatible con punta roma."
+      : !Number.isInteger(count) || count < 1 || count > 100
+        ? "Introduce entre 1 y 100 puntas romas por pieza."
+        : !options.length
+          ? "Indica el acabado y el espesor de la punta roma MAPFRE."
+          : !code
+            ? "El espesor no coincide con un tramo. Selecciona el código MAPFRE aplicable."
+            : "";
+    return {
+      entry: code,
+      count,
+      pieces,
+      missing,
+      amount: missing ? null : round(count * pieces * code.price),
+    };
+  }
   function lineDetails(line) {
     const entry = byId.get(line.tariff);
     if (!entry || entry === intervention)
@@ -854,18 +905,21 @@
       (line.mapfreTsr === true && validNumber(manual, 0.01, 1000000)
         ? manual
         : null);
+    const blunt = bluntDetails(line, entry, count);
     const missing =
       unitPrice === null
         ? "Introduce el importe unitario y confirma que está autorizado por el TSR."
         : !validCount || !validMeasure
           ? "Revisa las medidas y la cantidad de la partida."
-          : "";
+          : blunt?.missing || "";
+    const baseAmount = round(quantity * unitPrice);
     return {
       entry,
       quantity,
       unitPrice,
       missing,
-      amount: missing ? null : round(quantity * unitPrice),
+      ...(blunt ? { blunt, baseAmount } : {}),
+      amount: missing ? null : round(baseAmount + (blunt?.amount ?? 0)),
     };
   }
 
@@ -910,6 +964,8 @@
     pdf,
     conditions,
     intervention,
+    supportsBlunt,
+    bluntOptions,
     isLine,
     lineDetails,
     summarize,

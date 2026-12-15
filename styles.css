@@ -1088,6 +1088,27 @@ textarea:focus {
   font-size: 13px;
   line-height: 1.35;
 }
+.quote-blunt {
+  min-width: 0;
+  margin-block: 0.6rem;
+}
+.mapfre-fields > .quote-blunt {
+  grid-column: 1 / -1;
+}
+.quote-blunt-notice {
+  font-weight: 600;
+  margin-block: 0.4rem;
+}
+.tariff-blunt-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+  margin-block: 0.75rem;
+}
+.tariff-blunt-form label {
+  min-width: 0;
+}
 .quote-glass-cost caption {
   padding: var(--vs-space-8) 6px;
   text-align: left;

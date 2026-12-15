@@ -20,7 +20,8 @@
   const mapfrePlaceholder = "mapfre-2026-";
   const lineProviders = new WeakMap(),
     lineAgcModes = new WeakMap(),
-    editedDoubleBases = new WeakSet();
+    editedDoubleBases = new WeakSet(),
+    updatingBluntControls = new WeakSet();
   let quickEmptyProvider = "reuglass",
     quickEmptyAgcMode = "mf";
   function providerMeta(id) {
@@ -33,6 +34,7 @@
     if (!line) return "reuglass";
     if (mapfre.isLine(line)) return "mapfre";
     if (lineProviders.has(line)) return lineProviders.get(line);
+    if (line.bluntBaseProvider) return line.bluntBaseProvider;
     const ref = line.tariff || line.faceOne || line.faceTwo;
     if (ref) {
       const p = window.vidresTariffs.providerOf(ref);
@@ -271,6 +273,26 @@
   function tariffSelect(provider, quick = false) {
     return `<label class="quote-key-field">Tarifa / aseguradora<select ${quick ? 'id="quick-provider"' : 'data-field="tariffProvider"'}>${providerOptionsHtml(provider)}</select></label>`;
   }
+  function mapfreBluntFields(line, entry) {
+    if (!mapfre.supportsBlunt(entry)) return "";
+    const enabled = line.bluntPricingVersion === 1;
+    const finish = line.mapfreBluntFinish;
+    const choices = mapfre.bluntOptions(
+      finish,
+      Number(String(line.mapfreBluntThickness ?? "").replace(",", ".")),
+    );
+    return `<div class="quote-blunt"><label><input type="checkbox" data-mapfre-blunt="enabled" ${enabled ? "checked" : ""}>Punta roma · MAPFRE</label>
+      ${
+        enabled
+          ? `<div class="quote-fields">${bluntCountInput(line)}
+        <label>Acabado<select data-mapfre-blunt="finish"><option value="">Elige el acabado</option><option value="polished" ${finish === "polished" ? "selected" : ""}>Pulida</option><option value="beveled" ${finish === "beveled" ? "selected" : ""}>Biselada</option></select></label>
+        <label>Espesor del vidrio (mm)<input type="number" min="0.001" max="1000" step="any" inputmode="decimal" data-mapfre-blunt="thickness" value="${esc(line.mapfreBluntThickness ?? "")}"></label>
+        ${choices.length > 1 ? `<label>Código MAPFRE aplicable<select data-mapfre-blunt="code"><option value="">Confirma el tramo de espesor</option>${choices.map((item) => `<option value="${item.code}" ${line.mapfreBluntCode === item.code ? "selected" : ""}>${esc(item.code + " · " + item.name)} · ${money(item.price)}/ud.</option>`).join("")}</select></label>` : ""}
+      </div>`
+          : ""
+      }
+    </div>`;
+  }
   function mapfreFields(line, quick = false) {
     const { entry } = mapfre.lineDetails(line);
     const unitLabel = entry?.unit;
@@ -296,6 +318,7 @@
       ${unitLabel === "m²" ? measurement("w", "Ancho real") + measurement("h", "Alto real") : unitLabel === "m" ? measurement("w", "Longitud real") : ""}
       ${entry ? `<label>${unitLabel === "h" ? "Horas" : "Cantidad de piezas"}<input data-mapfre-field="qty" type="number" min="${unitLabel === "h" ? 0.001 : 1}" step="${unitLabel === "h" ? "any" : 1}" max="100000" value="${esc(line.qty ?? 1)}"></label>` : ""}
       ${entry?.price === null ? `<label>Importe autorizado (€/${unitLabel})<input data-mapfre-field="price" data-price-input type="text" inputmode="decimal" value="${esc(line.mapfrePrice ?? "")}"></label><label><input type="checkbox" data-mapfre-field="tsr" ${line.mapfreTsr === true ? "checked" : ""}> Autorizado por el TSR</label>` : ""}
+      ${mapfreBluntFields(line, entry)}
     </div>`;
   }
   function readMapfreFields(root, line) {
@@ -314,9 +337,39 @@
       line.mapfrePrice = field("price").value.trim().replace(",", ".");
       line.mapfreTsr = field("tsr").checked;
     }
+    const bluntField = (key) =>
+      root.querySelector(`[data-mapfre-blunt="${key}"]`);
+    if (
+      !bluntField("enabled")?.checked ||
+      !mapfre.supportsBlunt(mapfre.lineDetails(line).entry)
+    ) {
+      if (line.bluntPricingVersion === 1) clearBlunt(line);
+      return;
+    }
+    line.bluntPricingVersion = 1;
+    const count = root.querySelector("[data-blunt-count]");
+    if (count) line.bluntCount = count.value;
+    const finish = bluntField("finish")?.value;
+    const thickness = bluntField("thickness")?.value;
+    if (finish !== undefined && thickness !== undefined) {
+      if (
+        line.mapfreBluntFinish !== finish ||
+        line.mapfreBluntThickness !== thickness
+      )
+        delete line.mapfreBluntCode;
+      else if (bluntField("code"))
+        line.mapfreBluntCode = bluntField("code").value;
+      line.mapfreBluntFinish = finish;
+      line.mapfreBluntThickness = thickness;
+    }
   }
   function switchMapfre(line, provider) {
     if (provider === "mapfre" || mapfre.isLine(line)) {
+      if (line.bluntPricingVersion === 1) {
+        clearBlunt(line);
+        if (Number(line.shape) === 2) delete line.shape;
+        delete line.surcharge_blunt;
+      }
       line.tariff = provider === "mapfre" ? mapfrePlaceholder : "";
       line.glass = "";
       line.price = "";
@@ -332,10 +385,11 @@
     if (field) draft.mapfreIntervention = field.checked;
   }
   function mapfreLineResult(result) {
-    const { entry, amount, unitPrice, quantity, missing } = result;
+    const { entry, amount, unitPrice, quantity, missing, blunt, baseAmount } =
+      result;
     if (!entry || missing)
       return `<p>${entry?.price === null ? "Según TSR / consultar. " : ""}${esc(missing)}</p>`;
-    return `<p>${esc(mapfre.formatQuantity(quantity, entry.unit))} × ${money(unitPrice)}/${entry.unit} · <strong>${money(amount)} sin IVA</strong></p>`;
+    return `<p>${esc(mapfre.formatQuantity(quantity, entry.unit))} × ${money(unitPrice)}/${entry.unit} · <strong>${money(baseAmount ?? amount)} sin IVA</strong></p>${blunt ? `<p>${esc(blunt.entry.code)} · Punta roma: ${blunt.count} por pieza × ${blunt.pieces} ud. × ${money(blunt.entry.price)}/punta = <strong>${money(blunt.amount)} sin IVA</strong></p><p>Total partida: ${money(amount)} sin IVA</p>` : ""}`;
   }
   function glassOptionsHtml(line, provider) {
     if (provider === "agc") {
@@ -393,6 +447,99 @@
     ).filter((t) => !window.vidresTariffs.isSubstitution(t));
   const substitutions = (provider = "reuglass") =>
     tariffs(provider).filter(window.vidresTariffs.isSubstitution);
+  function faceOptions(line, field, provider) {
+    const providers = line.mixedFaceTariffs
+      ? [
+          provider,
+          ...vidresTariffs.bluntProviders.filter((id) => id !== provider),
+        ]
+      : [provider];
+    const currentProvider = vidresTariffs.providerOf(line[field]);
+    if (line[field] && !providers.includes(currentProvider))
+      providers.push(currentProvider);
+    return providers.flatMap((id) =>
+      substitutions(id).filter(
+        (item) =>
+          line.mixedFaceTariffs || id === provider || item.id === line[field],
+      ),
+    );
+  }
+  function bluntSources(line, provider = lineProvider(line)) {
+    const catalog = vidresTariffs;
+    const source = (ref) => {
+      if (!ref) return catalog.bluntTariffId(provider);
+      const kind = VSStorage.read(T, []).some((item) => item.id === ref)
+        ? "custom"
+        : catalog.providerOf(ref);
+      return catalog.bluntTariffId(kind, ref);
+    };
+    return line.doubleGlazing
+      ? [...new Set([source(line.faceOne), source(line.faceTwo)])]
+      : [source(line.tariff)];
+  }
+  function clearBlunt(line) {
+    for (const key of [
+      "bluntPricingVersion",
+      "bluntCount",
+      "bluntUnitPrice",
+      "bluntTariffId",
+      "bluntBaseProvider",
+      "mapfreBluntFinish",
+      "mapfreBluntThickness",
+      "mapfreBluntCode",
+    ])
+      delete line[key];
+  }
+  function setBluntSource(line, id) {
+    line.bluntTariffId = id;
+    line.bluntUnitPrice = id
+      ? vidresTariffs.bluntPrice(id, config(), VSStorage.read(T, []))
+      : null;
+  }
+  function refreshBluntSource(line, provider, previousSources) {
+    if (line.bluntPricingVersion !== 1 || !VSCalculations.bluntSelected(line))
+      return;
+    const sources = bluntSources(line, provider);
+    line.bluntBaseProvider = provider || lineProvider(line);
+    const changed =
+      previousSources && sources.join("|") !== previousSources.join("|");
+    if (changed || !sources.includes(line.bluntTariffId))
+      setBluntSource(line, sources.length === 1 ? sources[0] : "");
+  }
+  function readBluntFields(root, line, provider, wasSelected, previousSources) {
+    if (!VSCalculations.bluntSelected(line)) {
+      if (line.bluntPricingVersion === 1) clearBlunt(line);
+      return;
+    }
+    if (!wasSelected) line.bluntPricingVersion = 1;
+    if (line.bluntPricingVersion !== 1) return;
+    const count = root.querySelector("[data-blunt-count]");
+    const price = root.querySelector("[data-blunt-price]");
+    if (count) line.bluntCount = count.value;
+    if (price) line.bluntUnitPrice = VSCalculations.bluntUnitPrice(price.value);
+    refreshBluntSource(line, provider, previousSources);
+  }
+  function bluntCountInput(line) {
+    return `<label>N.º de puntas romas (por pieza)<input type="number" inputmode="numeric" min="1" max="100" step="1" data-blunt-count value="${esc(line.bluntCount ?? "")}"></label>`;
+  }
+  function bluntFields(line, provider) {
+    if (!VSCalculations.bluntSelected(line)) return "";
+    if (line.bluntPricingVersion !== 1)
+      return '<div class="quote-blunt"><button type="button" data-blunt-convert>Usar precio por punta roma</button></div>';
+    const sources = bluntSources(line, provider);
+    const label = (id) =>
+      id === "manual"
+        ? "Precio manual"
+        : id.startsWith("custom:")
+          ? VSStorage.read(T, []).find((item) => item.id === id.slice(7))
+              ?.name || "Tarifa propia"
+          : providerMeta(id).label;
+    const id = line.bluntTariffId;
+    return `<div class="quote-blunt quote-fields">${bluntCountInput(line)}
+      ${sources.length > 1 ? `<label>Tarifa de la punta roma<select data-blunt-source><option value="">Elige la tarifa aplicable</option>${sources.map((source) => `<option value="${esc(source)}" ${id === source ? "selected" : ""}>${esc(label(source))}</option>`).join("")}</select></label>` : ""}
+      ${id ? `<label>Precio por punta roma (€/ud.) · ${esc(label(id))}<input type="text" inputmode="decimal" data-blunt-price value="${esc(line.bluntUnitPrice ?? "")}"></label>` : ""}
+    </div>`;
+  }
   function doubleComposition(line) {
     const base = (line.doubleComposition || "4/16/4").split("/");
     const face = (selected, name, original) => {
@@ -452,7 +599,7 @@
       ["faceOne", "faceOnePrice", "faceOneName"],
       ["faceTwo", "faceTwoPrice", "faceTwoName"],
     ]) {
-      const selected = substitutions(provider).find(
+      const selected = faceOptions(line, field, provider).find(
         (t) => t.id === line[field],
       );
       line[price] = selected?.price ?? 0;
@@ -467,15 +614,17 @@
   function doubleFields(l, provider = lineProvider(l)) {
     const defaultBase = providerMeta(provider).defaultDoubleBase ?? 27;
     const face = (field, label) =>
-      `<label>${label}<select data-field="${field}" data-search-select="Vidrio, tarifa o precio"><option value="">Float 4 · sin cambio (+0 €/m²)</option>${substitutions(
+      `<label>${label}<select data-field="${field}" data-search-select="Vidrio, tarifa o precio"><option value="">Float 4 · sin cambio (+0 €/m²)</option>${faceOptions(
+        l,
+        field,
         provider,
       )
         .map(
           (t) =>
-            `<option value="${esc(t.id)}" data-search-text="${esc(t.name)}" ${l[field] === t.id ? "selected" : ""}>${esc(glassName({ glass: t.name }))} · +${money(t.price)}/m²</option>`,
+            `<option value="${esc(t.id)}" data-search-text="${esc(t.name)}" ${l[field] === t.id ? "selected" : ""}>${l.mixedFaceTariffs ? esc(providerMeta(vidresTariffs.providerOf(t)).label) + " · " : ""}${esc(glassName({ glass: t.name }))} · +${money(t.price)}/m²</option>`,
         )
         .join("")}</select></label>`;
-    return `<label class="quote-edges"><input type="checkbox" data-field="doubleGlazing" ${l.doubleGlazing ? "checked" : ""}>Calcular doble acristalamiento</label>${l.doubleGlazing ? `${provider === "agc" ? '<p class="muted">La tarifa AGC no incluye tabla de sustituciones de doble acristalamiento. Introduce el precio base manualmente o cambia a Reuglass/Control Glass para usar sustituciones.</p>' : ""}<div class="quote-fields"><label>Composición base<input data-field="doubleComposition" maxlength="40" value="${esc(l.doubleComposition || "4/16/4")}"></label><label>Precio base del doble (€/m²)<input data-field="doubleBase" type="text" inputmode="decimal" data-price-input value="${esc(l.doubleBase ?? defaultBase)}"></label>${face("faceOne", "Sustitución cara 1")}${face("faceTwo", "Sustitución cara 2")}</div><p>Base ${money(num(l.doubleBase))}/m² + cara 1 ${money(num(l.faceOnePrice))}/m² + cara 2 ${money(num(l.faceTwoPrice))}/m² = <strong>${money(num(l.price))}/m²</strong>. Selecciona solo las caras que cambian respecto al vidrio base de 4 mm.</p>` : ""}`;
+    return `<label class="quote-edges"><input type="checkbox" data-field="doubleGlazing" ${l.doubleGlazing ? "checked" : ""}>Calcular doble acristalamiento</label>${l.doubleGlazing ? `${provider === "agc" ? '<p class="muted">La tarifa AGC no incluye tabla de sustituciones de doble acristalamiento. Introduce el precio base manualmente o cambia a Reuglass/Control Glass para usar sustituciones.</p>' : ""}<label><input type="checkbox" data-field="mixedFaceTariffs" ${l.mixedFaceTariffs ? "checked" : ""}>Mostrar sustituciones de otras tarifas</label><div class="quote-fields"><label>Composición base<input data-field="doubleComposition" maxlength="40" value="${esc(l.doubleComposition || "4/16/4")}"></label><label>Precio base del doble (€/m²)<input data-field="doubleBase" type="text" inputmode="decimal" data-price-input value="${esc(l.doubleBase ?? defaultBase)}"></label>${face("faceOne", "Sustitución cara 1")}${face("faceTwo", "Sustitución cara 2")}</div><p>Base ${money(num(l.doubleBase))}/m² + cara 1 ${money(num(l.faceOnePrice))}/m² + cara 2 ${money(num(l.faceTwoPrice))}/m² = <strong>${money(num(l.price))}/m²</strong>. Selecciona solo las caras que cambian respecto al vidrio base de 4 mm.</p>` : ""}`;
   }
   const emptyLine = () => ({
     w: "",
@@ -510,7 +659,7 @@
   }
   function surchargeFields() {
     const rules = pricing(draft).surchargeRules || {};
-    return `<details id="quote-surcharges" class="quote-measures"><summary>Recargos · doble acristalamiento</summary><div class="quote-measures-body"><p>Activa o quita los recargos de este presupuesto. Los de medidas se detectan automáticamente por pieza; indica las formas y mecanizados en cada vidrio.</p><div class="quote-surcharge-rules">${VSCalculations.surchargeRules.map((r) => `<label><input type="checkbox" data-surcharge-rule="${r.id}" ${rules[r.id] !== false ? "checked" : ""}>${esc(r.label)} · ${r.percent} %${r.minimum ? ` · mínimo ${money(r.minimum)}` : ""}</label>`).join("")}</div><p class="muted">Por pieza, sobre el importe del vidrio, sin cantos ni energía. Mínimos de recargo por pieza y por ángulo/lado cuando corresponda. Solo se aplica un tramo de superficie; se suma al de lado superior a 2.400 mm. Mínimo de facturación del doble: 0,70 m² en modo automático.</p></div></details>`;
+    return `<details id="quote-surcharges" class="quote-measures"><summary>Recargos · doble acristalamiento</summary><div class="quote-measures-body"><p>Activa o quita los recargos de este presupuesto. Los de medidas se detectan automáticamente por pieza; indica las formas y mecanizados en cada vidrio.</p><div class="quote-surcharge-rules">${VSCalculations.surchargeRules.map((r) => `<label><input type="checkbox" data-surcharge-rule="${r.id}" ${rules[r.id] !== false ? "checked" : ""}>${esc(r.label)} · ${r.id === "blunt" ? "precio por unidad (anteriores: " : ""}${r.percent} %${r.minimum ? ` · mínimo ${money(r.minimum)}` : ""}${r.id === "blunt" ? ")" : ""}</label>`).join("")}</div><p class="muted">Por pieza, sobre el importe del vidrio, sin cantos ni energía. Mínimos de recargo por pieza y por ángulo/lado cuando corresponda. Solo se aplica un tramo de superficie; se suma al de lado superior a 2.400 mm. Mínimo de facturación del doble: 0,70 m² en modo automático.</p></div></details>`;
   }
   function readSurchargeRules() {
     const inputs = document.querySelectorAll("[data-surcharge-rule]");
@@ -520,22 +669,38 @@
       [...inputs].map((input) => [input.dataset.surchargeRule, input.checked]),
     );
   }
-  function pieceSurchargeFields(line) {
+  function pieceSurchargeFields(line, provider) {
     if (!line.doubleGlazing) return "";
-    return `<details class="quote-measures"><summary>Formas y mecanizados de este vidrio</summary><div class="quote-measures-body quote-surcharge-rules">${VSCalculations.surchargeRules
+    return `<details class="quote-measures" ${line.bluntPricingVersion === 1 ? "open" : ""}><summary>Formas y mecanizados de este vidrio</summary><div class="quote-measures-body quote-surcharge-rules">${VSCalculations.surchargeRules
       .filter((r) => !r.automatic)
       .map(
         (r) =>
           `<label>${r.count ? `${esc(r.label)} · cantidad por pieza<input type="number" min="0" max="100" step="1" data-field="surcharge_${r.id}" value="${esc(line["surcharge_" + r.id] || 0)}">` : `<input type="checkbox" data-field="surcharge_${r.id}" ${line["surcharge_" + r.id] === true ? "checked" : ""}>${esc(r.label)}`}</label>`,
       )
-      .join("")}</div></details>`;
+      .join("")}</div>${bluntFields(line, provider)}</details>`;
+  }
+  function bluntResult(blunt) {
+    if (!blunt) return "";
+    if (blunt.missing) {
+      const priceNotice =
+        blunt.count === null && blunt.missingPrice
+          ? " Precio de punta roma pendiente en tarifa."
+          : "";
+      return `<p class="quote-blunt-notice" role="status">${esc(blunt.missing + priceNotice)}</p>`;
+    }
+    if (!blunt.applied)
+      return "<div>Punta roma: desactivada en este presupuesto</div>";
+    return `<div>Punta roma: ${blunt.count} por pieza × ${blunt.qty} ud. × ${money(blunt.unitPrice)}/punta = <strong>${money(blunt.amount)} sin IVA</strong></div>`;
   }
   function surchargeResult(result) {
-    if (!result.surcharges?.length) {
-      if (!result.supplementTotal) return "";
-      return `<div class="quote-surcharge-notice" role="status" aria-live="polite"><strong>Recargos aplicados sin IVA</strong>${result.size ? `<div>Por medidas (${result.sizeRate} %): ${money(result.size)}</div>` : ""}${result.surface ? `<div>Por metraje (${result.areaRate} %): ${money(result.surface)}</div>` : ""}${result.shape ? `<div>Por forma: ${money(result.shape)}</div>` : ""}</div>`;
+    if (
+      !result.surcharges?.length &&
+      (!result.blunt || result.edgeParts === 1)
+    ) {
+      if (!result.supplementTotal && !result.blunt) return "";
+      return `<div class="quote-surcharge-notice" role="status" aria-live="polite"><strong>Recargos aplicados sin IVA</strong>${result.size ? `<div>Por medidas (${result.sizeRate} %): ${money(result.size)}</div>` : ""}${result.surface ? `<div>Por metraje (${result.areaRate} %): ${money(result.surface)}</div>` : ""}${result.shape ? `<div>Por forma: ${money(result.shape)}</div>` : ""}${bluntResult(result.blunt)}</div>`;
     }
-    return `<div class="quote-surcharge-notice" role="status" aria-live="polite"><strong>Recargos detectados · doble acristalamiento</strong>${result.surcharges.map((r) => `<div>${esc(r.label)} · ${r.percent} %${r.count > 1 ? ` × ${r.count}` : ""}: ${r.applied ? money(r.amount) : "desactivado en este presupuesto"}</div>`).join("")}<strong>Suplemento: ${money(result.surcharge)} sin IVA</strong></div>`;
+    return `<div class="quote-surcharge-notice" role="status" aria-live="polite"><strong>Recargos detectados · doble acristalamiento</strong>${result.surcharges.map((r) => `<div>${esc(r.label)} · ${r.percent} %${r.count > 1 ? ` × ${r.count}` : ""}: ${r.applied ? money(r.amount) : "desactivado en este presupuesto"}</div>`).join("")}${bluntResult(result.blunt)}<strong>Suplemento: ${money(result.surcharge)} sin IVA</strong></div>`;
   }
   function energyFields() {
     const p = pricing(draft);
@@ -775,6 +940,7 @@
       line.h !== "" ||
       line.tariff ||
       line.doubleGlazing ||
+      VSCalculations.bluntSelected(line) ||
       line.edgePrice ||
       (line.sides || []).length > 0 ||
       Number(line.qty) > 1,
@@ -844,7 +1010,7 @@
           <label class="quote-key-field">Cantidad<input id="quick-qty" type="number" min="1" step="1" value="${esc(line.qty || 1)}"></label>
         </div></fieldset><div class="quote-fields">${tariffSelect(provider, true)}<label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${glassOptionsHtml(line, provider)}</select></label>${agcModeSelectHtml(line, provider, true)}
         </div>
-        <section class="quick-double">${doubleFields(line, provider)}${weightFields(line)}${line.doubleGlazing ? pieceSurchargeFields(line) + surchargeFields() : supplementFields(line)}</section>
+        <section class="quick-double">${doubleFields(line, provider)}${weightFields(line)}${line.doubleGlazing ? pieceSurchargeFields(line, provider) + surchargeFields() : supplementFields(line, provider)}</section>
         ${edgeFields(line, true)}`
         }</section>
         <section class="quote-form-section"><h3><span class="quote-step">3</span> Condiciones de cálculo</h3>${minimumAreaFields()}${energyFields()}</section>
@@ -887,6 +1053,11 @@
       readDocumentFields();
       return;
     }
+    const wasBlunt = VSCalculations.bluntSelected(line);
+    const previousSources = bluntSources(
+      line,
+      idx >= 0 ? lineProvider(line) : quickEmptyProvider,
+    );
     line.w = VSMeasureInput.read(width).cm ?? "";
     line.h = VSMeasureInput.read(document.querySelector("#quick-h")).cm ?? "";
     line.qty = document.querySelector("#quick-qty").value;
@@ -925,10 +1096,20 @@
       });
     if (line.edgeMode === "tariff")
       line.edgePrice = edgeTariff(line)?.edge ?? "";
-    document.querySelectorAll(".quick-double [data-field]").forEach((input) => {
+    const glassFields = document.querySelector(".quick-double");
+    glassFields.querySelectorAll("[data-field]").forEach((input) => {
+      if (input.dataset.field === "shape" && String(line.shape) === input.value)
+        return;
+      if (
+        ["surcharge_blunt", "mixedFaceTariffs"].includes(input.dataset.field) &&
+        !input.checked &&
+        line[input.dataset.field] == null
+      )
+        return;
       line[input.dataset.field] =
         input.type === "checkbox" ? input.checked : input.value;
     });
+    readBluntFields(glassFields, line, provider, wasBlunt, previousSources);
     if (line.doubleGlazing) readDouble(line, provider);
     fillThickness(line);
     const thicknessInput = document.querySelector(
@@ -1047,8 +1228,8 @@
       )
       .join("")}</div></div></fieldset>`;
   }
-  function supplementFields(l) {
-    return `<details class="quote-supplements"><summary>Formas y mecanizado</summary><label>Familia para los recargos<select data-field="supplementFamily">${[
+  function supplementFields(l, provider) {
+    return `<details class="quote-supplements" ${l.bluntPricingVersion === 1 ? "open" : ""}><summary>Formas y mecanizado</summary><label>Familia para los recargos<select data-field="supplementFamily">${[
       ["", "Automática según vidrio"],
       ["mono", "Monolítico / Trinit"],
       ["laminated", "Laminado"],
@@ -1060,7 +1241,7 @@
       )
       .join(
         "",
-      )}</select></label><label>Forma (por pieza)<select data-field="shape">${["Sin recargo por forma", "Ángulo distinto de 90°", "Punta roma", "Lado curvo", "Círculo, escuadra o forma regular", "Forma según plantilla", "Forma irregular"].map((text, i) => `<option value="${i}" ${Number(l.shape || 0) === i ? "selected" : ""}>${text}</option>`).join("")}</select></label></details>
+      )}</select></label><label>Forma (por pieza)<select data-field="shape">${["Sin recargo por forma", "Ángulo distinto de 90°", "Punta roma", "Lado curvo", "Círculo, escuadra o forma regular", "Forma según plantilla", "Forma irregular"].map((text, i) => `<option value="${i}" ${Number(l.shape || 0) === i ? "selected" : ""}>${text}</option>`).join("")}</select></label>${bluntFields(l, provider)}</details>
     <details class="quote-supplements"><summary>Recargos por medidas</summary><label><input type="checkbox" data-field="sizeSupplement" ${l.sizeSupplement !== false ? "checked" : ""}>Aplicar automáticamente</label><p>Todos los tipos de vidrio: 20 % si algún lado supera 2,40 m. En laminado, si algún lado supera 3,21 m, se aplica el 30 %. Se suma al recargo por metraje cuando corresponda.</p></details>
     <details class="quote-supplements"><summary>Recargos por metraje</summary><label><input type="checkbox" data-field="areaSupplement" ${l.areaSupplement !== false ? "checked" : ""}>Aplicar automáticamente</label><p>Superficie real por pieza: más de 4 m², 10 %; más de 6 m², 20 %. Doble: más de 4 m², 25 %; más de 5 m², 50 %; más de 8 m², 100 %. Se aplica el tramo mayor.</p></details>`;
   }
@@ -1615,7 +1796,7 @@
       )
       .join(
         "",
-      )}</div></fieldset>${doubleFields(l, provider)}<div class="quote-fields quote-glass-fields">${tariffSelect(provider)}<label class="quote-key-field">Tarifa de vidrio<select data-field="tariff" data-search-select="Vidrio, tarifa o precio" ${l.doubleGlazing ? "disabled" : ""}><option value="">Sin tarifa · precio manual</option>${glassOptionsHtml(l, provider)}</select></label>${agcModeSelectHtml(l, provider, false)}<label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>${weightFields(l)}${l.doubleGlazing ? pieceSurchargeFields(l) + (i === draft.lines.findIndex((line) => line.doubleGlazing) ? surchargeFields() : "") : supplementFields(l)}${edgeFields(l)}<div class="quote-fields quote-extras"><h4>Concepto adicional (opcional)</h4><label>Descripción del concepto adicional<input data-field="extraDescription" maxlength="160" placeholder="Ej.: montaje, transporte, herrajes" value="${esc(l.extraDescription || "")}"></label><label>Coste adicional (€ por toda esta línea)<input type="text" inputmode="decimal" data-price-input data-field="extraAmount" value="${esc(l.extraAmount ?? "")}"></label><label>Presentación al cliente<select data-field="extraMode"><option value="description" ${l.extraMode === "description" ? "selected" : ""}>Mostrar descripción debajo del vidrio, con el precio incluido</option><option value="included" ${!["description", "separate"].includes(l.extraMode) ? "selected" : ""}>Solo uso interno, con el precio incluido</option><option value="separate" ${l.extraMode === "separate" ? "selected" : ""}>Como concepto separado</option></select></label></div><div class="quote-result">${lineResult(a, l)}</div></div>`;
+      )}</div></fieldset>${doubleFields(l, provider)}<div class="quote-fields quote-glass-fields">${tariffSelect(provider)}<label class="quote-key-field">Tarifa de vidrio<select data-field="tariff" data-search-select="Vidrio, tarifa o precio" ${l.doubleGlazing ? "disabled" : ""}><option value="">Sin tarifa · precio manual</option>${glassOptionsHtml(l, provider)}</select></label>${agcModeSelectHtml(l, provider, false)}<label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>${weightFields(l)}${l.doubleGlazing ? pieceSurchargeFields(l, provider) + (i === draft.lines.findIndex((line) => line.doubleGlazing) ? surchargeFields() : "") : supplementFields(l, provider)}${edgeFields(l)}<div class="quote-fields quote-extras"><h4>Concepto adicional (opcional)</h4><label>Descripción del concepto adicional<input data-field="extraDescription" maxlength="160" placeholder="Ej.: montaje, transporte, herrajes" value="${esc(l.extraDescription || "")}"></label><label>Coste adicional (€ por toda esta línea)<input type="text" inputmode="decimal" data-price-input data-field="extraAmount" value="${esc(l.extraAmount ?? "")}"></label><label>Presentación al cliente<select data-field="extraMode"><option value="description" ${l.extraMode === "description" ? "selected" : ""}>Mostrar descripción debajo del vidrio, con el precio incluido</option><option value="included" ${!["description", "separate"].includes(l.extraMode) ? "selected" : ""}>Solo uso interno, con el precio incluido</option><option value="separate" ${l.extraMode === "separate" ? "selected" : ""}>Como concepto separado</option></select></label></div><div class="quote-result">${lineResult(a, l)}</div></div>`;
   }
   function lineResult(c, line) {
     if (c.mapfre) return mapfreLineResult(c.mapfre);
@@ -1641,6 +1822,8 @@
       : "";
     if (baremo?.incomplete)
       return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<p role="status">Total pendiente de completar las partidas MAPFRE.</p>`;
+    if (breakdown.lines.some((line) => line.blunt?.missing))
+      return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<p role="status">Total pendiente de completar las puntas romas.</p>`;
     return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<div class="quote-price-summary">${costSummary(breakdown)}<br>IVA (${esc(pricing(draft).vat ?? 21)} %): <strong>${money(total.iva)}</strong><br>Total con IVA: <strong class="quote-grand-total">${money(total.total)}</strong></div>`;
   }
   function fromForm() {
@@ -1675,6 +1858,8 @@
       if (l.materialPricingMode)
         for (const key of materialModeKeys)
           if (el.querySelector(`[data-field="${key}"]:disabled`)) delete l[key];
+      const wasBlunt = VSCalculations.bluntSelected(l);
+      const previousSources = bluntSources(l);
       let selectedAgcGroup = null;
       el.querySelectorAll("[data-field]:not(:disabled)").forEach((input) => {
         const key = input.dataset.field;
@@ -1694,6 +1879,13 @@
           delete l[key];
           return;
         }
+        if (key === "shape" && String(l.shape) === input.value) return;
+        if (
+          ["surcharge_blunt", "mixedFaceTariffs"].includes(key) &&
+          !input.checked &&
+          l[key] == null
+        )
+          return;
         l[key] =
           input.type === "checkbox"
             ? input.checked
@@ -1711,6 +1903,7 @@
         l.tariff = resolved?.id || "";
         if (resolved) lineAgcModes.set(l, resolved.mode);
       }
+      readBluntFields(el, l, lineProvider(l), wasBlunt, previousSources);
       if (l.doubleGlazing) readDouble(l);
       fillThickness(l);
       const thicknessInput = el.querySelector('[data-field="thickness"]');
@@ -1754,6 +1947,7 @@
         "extraAmount",
       ].every((key) => blank(line[key])) &&
       !line.doubleGlazing &&
+      !VSCalculations.bluntSelected(line) &&
       !(line.sides || []).length &&
       (blank(line.qty) || Number(line.qty) === 1)
     );
@@ -1868,10 +2062,29 @@
         const editor = quickMode
           ? root
           : root.querySelector(`.quote-line[data-line="${index}"]`);
-        const control = editor?.querySelector('[data-mapfre-field="code"]');
+        const control =
+          editor?.querySelector(
+            '[data-mapfre-blunt="code"], [data-blunt-count]',
+          ) || editor?.querySelector('[data-mapfre-field="code"]');
         if (quickMode && index !== quickIdx) hiddenLineInvalid = true;
         else issue(control, missing);
         return;
+      }
+      const blunt = VSCalculations.bluntDetails(line, Number(line.qty));
+      if (blunt?.missing) {
+        if (quickMode && index !== quickIdx) hiddenLineInvalid = true;
+        else {
+          const editor = quickMode
+            ? root
+            : root.querySelector(`.quote-line[data-line="${index}"]`);
+          const key =
+            blunt.count === null
+              ? "count"
+              : line.bluntTariffId
+                ? "price"
+                : "source";
+          issue(editor?.querySelector(`[data-blunt-${key}]`), blunt.missing);
+        }
       }
       if (quickMode && index !== quickIdx) {
         if (isNonGlass(line)) {
@@ -2240,6 +2453,14 @@
         );
       } else if (b.hasAttribute("data-quote-reference")) {
         VSPhotoViewer.openReference(b.querySelector("img"), b);
+      } else if (b.hasAttribute("data-blunt-convert")) {
+        const index = Number(b.closest(".quote-line")?.dataset.line);
+        if (quickMode) readQuickForm();
+        else fromForm();
+        const line = quickMode ? quickGlassLine() : draft.lines[index];
+        line.bluntPricingVersion = 1;
+        refreshBluntSource(line, lineProvider(line));
+        sync();
       } else if (b.id === "quote-measures-retry") {
         await loadMeasurePhotos(b.closest("#quote-measures"));
       } else if (b.id === "quote-new") {
@@ -2488,6 +2709,34 @@
       readDocumentFields();
       return;
     }
+    if (e.target.matches("[data-blunt-source], [data-mapfre-blunt]")) {
+      const controls = e.target.closest(".quote-blunt");
+      if (!controls?.isConnected || updatingBluntControls.has(controls)) return;
+      const row = e.target.closest(".quote-line");
+      const source = e.target.matches("[data-blunt-source]")
+        ? e.target.value
+        : null;
+      if (quickMode) readQuickForm();
+      else fromForm();
+      const line = quickMode
+        ? quickGlassLine()
+        : draft.lines[Number(row.dataset.line)];
+      if (source !== null) setBluntSource(line, source);
+      const replacement = document.createElement("template");
+      replacement.innerHTML =
+        source !== null
+          ? bluntFields(line, lineProvider(line))
+          : mapfreBluntFields(line, mapfre.lineDetails(line).entry);
+      // Al sustituir el espesor enfocado, el navegador puede disparar change otra vez.
+      updatingBluntControls.add(controls);
+      try {
+        controls.replaceWith(replacement.content);
+      } finally {
+        updatingBluntControls.delete(controls);
+      }
+      window.vidresQuoteInput();
+      return;
+    }
     if (quickMode) {
       if (e.target.id === "quick-provider") {
         const idx = quickGlassIndex();
@@ -2496,6 +2745,7 @@
         const nextProvider = e.target.value;
         if (prevProvider !== nextProvider) {
           if (idx >= 0) {
+            const previousSources = bluntSources(ql, prevProvider);
             switchMapfre(ql, nextProvider);
             lineProviders.set(ql, nextProvider);
             if (nextProvider === "mapfre") {
@@ -2520,6 +2770,7 @@
               ql.doubleBase =
                 providerMeta(nextProvider).defaultDoubleBase ?? "";
             }
+            refreshBluntSource(ql, nextProvider, previousSources);
             if (ql.doubleGlazing) doublePrice(ql);
           } else {
             quickEmptyProvider = nextProvider;
@@ -2542,7 +2793,9 @@
       updateQuickResult();
       if (
         (e.target.closest(".quick-double") &&
-          !e.target.dataset.field?.startsWith("surcharge_") &&
+          e.target.dataset.field &&
+          (!e.target.dataset.field.startsWith("surcharge_") ||
+            e.target.dataset.field === "surcharge_blunt") &&
           !["sizeSupplement", "areaSupplement"].includes(
             e.target.dataset.field,
           )) ||
@@ -2567,6 +2820,7 @@
       const nextProvider = e.target.value;
       fromForm();
       if (prevProvider !== nextProvider) {
+        const previousSources = bluntSources(l, prevProvider);
         switchMapfre(l, nextProvider);
         lineProviders.set(l, nextProvider);
         if (nextProvider === "mapfre") {
@@ -2590,6 +2844,7 @@
         if (!editedDoubleBases.has(l)) {
           l.doubleBase = providerMeta(nextProvider).defaultDoubleBase ?? "";
         }
+        refreshBluntSource(l, nextProvider, previousSources);
         if (l.doubleGlazing) doublePrice(l);
       }
       sync();
@@ -2654,6 +2909,9 @@
         "doubleGlazing",
         "doubleBase",
         "doubleComposition",
+        "mixedFaceTariffs",
+        "shape",
+        "surcharge_blunt",
         "faceOne",
         "faceTwo",
         "edgeMode",
@@ -2670,7 +2928,7 @@
   window.vidresQuoteInput = (event) => {
     if (
       event?.target?.matches(
-        '#quick-provider, [data-field="tariffProvider"], [data-mapfre-field="code"], #quote-mapfre-intervention',
+        '#quick-provider, [data-field="tariffProvider"], [data-field="tariff"], [data-field="shape"], [data-field="surcharge_blunt"], [data-field="doubleGlazing"], [data-field="faceOne"], [data-field="faceTwo"], [data-blunt-source], [data-mapfre-blunt], [data-mapfre-field="code"], #quote-mapfre-intervention',
       )
     )
       return;
@@ -2736,6 +2994,14 @@
           status: q.status || "Borrador",
           ...breakdown.totals,
           lines: q.lines.length,
+          bluntDescriptions: breakdown.lines.flatMap((line, index) => {
+            const item = line.mapfre?.blunt ?? line.blunt;
+            if (!item || item.missing || item.applied === false) return [];
+            const code = item.entry ? ` · MAPFRE ${item.entry.code}` : "";
+            return [
+              `Partida ${index + 1} · Punta roma: ${item.count} por pieza${code}`,
+            ];
+          }),
           descriptions: q.lines.map((line, index) => {
             const item = breakdown.lines[index].mapfre;
             if (item?.entry) return mapfre.description(item.entry);

@@ -82,6 +82,14 @@
             ["Suplemento por medidas", a.size],
             ["Suplemento por metraje", a.surface],
             ["Suplemento por forma", a.shape],
+            ...(a.blunt?.applied
+              ? [
+                  [
+                    `Punta roma · ${a.blunt.count} por pieza × ${a.blunt.qty} ud. × ${money(a.blunt.unitPrice)}/punta`,
+                    a.blunt.amount,
+                  ],
+                ]
+              : []),
             ...a.surcharges
               .filter((r) => r.applied)
               .map((r) => [r.label, r.amount]),
@@ -179,7 +187,10 @@
           " × " +
           money(unitPrice) +
           "/" +
-          entry.unit
+          entry.unit +
+          (item.blunt?.entry && !item.blunt.missing
+            ? `\n${item.blunt.entry.code} · Punta roma: ${item.blunt.count} por pieza × ${item.blunt.pieces} ud. × ${money(item.blunt.entry.price)}/punta = ${money(item.blunt.amount)} sin IVA`
+            : "")
         );
       }
       function interventionText() {
@@ -193,12 +204,13 @@
         const breakdown = details(quote),
           t = breakdown.totals;
         const intervention = breakdown.mapfre?.interventionAmount;
+        const lines = (text) => esc(text || "").replace(/\n/g, "<br>");
         const rows = internal
           ? quote.lines
               .map((line, i) => {
                 const a = breakdown.lines[i];
                 if (a.mapfre)
-                  return `<tr><td>${esc(mapfreDescription(a.mapfre))}</td><td>—</td><td>—</td><td>${money(a.sale)}</td></tr>`;
+                  return `<tr><td>${lines(mapfreDescription(a.mapfre))}</td><td>—</td><td>—</td><td>${money(a.sale)}</td></tr>`;
                 const label =
                   line.kind === "aluminum"
                     ? aluminumDescription(line)
@@ -236,7 +248,7 @@
               const a = breakdown.lines[i];
               if (a.includedInGlass) return "";
               if (a.mapfre)
-                return `<tr><td>${esc(mapfreDescription(a.mapfre))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
+                return `<tr><td>${lines(mapfreDescription(a.mapfre))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
               if (isNonGlass(line))
                 return `<tr><td>${line.kind === "aluminum" ? aluminumDescription(line) : esc(nonGlassDescription(line))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
               const values = {
@@ -253,7 +265,6 @@
           logo = VSUtils.isCompanyLogo(company.logo)
             ? `<img class="quote-doc-logo" src="${esc(company.logo)}" alt="${esc(companyName)}">`
             : `<img class="quote-doc-logo" data-vector-logo="true" src="icons/vidres-sosa-horizontal.svg" alt="Vidres Sosa · Cristalleria i alumini">`,
-          lines = (text) => esc(text || "").replace(/\n/g, "<br>"),
           showValidity = internal || options.validity;
         host.innerHTML = `<header class="quote-doc-header"><div>${logo}<div class="quote-doc-company"><strong>${esc(companyName)}</strong>${company.taxId ? `<br>CIF/NIF: ${esc(company.taxId)}` : ""}${[
           company.address,

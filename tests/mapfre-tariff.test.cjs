@@ -150,6 +150,83 @@ test("el catálogo y cálculo comercial quedan aislados del baremo", () => {
   assert.equal(result.mapfre.subtotal, 24.88);
 });
 
+test("MAPFRE cobra el código V por punta con su propio acabado, tramo y facturación", async () => {
+  const glass = mapfre.catalog.find(mapfre.supportsBlunt);
+  const measures = { qty: 3, w: 42, h: 48 };
+  const piece = line(glass.code, {
+    ...measures,
+    bluntPricingVersion: 1,
+    bluntCount: 2,
+  });
+  const base = mapfre.lineDetails(line(glass.code, measures)).amount;
+  const { checked, KEYS } = await import("../worker/data.js");
+  const { quoteInvoice } = await import("../worker/facturadirecta.js");
+  const save = (item) =>
+    checked({
+      [KEYS.presupuestos]: [
+        {
+          id: "P-ROMA-MAPFRE",
+          client: "Prueba",
+          date: "2026-12-15",
+          lines: [item],
+        },
+      ],
+    });
+  for (const [finish, thickness, code, price] of [
+    ["polished", 6, "V1T", 4.87],
+    ["polished", 8, "V2T", 6.69],
+    ["polished", 15, "V3T", 10.49],
+    ["beveled", 6, "V4T", 11.19],
+    ["beveled", 12, "V5T", 13.99],
+    ["beveled", 15, "V6T", 19.83],
+  ]) {
+    const selected = {
+      ...piece,
+      mapfreBluntFinish: finish,
+      mapfreBluntThickness: String(thickness),
+    };
+    const result = mapfre.lineDetails(selected);
+    assert.equal(result.blunt.entry.code, code);
+    assert.equal(result.blunt.amount, calculations.round2(price * 6));
+    assert.equal(
+      result.amount,
+      calculations.round2(base + result.blunt.amount),
+    );
+    assert.doesNotThrow(() => save(selected));
+    const quote = {
+      lines: [selected],
+      pricing: { margin: 150, minimumArea: "auto" },
+    };
+    const details = calculations.quoteDetails(quote);
+    assert.equal(
+      details.mapfre.subtotal,
+      calculations.round2(result.amount + 19.18),
+    );
+    assert.equal(details.margin, 0);
+    const invoice = quoteInvoice(quote);
+    assert.match(invoice.lines[1].description, new RegExp(code));
+    assert.equal(invoice.lines[1].quantity, 6);
+    assert.equal(invoice.lines[1].unitPrice, price.toFixed(2));
+  }
+  const gap = {
+    ...piece,
+    mapfreBluntFinish: "beveled",
+    mapfreBluntThickness: "7",
+  };
+  assert.match(mapfre.lineDetails(gap).missing, /Selecciona el código/);
+  assert.throws(() => save(gap), /Selecciona el código/);
+  assert.doesNotThrow(() => save({ ...gap, mapfreBluntCode: "V4T" }));
+  assert.throws(
+    () => save({ ...gap, mapfreBluntCode: "V1T" }),
+    /Selecciona el código/,
+  );
+  assert.throws(
+    () => save({ ...gap, bluntTariffId: "agc" }),
+    /su propio baremo/,
+  );
+  assert.equal(mapfre.lineDetails(line("V1T", { qty: 2 })).amount, 9.74);
+});
+
 test("FacturaDirecta conserva código y cantidad de baremo, y rechaza precios pendientes", async () => {
   const { quoteInvoice } = await import("../worker/facturadirecta.js");
   const invoice = quoteInvoice({

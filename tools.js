@@ -270,6 +270,45 @@
           "</tbody></table></div>"
       : '<p class="muted">No hay resultados. Importa una tarifa CSV desde Ajustes o cambia la búsqueda.</p>';
   }
+  function bluntTariffForm(id, value) {
+    return `<form class="tariff-blunt-form" data-blunt-tariff="${esc(id)}"><label>Precio por punta roma (€/ud.)<input name="bluntUnitPrice" inputmode="decimal" value="${esc(value ?? "")}"></label><button type="submit">Guardar precio de punta roma</button><span role="status"></span></form>`;
+  }
+  async function saveBluntTariff(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (form.inert) return;
+    const raw = form.elements.bluntUnitPrice.value.trim();
+    const value = VSCalculations.bluntUnitPrice(raw);
+    const status = form.querySelector('[role="status"]');
+    if (raw && value === null) {
+      status.textContent =
+        "Introduce un precio entre 0 y 1.000.000 €, con hasta dos decimales.";
+      return;
+    }
+    const id = form.dataset.bluntTariff;
+    form.inert = true;
+    try {
+      await VSStorage.updateValues((state) => {
+        if (vidresTariffs.bluntProviders.includes(id)) {
+          state[C] ||= {};
+          state[C].bluntPrices ||= {};
+          state[C].bluntPrices[id] = { bluntUnitPrice: value };
+        } else {
+          const tariff = state[T]?.find((item) => "custom:" + item.id === id);
+          if (!tariff) throw Error("La tarifa ya no está disponible.");
+          tariff.bluntUnitPrice = value;
+        }
+      });
+      form.elements.bluntUnitPrice.value = value ?? "";
+      status.textContent =
+        value === null ? "Precio sin definir." : "Precio guardado.";
+      window.dispatchEvent(new Event("vidres-tariffs-change"));
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      form.inert = false;
+    }
+  }
   function tariffList() {
     const items = read(T, []);
     return (
@@ -285,7 +324,8 @@
             euro(t.edge) +
             '/ml</span><button type="button" data-tariff-delete="' +
             esc(t.id) +
-            '">Eliminar</button></div>',
+            '">Eliminar</button></div>' +
+            bluntTariffForm("custom:" + t.id, t.bluntUnitPrice),
         )
         .join("") +
       (items.length
@@ -389,18 +429,21 @@
             <summary>Tarifa Reuglass</summary>
             <p><a href="documents/tarifa-reuglass.pdf" target="_blank" rel="noopener">Abrir PDF completo de Tarifa Reuglass</a> · Precios netos por m²</p>
             <label>Buscar vidrio<input id="tariff-glass-search" type="search" placeholder="Laminado, Float, 4+4…"></label>
+            ${bluntTariffForm("reuglass", config().bluntPrices?.reuglass?.bluntUnitPrice)}
             <div id="tariff-glass-results">${window.vidresTariffs.glassTable()}</div>
           </details>
           <details class="price-group">
             <summary>Tarifa Control Glass 2026</summary>
             <p><a href="documents/tarifa-controlglass-2026.pdf" target="_blank" rel="noopener">Abrir PDF completo de Tarifa Control Glass 2026</a> · Precios sin IVA por m²</p>
             <label>Buscar vidrio<input id="tariff-cg-search" type="search" placeholder="Float, Protek, Defender, Guardian Sun…"></label>
+            ${bluntTariffForm("controlglass", config().bluntPrices?.controlglass?.bluntUnitPrice)}
             <div id="tariff-cg-results">${window.vidresTariffs.glassTable("", "controlglass")}</div>
           </details>
           <details class="price-group">
             <summary>Tarifa AGC</summary>
             <p>Precios netos en €/m² sin IVA (Precio neto, HE Cortada y MF).</p>
             <label>Buscar vidrio<input id="tariff-agc-search" type="search" placeholder="Planibel, Stratobel, Pyrobel, Lacobel…"></label>
+            ${bluntTariffForm("agc", config().bluntPrices?.agc?.bluntUnitPrice)}
             <div id="tariff-agc-results">${window.vidresTariffs.glassTable("", "agc")}</div>
           </details>
           <details class="price-group">
@@ -416,6 +459,7 @@
               <div class="quote-fields">
                 <label>Coste sin IVA (€/m²)<input name="price" inputmode="decimal" required></label>
                 <label>Canto pulido (€/ml, opcional)<input name="edge" inputmode="decimal"></label>
+                <label>Precio por punta roma (€/ud., opcional)<input name="bluntUnitPrice" inputmode="decimal"></label>
               </div>
               <button type="submit" class="primary">Guardar tarifa</button>
               <p role="status" hidden></p>
@@ -606,7 +650,19 @@
         throw Error(
           "Indica un nombre y un coste válido para el vidrio y el canto.",
         );
-      const tariff = { id: crypto.randomUUID(), name, price, edge };
+      const rawBluntPrice = data.get("bluntUnitPrice").trim();
+      const bluntUnitPrice = VSCalculations.bluntUnitPrice(rawBluntPrice);
+      if (rawBluntPrice && bluntUnitPrice === null)
+        throw Error(
+          "Introduce un precio de punta roma válido con hasta dos decimales.",
+        );
+      const tariff = {
+        id: crypto.randomUUID(),
+        name,
+        price,
+        edge,
+        ...(rawBluntPrice ? { bluntUnitPrice } : {}),
+      };
       await VSStorage.updateValues((state) => {
         state[T] = vidresTariffs.merge(state[T] || [], [tariff]);
       });
@@ -634,6 +690,9 @@
       root
         .querySelector("#glass-tariff-form")
         .addEventListener("submit", saveGlassTariff);
+      root
+        .querySelectorAll(".tariff-blunt-form")
+        .forEach((form) => form.addEventListener("submit", saveBluntTariff));
       return;
     }
     if (page === "proveedores") {

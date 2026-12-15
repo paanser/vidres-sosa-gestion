@@ -22,17 +22,28 @@ export function quoteInvoice(quote, tariffs = []) {
   const result = calculations.quoteDetails(quote);
   if (result.mapfre?.incomplete)
     fail(400, "Completa las partidas MAPFRE antes de emitir el documento");
+  if (result.lines.some((line) => line.blunt?.missing))
+    fail(400, "Completa las puntas romas antes de emitir el documento");
   const lines = quote.lines.flatMap((line, index) => {
     const value = result.lines[index];
     if (value.includedInGlass) return [];
     if (value.mapfre) {
-      const { entry, quantity, amount } = value.mapfre;
+      const { entry, quantity, amount, blunt, baseAmount } = value.mapfre;
       return [
         {
           description: mapfre.description(entry) + " · " + entry.unit,
           quantity,
-          amount: cents(amount),
+          amount: cents(baseAmount ?? amount),
         },
+        ...(blunt
+          ? [
+              {
+                description: mapfre.description(blunt.entry) + " · ud.",
+                quantity: blunt.count * blunt.pieces,
+                amount: cents(blunt.amount),
+              },
+            ]
+          : []),
       ];
     }
     if (calculations.isNonGlass(line)) {

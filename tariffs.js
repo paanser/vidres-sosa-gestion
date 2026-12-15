@@ -205,6 +205,23 @@
       return "reuglass";
     return "custom";
   }
+  const bluntProviders = ["reuglass", "controlglass", "agc"];
+  function bluntTariffId(provider, tariff) {
+    return bluntProviders.includes(provider)
+      ? provider
+      : provider === "custom" && tariff
+        ? "custom:" + tariff
+        : "manual";
+  }
+  function bluntPrice(id, config, custom) {
+    if (bluntProviders.includes(id))
+      return config.bluntPrices?.[id]?.bluntUnitPrice ?? null;
+    if (id.startsWith("custom:"))
+      return (
+        custom.find((item) => item.id === id.slice(7))?.bluntUnitPrice ?? null
+      );
+    return null;
+  }
   const modes = ["MF", "Sustituciones", "Templado"];
   const reuglassBuiltin = reuglassRows.flatMap(([name, ...prices], row) =>
     prices.flatMap((price, column) =>
@@ -1000,6 +1017,9 @@
     key,
     providers,
     providerOf,
+    bluntProviders,
+    bluntTariffId,
+    bluntPrice,
     catalog,
     agcGroups,
     agcModeOf,

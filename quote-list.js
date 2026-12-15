@@ -2,11 +2,19 @@
 (() => {
   const { esc, num, money } = VSUtils;
   window.VSQuoteList = {
-    create({ quotes, sum, isAwaitingReply, isNonGlass, glassName, measures }) {
+    create({
+      quotes,
+      profitInfo,
+      isAwaitingReply,
+      isNonGlass,
+      glassName,
+      measures,
+    }) {
       let quoteSearch = "";
       let awaitingReply = false;
+      const amount = (value) => (Number.isFinite(value) ? money(value) : "—");
       function savedQuoteRow(q) {
-        const total = sum(q),
+        const profit = profitInfo(q),
           status = q.status || "Borrador",
           state = {
             Borrador: [
@@ -34,7 +42,11 @@
           dateText = /^\d{4}-\d{2}-\d{2}$/.test(date)
             ? date.split("-").reverse().join("-")
             : date || "—",
-          description = (q.lines || [])
+          description = (
+            Array.isArray(q.lines)
+              ? q.lines.filter((line) => line && typeof line === "object")
+              : []
+          )
             .map((line) =>
               isNonGlass(line)
                 ? line.description
@@ -50,11 +62,11 @@
       <td class="quote-saved-state"><span class="quote-state-icon quote-state-${state[0]}" role="img" aria-label="${esc(state[1])}" title="${esc(state[1])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/>${state[2]}</svg></span></td>
       <td><button type="button" class="quote-saved-number" data-load="${esc(q.id)}" aria-label="Abrir presupuesto ${esc(q.id)}">${esc(q.id)}</button></td>
       <td class="quote-saved-date">${esc(dateText)}</td>
-      <td class="quote-saved-amount">${money(total.base)}</td><td class="quote-saved-amount">${money(total.total)}</td>
+      <td class="quote-saved-amount">${amount(profit.totals?.base)}</td><td class="quote-saved-amount">${amount(profit.totals?.total)}</td><td class="quote-saved-profit">${VSQuoteDocuments.profitBadge(profit, false)}</td>
     </tr>`;
       }
       function savedQuotesTable(list) {
-        return `<div class="quote-list-scroll" role="region" aria-label="Listado de presupuestos guardados" tabindex="0"><table class="quote-saved-table" aria-label="Presupuestos guardados"><colgroup><col class="quote-col-client"><col class="quote-col-state"><col class="quote-col-number"><col class="quote-col-date"><col class="quote-col-amount"><col class="quote-col-amount"></colgroup><thead><tr><th scope="col">Cliente / Detalle</th><th scope="col">Estado</th><th scope="col">Número<br>presupuesto</th><th scope="col">Fecha</th><th scope="col" class="quote-saved-amount" title="Importe neto sin IVA">T. neto</th><th scope="col" class="quote-saved-amount" title="Total con IVA">Total</th></tr></thead><tbody>${list.map(savedQuoteRow).join("")}</tbody></table></div>`;
+        return `<div class="quote-list-scroll" role="region" aria-label="Listado de presupuestos guardados" tabindex="0"><table class="quote-saved-table" aria-label="Presupuestos guardados"><colgroup><col class="quote-col-client"><col class="quote-col-state"><col class="quote-col-number"><col class="quote-col-date"><col class="quote-col-amount"><col class="quote-col-amount"><col class="quote-col-profit"></colgroup><thead><tr><th scope="col">Cliente / Detalle</th><th scope="col">Estado</th><th scope="col">Número<br>presupuesto</th><th scope="col">Fecha</th><th scope="col" class="quote-saved-amount" title="Importe neto sin IVA">T. neto</th><th scope="col" class="quote-saved-amount" title="Total con IVA">Total</th><th scope="col" class="quote-saved-profit">Beneficio sin IVA</th></tr></thead><tbody>${list.map(savedQuoteRow).join("")}</tbody></table></div>`;
       }
       function savedQuotesView(list, view) {
         if (!list.length) return "<p>No hay presupuestos guardados.</p>";
@@ -74,7 +86,12 @@
         );
         const content =
           view === "cards"
-            ? `<div class="quote-saved-cards">${sorted.map((q) => `<article class="quote-saved-card" data-saved-quote="${esc(q.id)}"><span>${esc(q.id)} · ${esc(q.client)} · ${esc(q.status || "Borrador")} · Total: ${money(sum(q).total)}</span><div class="quote-card-actions"><button type="button" data-load="${esc(q.id)}">Abrir</button><button type="button" data-order-quote="${esc(q.id)}">Pedir material</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></article>`).join("")}</div>`
+            ? `<div class="quote-saved-cards">${sorted
+                .map((q) => {
+                  const profit = profitInfo(q);
+                  return `<article class="quote-saved-card" data-saved-quote="${esc(q.id)}"><div><span>${esc(q.id)} · ${esc(q.client)} · ${esc(q.status || "Borrador")} · Total: ${amount(profit.totals?.total)}</span><div>${VSQuoteDocuments.profitBadge(profit)}</div></div><div class="quote-card-actions"><button type="button" data-load="${esc(q.id)}">Abrir</button><button type="button" data-order-quote="${esc(q.id)}">Pedir material</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></article>`;
+                })
+                .join("")}</div>`
             : savedQuotesTable(sorted);
         return `${content}<p id="quote-search-empty" class="muted" role="status" hidden>No hay presupuestos que coincidan con la búsqueda.</p>`;
       }

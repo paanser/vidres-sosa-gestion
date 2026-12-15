@@ -4,10 +4,166 @@ const {
   calc,
   totals,
   quoteDetails,
+  quoteProfit,
   inferThickness,
   round2,
 } = require("../calculations.js");
 const { round6, num } = require("../utils.js");
+test("beneficio sin IVA resta una vez vidrio, aluminio y material neto y conserva el reparto", () => {
+  const id = "11b8fbdd-2d76-40ce-b45c-2b4d00ae4441";
+  const work = { kind: "concept", description: "Montaje", amount: 30.01 };
+  const lines = [
+    { kind: "aluminum", id, amount: 50, aluminumMargin: 20 },
+    {
+      parentAluminumId: id,
+      w: 60,
+      h: 60,
+      price: 100,
+      qty: 2,
+      sides: ["top"],
+      edgePrice: 10,
+    },
+    {
+      kind: "material",
+      materialQuantity: 2,
+      materialSnapshot: { unit: "ud", price: 5, discountPercent: 50 },
+      materialMargin: 10,
+      extraMode: "included",
+    },
+    work,
+  ];
+  const quote = { lines, pricing: { vat: 0, margin: 20 } };
+  const basis = quoteDetails(quote);
+  assert.equal(basis.materialCost, 144);
+  assert.equal(quoteProfit(basis, quote).amount, 57.81);
+  for (const vat of [0, 21]) {
+    const shared = {
+      pricing: { ...quote.pricing, vat },
+      lines: [
+        ...lines.slice(0, -1),
+        { ...work, distributionMode: "allocate", distributionTargetIds: [id] },
+      ],
+    };
+    const result = quoteDetails(shared);
+    assert.equal(result.totals.base, basis.totals.base);
+    assert.equal(quoteProfit(result, shared).amount, 57.81);
+  }
+});
+
+test("beneficio conserva la pérdida, reconoce coste cero y usa el importe histórico redondeado", () => {
+  const q = {
+    pricing: { priceMode: "fixed", fixedPrice: 10 },
+    lines: [{ w: 60, h: 60, qty: 3, price: 100 }],
+  };
+  assert.equal(quoteProfit(quoteDetails(q), q).amount, -97.2);
+  const onlyWork = { lines: [{ kind: "concept", amount: 12.35 }] };
+  assert.equal(quoteProfit(quoteDetails(onlyWork), onlyWork).amount, 12.35);
+  const old = { lines: [{ w: 37, h: 53, price: 23.079 }] };
+  assert.equal(quoteProfit(quoteDetails(old), old).amount, 0);
+});
+
+test("beneficio MAPFRE completo señala que no tiene coste y un cálculo incompleto queda pendiente", () => {
+  const q = { lines: [{ tariff: "mapfre-2026-A2T", w: 60, h: 60, qty: 1 }] };
+  const result = quoteDetails(q);
+  assert.equal(result.mapfre.interventionAmount, 19.18);
+  assert.deepEqual(quoteProfit(result, q), {
+    status: "ready",
+    amount: result.totals.base,
+    warning: "MAPFRE: sin coste de materiales registrado",
+  });
+  q.lines.push({ tariff: "mapfre-2026-ZB9", qty: 1 });
+  assert.deepEqual(quoteProfit(quoteDetails(q), q), {
+    status: "pending",
+    amount: null,
+    warning: "",
+  });
+});
+
+test("beneficio pendiente ante precios corruptos, puntas romas pendientes, reparto inválido o importes no finitos", () => {
+  const glass = { w: 60, h: 60, qty: 1, price: 100 };
+  for (const lines of [
+    [],
+    [{ ...glass, price: "" }],
+    [{ ...glass, price: "corrupto" }],
+    [{ ...glass, qty: false }],
+    [{ ...glass, doubleGlazing: true, doubleBase: "" }],
+    [{ ...glass, shape: 2, bluntPricingVersion: 1 }],
+    [{ kind: "concept", amount: "NaN" }],
+    [
+      { ...glass },
+      {
+        kind: "concept",
+        amount: 5,
+        distributionMode: "allocate",
+        distributionTargetIds: [],
+      },
+    ],
+  ]) {
+    const q = { lines };
+    assert.equal(quoteProfit(quoteDetails(q), q).status, "pending");
+  }
+  const result = quoteDetails({ lines: [glass] });
+  assert.equal(quoteProfit({ ...result, materialCost: Infinity }).amount, null);
+});
+
+test("FacturaDirecta conserva solo los importes de venta", async () => {
+  const { quoteInvoice } = await import("../worker/facturadirecta.js");
+  const q = {
+    lines: [
+      {
+        kind: "aluminum",
+        description: "Puerta",
+        amount: 50,
+        aluminumMargin: 50,
+      },
+    ],
+  };
+  assert.equal(quoteProfit(quoteDetails(q), q).amount, 25);
+  assert.deepEqual(quoteInvoice(q), {
+    vatRate: 21,
+    lines: [{ description: "Puerta", quantity: 1, unitPrice: "75.00" }],
+    totals: { base: "75.00", vat: "15.75", total: "90.75" },
+  });
+});
+test("el beneficio y la nota MAPFRE son exclusivos del documento interno", () => {
+  const { readFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { runInNewContext } = require("node:vm");
+  const calculations = require("../calculations.js");
+  const window = {};
+  runInNewContext(
+    readFileSync(join(__dirname, "../quote-documents.js"), "utf8"),
+    {
+      window,
+      VSCalculations: calculations,
+      VSUtils: require("../utils.js"),
+      VSMapfreTariff: require("../mapfre-tariff.js"),
+    },
+  );
+  const docs = window.VSQuoteDocuments.create({
+    config: () => ({}),
+    clientData: () => ({}),
+    pdfOptions: () => ({}),
+    details: quoteDetails,
+    pricing: () => ({}),
+    isNonGlass: calculations.isNonGlass,
+    addDays: () => "",
+  });
+  const q = { lines: [{ tariff: "mapfre-2026-A2T", w: 60, h: 60, qty: 1 }] };
+  const host = {};
+  docs.renderQuoteDocument(host, q, true);
+  assert.match(host.innerHTML, /Beneficio sin IVA/);
+  assert.match(host.innerHTML, /MAPFRE: sin coste/);
+  docs.renderQuoteDocument(host, q);
+  assert.doesNotMatch(
+    host.innerHTML,
+    /Beneficio sin IVA|sin coste de materiales|Coste materiales y vidrio/,
+  );
+  assert.doesNotMatch(
+    docs.messageQuote(q),
+    /Beneficio sin IVA|sin coste de materiales|Coste materiales y vidrio/,
+  );
+});
 test("redondeo comercial y múltiplos exactos", () => {
   assert.equal(round6(180), 180);
   assert.equal(round6(83), 84);

@@ -88,7 +88,7 @@ module.exports = async (page) => {
   await page.locator("#quote-pdf-internal").click();
   assert.match(
     await page.locator("#quote-print").textContent(),
-    /Coste interno \(materiales\): 800,00.*Margen sobre materiales \(\+25 %\): 200,00/,
+    /Coste materiales y vidrio800,00[\s\S]*Margen sobre materiales \(\+25 %\)200,00/,
   );
   await page.locator(`[data-saved-quote="${saved.id}"] summary`).click();
   await page.locator(`[data-duplicate="${saved.id}"]`).click();
@@ -136,7 +136,7 @@ module.exports = async (page) => {
   assert.match(cells[3], /^560,00\s*€$/);
   assert.match(
     await conceptDocument.textContent(),
-    /Coste interno \(materiales\): 0,00.*Margen sobre materiales: —.*Mano de obra y conceptos adicionales: 560,00/,
+    /Coste materiales y vidrio0,00[\s\S]*Margen sobre materiales—[\s\S]*Mano de obra y conceptos adicionales560,00/,
   );
   await page.locator("#quote-save").click();
   await page.waitForFunction(() =>

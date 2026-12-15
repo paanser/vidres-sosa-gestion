@@ -21,13 +21,21 @@ module.exports = async (page, context, root) => {
             client: "Cliente de vistas",
             date: i < 2 ? "2026-11-14" : "2026-11-13",
             status,
-            lines: [
-              {
-                kind: "concept",
-                description: 'Montaje <img src=x onerror="alert(1)">',
-                amount: 100,
-              },
-            ],
+            ...(i === 3
+              ? { pricing: { priceMode: "fixed", fixedPrice: 10 } }
+              : {}),
+            lines:
+              i === 1
+                ? [{ tariff: "mapfre-2026-A2T", w: 60, h: 60, qty: 1 }]
+                : i === 3
+                  ? [{ w: 60, h: 60, qty: 1, price: 100 }]
+                  : [
+                      {
+                        kind: "concept",
+                        description: 'Montaje <img src=x onerror="alert(1)">',
+                        amount: 100,
+                      },
+                    ],
           }),
         ),
       );
@@ -40,6 +48,20 @@ module.exports = async (page, context, root) => {
   assert.equal(await page.locator("#quote-new").isVisible(), true);
   assert.equal(await page.locator("#quote-quick").isVisible(), true);
   assert.equal(await page.locator(".quote-saved-panel").isVisible(), true);
+  assert.deepEqual(
+    await page.evaluate(() =>
+      [
+        vidresQuoteProfitInfo({}),
+        vidresQuoteProfitInfo({
+          lines: [{ w: 60, h: 60, price: 90, sides: 1 }],
+        }),
+      ].map(({ status, amount }) => [status, amount]),
+    ),
+    [
+      ["pending", null],
+      ["pending", null],
+    ],
+  );
   await page.locator("#quote-quick").click();
   await page.locator(".quick-quote-editor").waitFor();
   assert.equal(await page.locator(".quote-editor").count(), 0);
@@ -66,6 +88,7 @@ module.exports = async (page, context, root) => {
       "Fecha",
       "T. neto",
       "Total",
+      "Beneficio sin IVA",
     ],
   );
   assert.deepEqual(
@@ -81,6 +104,10 @@ module.exports = async (page, context, root) => {
   );
   assert.match(await row.locator("td").nth(4).textContent(), /100,00/);
   assert.match(await row.locator("td").nth(5).textContent(), /121,00/);
+  assert.match(
+    await row.locator(".quote-saved-profit").textContent(),
+    /100,00/,
+  );
   assert.equal(await row.locator("img").count(), 0);
   assert.match(await row.locator(".quote-saved-detail").textContent(), /<img/);
   assert.equal(
@@ -197,6 +224,18 @@ module.exports = async (page, context, root) => {
         view === "compact" ? 1 : 0,
       );
       assert.equal(await page.locator("#quote-margin").inputValue(), "17");
+      assert.match(
+        await page
+          .locator('[data-saved-quote="VISTA-4"] [data-profit-tone="loss"]')
+          .textContent(),
+        /-32,40/,
+      );
+      assert.match(
+        await page
+          .locator('[data-saved-quote="VISTA-10"] .quote-profit-value small')
+          .textContent(),
+        /MAPFRE: sin coste/,
+      );
       assert.equal(
         await page.evaluate(
           () =>

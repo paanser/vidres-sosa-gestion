@@ -84,7 +84,7 @@
         alternateRowStyles: { fillColor: paleGreen },
         ...options,
       });
-      y = doc.lastAutoTable.finalY + 5;
+      y = doc.lastAutoTable.finalY + (internal ? 2.5 : 5);
     };
     const paragraph = (text, bold = false) => {
       if (!text) return;
@@ -232,6 +232,71 @@
       (el) => el.tagName === "P",
     ))
       paragraph(textOf(internalCost));
+    const breakdown = host.querySelector(".quote-internal-breakdown");
+    if (breakdown) {
+      table({
+        head: [
+          [{ content: textOf(breakdown.querySelector("h4")), colSpan: 2 }],
+        ],
+        body: [...breakdown.querySelectorAll(".quote-summary-rows > div")].map(
+          (row) => [
+            textOf(row.querySelector("dt")),
+            textOf(row.querySelector("dd")),
+          ],
+        ),
+        columnStyles: {
+          0: { cellWidth: 122 },
+          1: { cellWidth: 60, halign: "right" },
+        },
+        styles: {
+          fontSize: 9,
+          cellPadding: { top: 0.8, bottom: 0.8, left: 3, right: 3 },
+        },
+        pageBreak: "avoid",
+      });
+    }
+    const profit = host.querySelector(".quote-profit-summary");
+    if (profit) {
+      const tone = {
+        gain: paleGreen,
+        loss: [253, 232, 232],
+        warning: [255, 246, 221],
+        pending: [241, 245, 249],
+      }[profit.dataset.profitTone];
+      const subtitle = [".quote-profit-basis", ".quote-profit-warning"]
+        .map((selector) =>
+          textOf(profit.querySelector(selector)).replace("−", "-"),
+        )
+        .filter(Boolean)
+        .join("\n");
+      table({
+        theme: "plain",
+        body: [
+          [
+            textOf(profit.querySelector(".quote-profit-value > span")),
+            textOf(profit.querySelector(".quote-profit-value strong")),
+          ],
+          ...(subtitle
+            ? [
+                [
+                  {
+                    content: subtitle,
+                    colSpan: 2,
+                    styles: { fontSize: 9, fontStyle: "normal" },
+                  },
+                ],
+              ]
+            : []),
+        ],
+        bodyStyles: { fillColor: tone, fontStyle: "bold", fontSize: 13 },
+        styles: { cellPadding: { top: 1.4, bottom: 1.4, left: 3, right: 3 } },
+        columnStyles: {
+          0: { cellWidth: 105 },
+          1: { cellWidth: 77, halign: "right" },
+        },
+        pageBreak: "avoid",
+      });
+    }
     const summary = [...host.querySelectorAll(".quote-doc-summary span")];
     paragraph(summary.map(textOf).join("   ·   "));
     const totals = host.querySelector(".quote-doc-totals");

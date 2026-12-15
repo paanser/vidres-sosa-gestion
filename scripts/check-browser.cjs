@@ -415,24 +415,15 @@ async function checkManualNotice(page, context, full) {
   );
   assert.match(await quickResult.textContent(), /Por medidas \(20 %\): 43,65/);
   assert.match(await quickResult.textContent(), /Por metraje \(20 %\): 43,65/);
-  assert.match(
-    await quickResult.textContent(),
-    /Base imponible de venta: 327,87/,
-  );
+  assert.match(await quickResult.textContent(), /Base imponible327,87/);
   await page.getByText("Recargos por medidas", { exact: true }).click();
   const sizeSupplement = page.locator('[data-field="sizeSupplement"]');
   await sizeSupplement.uncheck();
   assert.doesNotMatch(await quickResult.textContent(), /Por medidas/);
   assert.match(await quickResult.textContent(), /Por metraje \(20 %\): 43,65/);
-  assert.match(
-    await quickResult.textContent(),
-    /Base imponible de venta: 284,23/,
-  );
+  assert.match(await quickResult.textContent(), /Base imponible284,23/);
   await sizeSupplement.check();
-  assert.match(
-    await quickResult.textContent(),
-    /Base imponible de venta: 327,87/,
-  );
+  assert.match(await quickResult.textContent(), /Base imponible327,87/);
   await page.evaluate(() => (window.probarPregunta = true));
   await page.locator("#quick-close").click();
   await page.getByRole("dialog", { name: "Confirmar acción" }).waitFor();

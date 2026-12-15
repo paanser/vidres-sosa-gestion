@@ -121,6 +121,14 @@ module.exports = async (page) => {
       .filter({ has: page.locator(`[data-client-edit="${q.clientId}"]`) });
     assert.equal(await card.locator("[data-client-quote]").count(), 1);
     await card.locator("details").last().locator("summary").click();
+    const expected = await page.evaluate(
+      (quote) => VSUtils.money(vidresQuoteProfitInfo(quote).amount),
+      q,
+    );
+    assert.equal(
+      await card.locator(".quote-profit-value strong").textContent(),
+      expected,
+    );
     await card.locator("[data-client-quote]").click();
     assert.equal(await page.locator("#quote-job").inputValue(), "");
     await page.evaluate(() => vidresNavigate("clientes"));

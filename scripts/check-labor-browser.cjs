@@ -121,13 +121,16 @@ module.exports = async (page) => {
   assert.match(await print.textContent(), /Reparto de mano de obra/);
   assert.match(
     await print.textContent(),
-    /Mano de obra y conceptos adicionales: 60,00/,
+    /Mano de obra y conceptos adicionales60,00/,
   );
   await page.locator("#quote-whatsapp").click();
   const message = await page
     .locator('#quote-message-dialog [name="mensaje"]')
     .inputValue();
-  assert.doesNotMatch(message, /Montaje de prueba/);
+  assert.doesNotMatch(
+    message,
+    /Montaje de prueba|Beneficio sin IVA|sin coste de materiales/,
+  );
   assert.match(message, /Ventana blanca/);
   assert.match(message, /MAPFRE YYT/);
   for (const price of integratedPrices) assert.ok(message.includes(price));

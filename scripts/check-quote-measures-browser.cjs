@@ -304,6 +304,7 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
           id: quote.id,
           base: VSUtils.money(base),
           total: VSUtils.money(total),
+          profit: VSUtils.money(vidresQuoteProfitInfo(quote).amount),
         };
       });
     },
@@ -321,10 +322,14 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
   assert.equal(await cards.count(), quoteSummary.length);
   for (const quote of quoteSummary) {
     const card = cards.filter({ hasText: quote.id });
-    assert.deepEqual(await card.locator("p strong").allTextContents(), [
-      quote.base,
-      quote.total,
-    ]);
+    assert.deepEqual(
+      await card.locator(".exp-quote-totals strong").allTextContents(),
+      [quote.base, quote.total],
+    );
+    assert.equal(
+      await card.locator(".quote-profit-value strong").textContent(),
+      quote.profit,
+    );
   }
   assert.match(
     await cards.filter({ hasText: saved }).textContent(),
@@ -357,6 +362,15 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
     );
   };
   await quotesTab.click();
+  for (const quote of quoteSummary) {
+    const item = jobDialog
+      .locator(".exp-quote-item")
+      .filter({ has: page.locator(`[data-exp-quote="${quote.id}"]`) });
+    assert.equal(
+      await item.locator(".quote-profit-value strong").textContent(),
+      quote.profit,
+    );
+  }
   await jobDialog.locator("[data-exp-new-quote]").click();
   await jobDialog.waitFor({ state: "hidden" });
   assert.equal(await page.locator("#quote-job").inputValue(), fixture.first);

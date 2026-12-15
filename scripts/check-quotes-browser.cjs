@@ -205,7 +205,10 @@ module.exports = async function checkQuotes(page, context, root) {
     .locator('#quote-message-form [name="mensaje"]')
     .inputValue();
   assert.match(message, /390,59/);
-  assert.doesNotMatch(message, /Coste|Margen|Montaje interno reservado/);
+  assert.doesNotMatch(
+    message,
+    /Coste|Margen|Beneficio sin IVA|Montaje interno reservado/,
+  );
   await page.locator("#quote-message-cancel").click();
   await page.locator('[data-field="extraMode"]').selectOption("separate");
   await page.locator("#quote-pdf").click();
@@ -222,7 +225,8 @@ module.exports = async function checkQuotes(page, context, root) {
   await page.locator("#quote-pdf-internal").click();
   const internal = await page.locator("#quote-print").textContent();
   assert.match(internal, /No entregar al cliente/);
-  assert.match(internal, /Coste interno/);
+  assert.match(internal, /Coste materiales y vidrio/);
+  assert.match(internal, /Beneficio sin IVA/);
   assert.match(internal, /coste del cristal.*20 %/);
   assert.match(internal, /Montaje interno reservado/);
   assert.match(internal, /390,59/);
@@ -775,9 +779,20 @@ module.exports = async function checkQuotes(page, context, root) {
     /16,00\s*€32,00/,
   );
   const internalSummary = summary.locator(".quote-price-summary");
+  const amounts = await internalSummary
+    .locator(".quote-internal-breakdown dd")
+    .allTextContents();
+  assert.deepEqual(
+    amounts.map((text) => text.replace(/\s*€$/, "")),
+    ["351,17", "280,94", "200,00"],
+  );
   assert.match(
-    await internalSummary.textContent(),
-    /Coste interno \(materiales\): 351,17.*Margen sobre materiales \(\+80 %\): 280,94.*Mano de obra y conceptos adicionales: 200,00.*832,11.*1006,85/,
+    await internalSummary.locator(".quote-profit-summary strong").textContent(),
+    /480,94/,
+  );
+  assert.match(
+    await internalSummary.locator(".quote-sale-summary").textContent(),
+    /832,11[\s\S]*1006,85/,
   );
   assert.match(
     costRows.find((row) => row.startsWith("Margen añadido")),
@@ -792,14 +807,49 @@ module.exports = async function checkQuotes(page, context, root) {
     costRows,
   );
   assert.equal(await page.evaluate(() => window.breakdownPDF?.pages), 1);
+  const internalBytes = Buffer.from(
+    await page.evaluate(async () => [
+      ...new Uint8Array(await window.breakdownPDF.blob.arrayBuffer()),
+    ]),
+  );
+  const { inflateSync } = require("node:zlib");
+  const extract = (bytes) =>
+    [
+      ...bytes
+        .toString("latin1")
+        .matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g),
+    ]
+      .map(([, stream]) => {
+        try {
+          return inflateSync(Buffer.from(stream, "latin1")).toString("latin1");
+        } catch {
+          return "";
+        }
+      })
+      .join("\n");
+  assert.match(extract(internalBytes), /Beneficio sin IVA/);
+  assert.match(extract(internalBytes), /480,94/);
   assert.match(
     await page.locator("#quote-print").textContent(),
-    /Margen sobre materiales \(\+80 %\):/,
+    /Margen sobre materiales \(\+80 %\)/,
   );
   await page.locator("#quote-pdf").click();
+  const clientBytes = Buffer.from(
+    await page.evaluate(async () => {
+      const file = VSQuotePDF.create(
+        document.querySelector("#quote-print"),
+        "cliente.pdf",
+      );
+      return [...new Uint8Array(await file.arrayBuffer())];
+    }),
+  );
+  assert.doesNotMatch(
+    extract(clientBytes),
+    /Beneficio sin IVA|Coste materiales y vidrio|480,94/,
+  );
   assert.doesNotMatch(
     await page.locator("#quote-print").textContent(),
-    /Coste interno|Margen añadido|Margen sobre materiales|Mano de obra y conceptos adicionales/,
+    /Coste materiales y vidrio|Margen añadido|Margen sobre materiales|Mano de obra y conceptos adicionales|Beneficio sin IVA/,
   );
   const margin = page.locator("#quote-margin");
   await margin.fill("120");
@@ -958,7 +1008,13 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   assert.match(
     await page.locator("#quick-result").textContent(),
-    /Margen sobre materiales \(\+25,01 %\): 8,71.*Mano de obra y conceptos adicionales: 40,00/,
+    /Margen sobre materiales \(\+25,01 %\)8,71[\s\S]*Mano de obra y conceptos adicionales40,00/,
+  );
+  assert.match(
+    await page
+      .locator("#quick-result .quote-profit-summary strong")
+      .textContent(),
+    /48,71/,
   );
   await set("#quick-w", "1.400");
   await page.locator("#quote-mode-full").click();
@@ -1360,12 +1416,22 @@ module.exports = async function checkQuotes(page, context, root) {
     "ZB9",
   );
   assert.equal(await page.locator(".quote-grand-total").count(), 0);
+  assert.equal(
+    await page
+      .locator("#quick-result .quote-profit-summary strong")
+      .textContent(),
+    "Pendiente",
+  );
   assert.equal(await page.locator('[data-mapfre-field="w"]').count(), 0);
   await set('[data-mapfre-field="price"]', "500,00");
   await page.locator('[data-mapfre-field="tsr"]').check();
   assert.match(
     await page.locator("#quick-result").textContent(),
     /Informar al TSR/,
+  );
+  assert.match(
+    await page.locator("#quick-result .quote-profit-summary").textContent(),
+    /500,00[\s\S]*MAPFRE: sin coste de materiales registrado/,
   );
   assert.equal(await page.locator("#quote-mapfre-intervention").count(), 0);
   await page.evaluate(() => {
@@ -1380,6 +1446,10 @@ module.exports = async function checkQuotes(page, context, root) {
   assert.match(
     await page.evaluate(() => window.mapfreCopy),
     /MAPFRE ZB9.*1 ud.*500,00/,
+  );
+  assert.doesNotMatch(
+    await page.evaluate(() => window.mapfreCopy),
+    /Beneficio sin IVA|sin coste de materiales/,
   );
   await page.locator("#quote-mode-full").click();
   await set("#quote-client", "Cliente MAPFRE Prueba");
@@ -1403,6 +1473,15 @@ module.exports = async function checkQuotes(page, context, root) {
   assert.match(
     await page.locator("#quote-print").textContent(),
     /MAPFRE ZB9.*1 ud.*500,00/,
+  );
+  assert.equal(
+    await page.locator("#quote-print .quote-profit-summary").count(),
+    0,
+  );
+  await page.locator("#quote-pdf-internal").click();
+  assert.match(
+    await page.locator("#quote-print .quote-profit-warning").textContent(),
+    /MAPFRE: sin coste de materiales registrado/,
   );
   await page.locator(`[data-saved-quote="${savedMapfre.id}"] summary`).click();
   await page.locator(`[data-duplicate="${savedMapfre.id}"]`).click();

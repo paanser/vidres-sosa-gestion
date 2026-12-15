@@ -1508,6 +1508,7 @@
   }
 
   const date = (v) => (v ? new Date(v).toLocaleString("es-ES") : "—");
+  const quoteAmount = (value) => (Number.isFinite(value) ? money(value) : "—");
   function quoteSummary(jobId) {
     const quotes = window.vidresQuotesForJob(jobId);
     if (!quotes.length) return "";
@@ -1520,9 +1521,10 @@
             <h4>Presupuesto <span class="exp-quote-reference">${esc(q.id)}</span></h4>
             <ul>${[...q.descriptions, ...(q.bluntDescriptions || [])].map((description) => `<li>${esc(description)}</li>`).join("")}</ul>
             <p class="exp-quote-totals">
-              <span>Total sin IVA <strong>${money(q.base)}</strong></span>
-              <span>Total con IVA <strong>${money(q.total)}</strong></span>
+              <span>Total sin IVA <strong>${quoteAmount(q.base)}</strong></span>
+              <span>Total con IVA <strong>${quoteAmount(q.total)}</strong></span>
             </p>
+            <p>${VSQuoteDocuments.profitBadge(q.profit)}</p>
           </article>`,
         )
         .join("")}
@@ -1860,12 +1862,14 @@
                   " · " +
                   q.lines +
                   " concepto(s)</p><span>Base: " +
-                  money(q.base) +
+                  quoteAmount(q.base) +
                   " · IVA: " +
-                  money(q.iva) +
+                  quoteAmount(q.iva) +
                   "</span></div><div><strong>" +
-                  money(q.total) +
-                  '</strong><button type="button" data-exp-quote="' +
+                  quoteAmount(q.total) +
+                  "</strong><div>" +
+                  VSQuoteDocuments.profitBadge(q.profit) +
+                  '</div><button type="button" data-exp-quote="' +
                   esc(q.id) +
                   '">Abrir presupuesto</button><button type="button" data-exp-quote-whatsapp="' +
                   esc(q.id) +

@@ -15,7 +15,22 @@
   }
   const internalMoney = (amount) =>
     Number.isFinite(amount) ? money(amount) : "—";
+  const profitTone = (info) =>
+    info?.status !== "ready"
+      ? "pending"
+      : info.warning
+        ? "warning"
+        : info.amount < 0
+          ? "loss"
+          : "gain";
+  function profitBadge(info, showLabel = true, showWarning = true) {
+    const tone = profitTone(info);
+    return `<span class="quote-profit-value" data-profit-tone="${tone}">${showLabel ? "<span>Beneficio sin IVA </span>" : ""}<strong>${tone === "pending" ? "Pendiente" : money(info.amount)}</strong>${showWarning && info?.warning ? `<small>${esc(info.warning)}</small>` : ""}</span>`;
+  }
+  const summaryRow = (label, value) =>
+    `<div><dt>${label}</dt><dd>${value}</dd></div>`;
   window.VSQuoteDocuments = {
+    profitBadge,
     create({
       config,
       clientData,
@@ -177,7 +192,7 @@
           : "";
         return tables.map((table) => table.html).join("") + note;
       }
-      function costSummary(breakdown) {
+      function costSummary(breakdown, quote, projection) {
         const { materialCost, materialMargin, additionalAmount, mapfre } =
           breakdown;
         const adjustment = VSCalculations.round2(
@@ -192,10 +207,27 @@
           materialCost > 0
             ? formatMargin((materialMargin / materialCost) * 100)
             : "";
-        const margin = percent
-          ? ` (${percent}): <strong>${money(materialMargin)}</strong>`
-          : `: —${materialMargin && Number.isFinite(materialMargin) ? ` · <strong>${money(materialMargin)}</strong>` : ""}`;
-        return `${Number.isFinite(adjustment) && adjustment ? `Ajuste de redondeo del presupuesto: ${money(adjustment)}<br>` : ""}Coste interno (materiales): <strong>${internalMoney(materialCost)}</strong><br>Margen sobre materiales${margin}<br>${additionalAmount > 0 ? `Mano de obra y conceptos adicionales: <strong>${money(additionalAmount)}</strong><br>` : ""}${mapfre ? `Baremo MAPFRE sin IVA: <strong>${money(mapfre.subtotal)}</strong><br>` : ""}Base imponible de venta: <strong>${money(breakdown.totals.base)}</strong>`;
+        const margin =
+          percent || materialMargin ? internalMoney(materialMargin) : "—";
+        const profit = VSCalculations.quoteProfit(breakdown, quote, projection);
+        const basis =
+          profit.status === "ready"
+            ? `<p class="quote-profit-basis">Base sin IVA (${money(breakdown.totals.base)}) − Coste materiales y vidrio (${money(materialCost)})</p>`
+            : "";
+        return `<section class="quote-internal-breakdown"><h4>Desglose interno (sin IVA)</h4><dl class="quote-summary-rows">
+          ${Number.isFinite(adjustment) && adjustment ? summaryRow("Ajuste de redondeo del presupuesto", money(adjustment)) : ""}
+          ${summaryRow("Coste materiales y vidrio", internalMoney(materialCost))}
+          ${summaryRow("Margen sobre materiales" + (percent ? ` (${percent})` : ""), margin)}
+          ${Number.isFinite(additionalAmount) && additionalAmount > 0 ? summaryRow("Mano de obra y conceptos adicionales", money(additionalAmount)) : ""}
+          ${mapfre ? summaryRow(mapfre.incomplete ? "Baremo MAPFRE parcial sin IVA" : "Baremo MAPFRE sin IVA", internalMoney(mapfre.subtotal)) : ""}
+        </dl></section><section class="quote-profit-summary" data-profit-tone="${profitTone(profit)}">${profitBadge(profit, true, false)}${basis}${profit.warning ? `<p class="quote-profit-warning">${esc(profit.warning)}</p>` : ""}</section>`;
+      }
+      function saleSummary(totals, vat) {
+        return `<section class="quote-sale-summary"><h4>Totales de venta</h4><dl class="quote-summary-rows">
+          ${summaryRow("Base imponible", internalMoney(totals.base))}
+          ${summaryRow(`IVA (${esc(vat ?? 21)} %)`, internalMoney(totals.iva))}
+          ${summaryRow("Total con IVA", Number.isFinite(totals.total) ? `<strong class="quote-grand-total">${money(totals.total)}</strong>` : "—")}
+        </dl></section>`;
       }
       function quotePdfName(quote, internal = false) {
         const reference = String(quote.id || "borrador").replace(
@@ -229,8 +261,9 @@
           client = clientData(quote);
         const breakdown = details(quote),
           t = breakdown.totals;
+        const projection = VSCalculations.customerQuoteLines(quote, breakdown);
         const { parents, children, allocations, additions, adjustment, sale } =
-          VSCalculations.customerQuoteLines(quote, breakdown);
+          projection;
         const intervention = breakdown.mapfre?.interventionAmount;
         const lines = (text) => esc(text || "").replace(/\n/g, "<br>");
         const rows = internal
@@ -355,7 +388,7 @@
           .map((v) => `<br>${lines(v)}`)
           .join(
             "",
-          )}</section></div></header><div class="quote-doc-dates"><p><strong>Fecha oferta:</strong> ${esc(dateLabel(quote.date))}</p>${showValidity ? `<p><strong>Fecha validez:</strong> ${esc(dateLabel(addDays(quote.date, Number(company.validity) || 30)))}</p>` : ""}${quote.job ? `<p><strong>Parte relacionado:</strong> ${esc(quote.job)}</p>` : ""}</div>${internal ? glassCostTables(breakdown, quote) : ""}<table class="quote-doc-items"><thead><tr><th>Concepto</th>${internal ? "<th>Coste</th><th>Margen añadido</th>" : columns.map(([, label]) => `<th>${label}</th>`).join("")}<th>Importe sin IVA</th></tr></thead><tbody>${internal ? rows : customerRows}${intervention ? `<tr><td>${interventionText()}</td>${internal ? "<td>—</td><td>—</td>" : emptyCells}<td>${money(intervention)}</td></tr>` : ""}</tbody></table>${(internal || options.observations) && quote.observations ? `<section class="quote-doc-notes"><h2>OBSERVACIONES</h2><p>${lines(quote.observations)}</p></section>` : ""}${(internal || options.conditions) && company.conditions ? `<section class="quote-doc-notes"><h2>CONDICIONES</h2><p>${lines(company.conditions)}</p></section>` : ""}${internal && pricing(quote).priceMode === "fixed" ? `<p>Tarifa de venta del vidrio: ${money(num(pricing(quote).fixedPrice))}/m²</p>` : ""}${internal ? `<p>${costSummary(breakdown)}<br>${hasGlass && pricing(quote).priceMode !== "fixed" ? `Margen del vidrio sobre ${pricing(quote).marginScope === "glass" ? "coste del cristal, del canto pulido y de los recargos" : pricing(quote).marginMode === "sale" ? "venta sin IVA" : "coste"} (${esc(pricing(quote).margin || 0)} %)` : ""}</p>` : ""}<footer class="quote-doc-footer"><div class="quote-doc-summary">${hasGlass && (internal || options.quantity) ? `<span>Total unidades: ${breakdown.lines.reduce((n, a, i) => n + (isNonGlass(quote.lines[i]) || a.mapfre ? 0 : a.qty), 0)}</span>` : ""}${
+          )}</section></div></header><div class="quote-doc-dates"><p><strong>Fecha oferta:</strong> ${esc(dateLabel(quote.date))}</p>${showValidity ? `<p><strong>Fecha validez:</strong> ${esc(dateLabel(addDays(quote.date, Number(company.validity) || 30)))}</p>` : ""}${quote.job ? `<p><strong>Parte relacionado:</strong> ${esc(quote.job)}</p>` : ""}</div>${internal ? glassCostTables(breakdown, quote) : ""}<table class="quote-doc-items"><thead><tr><th>Concepto</th>${internal ? "<th>Coste</th><th>Margen añadido</th>" : columns.map(([, label]) => `<th>${label}</th>`).join("")}<th>Importe sin IVA</th></tr></thead><tbody>${internal ? rows : customerRows}${intervention ? `<tr><td>${interventionText()}</td>${internal ? "<td>—</td><td>—</td>" : emptyCells}<td>${money(intervention)}</td></tr>` : ""}</tbody></table>${(internal || options.observations) && quote.observations ? `<section class="quote-doc-notes"><h2>OBSERVACIONES</h2><p>${lines(quote.observations)}</p></section>` : ""}${(internal || options.conditions) && company.conditions ? `<section class="quote-doc-notes"><h2>CONDICIONES</h2><p>${lines(company.conditions)}</p></section>` : ""}${internal && pricing(quote).priceMode === "fixed" ? `<p>Tarifa de venta del vidrio: ${money(num(pricing(quote).fixedPrice))}/m²</p>` : ""}${internal ? `${costSummary(breakdown, quote, projection)}${hasGlass && pricing(quote).priceMode !== "fixed" ? `<p>Margen del vidrio sobre ${pricing(quote).marginScope === "glass" ? "coste del cristal, del canto pulido y de los recargos" : pricing(quote).marginMode === "sale" ? "venta sin IVA" : "coste"} (${esc(pricing(quote).margin || 0)} %)</p>` : ""}` : ""}<footer class="quote-doc-footer"><div class="quote-doc-summary">${hasGlass && (internal || options.quantity) ? `<span>Total unidades: ${breakdown.lines.reduce((n, a, i) => n + (isNonGlass(quote.lines[i]) || a.mapfre ? 0 : a.qty), 0)}</span>` : ""}${
           hasGlass && (internal || options.area)
             ? `<span>Total m²: ${number(
                 breakdown.lines.reduce(
@@ -426,6 +459,7 @@
         drawingHtml,
         glassCostTables,
         costSummary,
+        saleSummary,
         quotePdfName,
         renderQuoteDocument,
         messageQuote,

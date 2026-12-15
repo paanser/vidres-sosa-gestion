@@ -5035,7 +5035,7 @@ html {
   border-radius: var(--vs-radius-8);
   font-size: 13px;
 }
-.quote-saved-card > span {
+.quote-saved-card > div:first-child {
   flex: 1 1 240px;
   overflow-wrap: anywhere;
 }
@@ -5119,6 +5119,92 @@ html {
 }
 .quote-saved-table .quote-saved-amount {
   text-align: right;
+}
+.quote-col-profit {
+  width: 140px;
+}
+.quote-saved-table .quote-saved-profit {
+  text-align: right;
+}
+.quote-profit-value {
+  font-variant-numeric: tabular-nums;
+}
+.quote-profit-value strong {
+  overflow-wrap: anywhere;
+}
+.quote-profit-value small {
+  display: block;
+  line-height: 1.35;
+  color: #854d0e;
+}
+.quote-profit-value[data-profit-tone="loss"] strong {
+  color: #991b1b;
+}
+.quote-profit-value[data-profit-tone="pending"] strong {
+  color: #475569;
+}
+.quote-internal-breakdown h4,
+.quote-sale-summary h4 {
+  margin: 0 0 8px;
+}
+.quote-summary-rows {
+  margin: 0;
+}
+.quote-summary-rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  gap: 12px;
+  align-items: baseline;
+  padding: 5px 0;
+}
+.quote-summary-rows dd {
+  margin: 0;
+  max-width: 42vw;
+  text-align: right;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.quote-profit-summary {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #aecdbb;
+  border-radius: var(--vs-radius-12);
+  background: #eaf6ee;
+  color: #14532d;
+}
+.quote-profit-summary[data-profit-tone="loss"] {
+  border-color: #e9b5b5;
+  background: #fcecec;
+  color: #991b1b;
+}
+.quote-profit-summary[data-profit-tone="warning"] {
+  border-color: #e2c47e;
+  background: #fff6dd;
+  color: #713f12;
+}
+.quote-profit-summary[data-profit-tone="pending"] {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+}
+.quote-profit-summary .quote-profit-value {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-weight: 650;
+}
+.quote-profit-summary .quote-profit-value strong {
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+}
+.quote-profit-summary p {
+  margin: 4px 0 0;
+}
+.quote-sale-summary {
+  border-top: 1px solid var(--vs-border);
+  padding-top: 12px;
 }
 .quote-state-icon {
   display: inline-flex;

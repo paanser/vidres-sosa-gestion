@@ -68,6 +68,27 @@
   };
   const details = (q) => VSCalculations.quoteDetails(q);
   const sum = (q) => details(q).totals;
+  function savedDetails(q) {
+    if (
+      !Array.isArray(q.lines) ||
+      q.lines.some(
+        (line) =>
+          !line ||
+          typeof line !== "object" ||
+          Array.isArray(line) ||
+          (line.sides != null && !Array.isArray(line.sides)),
+      )
+    )
+      return null;
+    return details(q);
+  }
+  function profitInfo(q, breakdown = savedDetails(q)) {
+    return {
+      ...VSCalculations.quoteProfit(breakdown, q),
+      totals: breakdown?.totals,
+    };
+  }
+  window.vidresQuoteProfitInfo = profitInfo;
   const statuses = ["Borrador", "Enviado", "Aceptado", "Rechazado"];
   const pdfFields = [
     ["dimensions", "Medidas"],
@@ -1989,13 +2010,11 @@
   }
   function totalResult(breakdown) {
     const total = breakdown.totals;
-    const projection = quickMode
-      ? VSCalculations.customerQuoteLines(draft, breakdown)
-      : null;
+    const projection = VSCalculations.customerQuoteLines(draft, breakdown);
     const otherCosts = draft.lines
       .map((line, i) => {
         if (!isNonGlass(line)) return "";
-        const group = projection?.parents.get(i);
+        const group = quickMode ? projection.parents.get(i) : null;
         const value = breakdown.lines[i];
         const label = group
           ? " · Total integrado sin IVA"
@@ -2015,18 +2034,19 @@
       (baremo.eligible || baremo.notifyTsr || baremo.incomplete || bluntPending)
         ? `<div class="quote-price-summary">
       ${baremo.eligible ? `<label><input type="checkbox" id="quote-mapfre-intervention" ${draft.mapfreIntervention !== false ? "checked" : ""}> Aplicar YYT · Intervención base MAPFRE (${money(mapfre.intervention.price)})</label><p>Desmárcala si ya se facturó en la misma intervención.</p>` : ""}
-      ${baremo.incomplete || bluntPending ? `<p>Baremo MAPFRE ${baremo.incomplete ? "parcial " : ""}sin IVA: <strong>${money(baremo.subtotal)}</strong></p>` : ""}
       ${baremo.notifyTsr ? '<p class="quote-surcharge-notice" role="status"><strong>Informar al TSR</strong></p>' : ""}
     </div>`
         : "";
-    if (baremo?.incomplete)
-      return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<p role="status">Total pendiente de completar las partidas MAPFRE.</p>`;
-    if (bluntPending)
-      return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<p role="status">Total pendiente de completar las puntas romas.</p>`;
-    const review = projection?.errors.size
-      ? '<p class="quote-validation-error" role="status">Revisa la mano de obra en modo Completo antes de guardar o emitir.</p>'
-      : "";
-    return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}${review}<div class="quote-price-summary">${costSummary(breakdown)}<br>IVA (${esc(pricing(draft).vat ?? 21)} %): <strong>${money(total.iva)}</strong><br>Total con IVA: <strong class="quote-grand-total">${money(total.total)}</strong></div>`;
+    const pending = baremo?.incomplete
+      ? "Total pendiente de completar las partidas MAPFRE."
+      : bluntPending
+        ? "Total pendiente de completar las puntas romas."
+        : "";
+    const review =
+      quickMode && projection.errors.size
+        ? '<p class="quote-validation-error" role="status">Revisa la mano de obra en modo Completo antes de guardar o emitir.</p>'
+        : "";
+    return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}${review}<div class="quote-price-summary">${costSummary(breakdown, draft, projection)}${saleSummary(pending ? {} : total, pricing(draft).vat)}${pending ? `<p role="status">${pending}</p>` : ""}</div>`;
   }
   function fromForm(
     keepMargin = draft?.lines.some(VSCalculations.hasLaborFields),
@@ -2656,7 +2676,7 @@
   };
   const quoteList = VSQuoteList.create({
     quotes,
-    sum,
+    profitInfo,
     isAwaitingReply,
     isNonGlass,
     glassName,
@@ -2668,6 +2688,7 @@
     drawingHtml,
     glassCostTables,
     costSummary,
+    saleSummary,
     quotePdfName,
     renderQuoteDocument,
     messageQuote,
@@ -3367,16 +3388,18 @@
     quotes()
       .filter((q) => q.job === id)
       .map((q) => {
-        const breakdown = details(q);
+        const breakdown = savedDetails(q);
+        const profit = profitInfo(q, breakdown);
         const selectedUnit = unit();
         return {
           id: q.id,
           client: q.client,
           date: q.date,
           status: q.status || "Borrador",
-          ...breakdown.totals,
-          lines: q.lines.length,
-          bluntDescriptions: breakdown.lines.flatMap((line, index) => {
+          ...breakdown?.totals,
+          profit,
+          lines: breakdown?.lines.length ?? 0,
+          bluntDescriptions: (breakdown?.lines ?? []).flatMap((line, index) => {
             const item = line.mapfre?.blunt ?? line.blunt;
             if (!item || item.missing || item.applied === false) return [];
             const code = item.entry ? ` · MAPFRE ${item.entry.code}` : "";
@@ -3384,17 +3407,19 @@
               `Partida ${index + 1} · Punta roma: ${item.count} por pieza${code}`,
             ];
           }),
-          descriptions: q.lines.map((line, index) => {
-            const item = breakdown.lines[index].mapfre;
-            if (item?.entry) return mapfre.description(item.entry);
-            if (isNonGlass(line))
-              return line.description || nonGlassTitles[line.kind];
+          descriptions: !breakdown
+            ? []
+            : q.lines.map((line, index) => {
+                const item = breakdown.lines[index].mapfre;
+                if (item?.entry) return mapfre.description(item.entry);
+                if (isNonGlass(line))
+                  return line.description || nonGlassTitles[line.kind];
 
-            const { w, h, qty, ml } = breakdown.lines[index];
-            const dimensions = `${VSMeasureInput.display(w, selectedUnit)} × ${VSMeasureInput.display(h, selectedUnit)} ${selectedUnit}`;
-            const edge = ml > 0 ? " · canto pulido" : "";
-            return `${glassName(line) || "Vidrio"} · ${dimensions} · ${qty} ud.${edge}`;
-          }),
+                const { w, h, qty, ml } = breakdown.lines[index];
+                const dimensions = `${VSMeasureInput.display(w, selectedUnit)} × ${VSMeasureInput.display(h, selectedUnit)} ${selectedUnit}`;
+                const edge = ml > 0 ? " · canto pulido" : "";
+                return `${glassName(line) || "Vidrio"} · ${dimensions} · ${qty} ud.${edge}`;
+              }),
         };
       });
   window.vidresQuoteStartForJob = async (id, client, measures, onBack) => {

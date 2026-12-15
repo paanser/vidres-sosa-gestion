@@ -539,7 +539,11 @@ window.vidresAppReady = (async () => {
                       esc(q.status || "Borrador") +
                       ' <button type="button" data-client-quote="' +
                       esc(q.id) +
-                      '">Abrir presupuesto</button></p>',
+                      '">Abrir presupuesto</button><br>' +
+                      VSQuoteDocuments.profitBadge(
+                        window.vidresQuoteProfitInfo(q),
+                      ) +
+                      "</p>",
                   )
                   .join("") || '<p class="muted">Sin presupuestos.</p>') +
                 "</details></article>"

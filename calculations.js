@@ -947,6 +947,105 @@
       totals: { base, iva, total: round2(base + iva) },
     };
   }
+  function quoteProfit(breakdown, quote, projection) {
+    const pending = { status: "pending", amount: null, warning: "" };
+    const base = breakdown?.totals?.base;
+    const cost = breakdown?.materialCost;
+    if (
+      !Number.isFinite(base) ||
+      !Number.isFinite(cost) ||
+      breakdown.mapfre?.incomplete ||
+      !Array.isArray(breakdown.lines) ||
+      !breakdown.lines.length ||
+      breakdown.lines.some(
+        (line) =>
+          !line ||
+          line.blunt?.missing ||
+          line.mapfre?.blunt?.missing ||
+          !Number.isFinite(line.sale) ||
+          !Number.isFinite(line.materialCost),
+      )
+    )
+      return pending;
+
+    // El cálculo de venta conserva sus valores por defecto históricos. En el
+    // indicador interno un campo vacío o corrupto no equivale a un coste cero.
+    const present = (value) =>
+      ["number", "string"].includes(typeof value) &&
+      String(value).trim() !== "" &&
+      !U.priceError(value);
+    const optional = (value) => value == null || value === "" || present(value);
+    if (quote) {
+      const config = quote.pricing || {};
+      if (
+        !Array.isArray(quote.lines) ||
+        quote.lines.length !== breakdown.lines.length ||
+        quote.lines.some(
+          (line) => !line || typeof line !== "object" || Array.isArray(line),
+        ) ||
+        !optional(config.margin) ||
+        (config.priceMode === "fixed" && !present(config.fixedPrice)) ||
+        (config.energyDisabled !== true && !optional(config.energy)) ||
+        aluminumLinkError(quote.lines) ||
+        quote.lines.some((line) => {
+          if (mapfre?.isLine(line)) return false;
+          if (line.kind === "material" && line.materialSnapshot) {
+            const { unit, price, barLength } = line.materialSnapshot;
+            return (
+              !present(line.materialUnitPrice ?? price) ||
+              !present(line.materialQuantity) ||
+              !(materialPurchaseUnits(line) > 0) ||
+              (unit === "barra" &&
+                line.materialQuantityUnit === "m" &&
+                !present(line.materialBarLength ?? barLength)) ||
+              !optional(line.materialSaleUnitPrice) ||
+              !optional(line.materialMargin)
+            );
+          }
+          if (isNonGlass(line))
+            return (
+              !present(line.amount) ||
+              !optional(line.aluminumMargin) ||
+              !optional(line.materialMargin)
+            );
+          return (
+            !present(line.w) ||
+            num(line.w) <= 0 ||
+            !present(line.h) ||
+            num(line.h) <= 0 ||
+            !present(line.price) ||
+            !optional(line.edgePrice) ||
+            !optional(line.extraAmount) ||
+            (line.doubleGlazing &&
+              ((line.doubleBase != null && !present(line.doubleBase)) ||
+                !optional(line.faceOnePrice) ||
+                !optional(line.faceTwoPrice))) ||
+            (line.qty != null &&
+              (!present(line.qty) ||
+                !Number.isInteger(num(line.qty)) ||
+                num(line.qty) <= 0)) ||
+            (config.energyDisabled !== true &&
+              config.energyMode === "kg" &&
+              num(config.energy) > 0 &&
+              (!present(line.thickness) || num(line.thickness) <= 0))
+          );
+        }) ||
+        (quote.lines.some(hasLaborFields) &&
+          (projection ?? customerQuoteLines(quote, breakdown)).errors.size)
+      )
+        return pending;
+    }
+    const amount = round2(base - cost);
+    return Number.isFinite(amount)
+      ? {
+          status: "ready",
+          amount: amount || 0,
+          warning: breakdown.mapfre
+            ? "MAPFRE: sin coste de materiales registrado"
+            : "",
+        }
+      : pending;
+  }
   function jobGlassDetails(measures, config = {}) {
     let weight = 0,
       pending = 0;
@@ -1031,6 +1130,7 @@
     bluntDetails,
     totals,
     quoteDetails,
+    quoteProfit,
     round2,
     jobGlassDetails,
     inferThickness,

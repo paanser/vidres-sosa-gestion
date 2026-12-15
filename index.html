@@ -434,14 +434,23 @@
               No se guardará nada sin pulsar Guardar.
             </p>
           </details>
-          <label
-            >Cliente<input
-              name="cliente"
-              required
-              maxlength="100"
-              list="known-clients"
-              autocomplete="organization" /></label
-          ><datalist id="known-clients"></datalist>
+          <div class="job-client-field">
+            <label
+              >Cliente<input
+                name="cliente"
+                required
+                maxlength="100"
+                autocomplete="off"
+                aria-controls="job-client-matches"
+            /></label>
+            <div
+              id="job-client-matches"
+              role="group"
+              aria-label="Coincidencias de clientes"
+            ></div>
+            <span id="job-client-match-status" role="status"></span>
+            <datalist id="known-clients"></datalist>
+          </div>
           <label
             >Referencia / Ubicación (opcional)<input
               name="referencia"
@@ -1319,8 +1328,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261215-identificador-partes"></script>
-    <script src="pwa.js?v=20261215-identificador-partes"></script>
-    <script src="loader.js?v=20261215-identificador-partes"></script>
+    <script src="auth.js?v=20261215-autocompletar-cliente-parte"></script>
+    <script src="pwa.js?v=20261215-autocompletar-cliente-parte"></script>
+    <script src="loader.js?v=20261215-autocompletar-cliente-parte"></script>
   </body>
 </html>

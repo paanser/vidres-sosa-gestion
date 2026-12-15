@@ -1283,29 +1283,120 @@ window.vidresAppReady = (async () => {
   }
   let convertingNote = "";
   let workerOptionsRequest = 0;
+  let jobClientOptions = [];
+  let visibleJobClients = [];
+  let selectedClient = null;
+  const jobClientInput = form.elements.cliente;
+  const jobClientMatches = $("#job-client-matches");
+  const jobClientStatus = $("#job-client-match-status");
+  const copiedContacts = new Map();
+
+  function loadJobClients() {
+    clients = VSStorage.read(CLIENT_KEY, []);
+    const options = [];
+    const cardKeys = new Set();
+    const names = new Map();
+    for (const card of clients) {
+      const key = card.id ? "id:" + card.id : "name:" + normName(card.nombre);
+      const name = String(card.nombre || "").trim();
+      if (!name || cardKeys.has(key)) continue;
+      cardKeys.add(key);
+      names.set(normName(name), name);
+      options.push({ name, card });
+    }
+    const historicalNames = [
+      ...jobs.map((job) => job.cliente),
+      ...VSStorage.read(VSStorage.keys.presupuestos, [])
+        .map((quote) => quote?.client)
+        .filter((name) => normName(name) !== "sin cliente"),
+    ];
+    for (const historical of historicalNames) {
+      const name = String(historical || "").trim();
+      if (!name || names.has(normName(name))) continue;
+      names.set(normName(name), name);
+      options.push({ name });
+    }
+    $("#known-clients").innerHTML = [...names.values()]
+      .sort((a, b) => a.localeCompare(b, "es"))
+      .map((name) => `<option value="${esc(name)}"></option>`)
+      .join("");
+    return options.sort((a, b) => a.name.localeCompare(b.name, "es"));
+  }
+
+  function hideJobClientMatches() {
+    visibleJobClients = [];
+    jobClientMatches.replaceChildren();
+    jobClientStatus.textContent = "";
+  }
+
+  function showJobClientMatches() {
+    const query = clientSearchText(jobClientInput.value).trim();
+    if (!query) {
+      hideJobClientMatches();
+      return;
+    }
+    const terms = query.split(/\s+/);
+    const matches = jobClientOptions.filter(({ name, card }) => {
+      const search = clientSearchText(
+        [name, card?.telefono, card?.direccion].join(" "),
+      );
+      return terms.every((term) => search.includes(term));
+    });
+    visibleJobClients = matches.slice(0, 12);
+    jobClientMatches.innerHTML = visibleJobClients
+      .map(({ name, card }, i) => {
+        const contact = [card?.telefono, card?.direccion]
+          .filter(Boolean)
+          .join(" · ");
+        return `<button type="button" data-job-client-option="${i}"><span>Usar ${esc(name)}</span>${contact ? `<small>${esc(contact)}</small>` : ""}</button>`;
+      })
+      .join("");
+    jobClientStatus.textContent =
+      matches.length > 12
+        ? `12 de ${matches.length} coincidencias. Escribe más para acotar la búsqueda.`
+        : matches.length === 1
+          ? "1 coincidencia."
+          : matches.length
+            ? `${matches.length} coincidencias.`
+            : "Sin coincidencias. Puedes escribir un cliente nuevo.";
+  }
+
+  function exactJobClient() {
+    const name = normName(jobClientInput.value);
+    const cards = jobClientOptions.filter(
+      (option) => option.card && normName(option.name) === name,
+    );
+    return cards.length === 1 ? cards[0].card : null;
+  }
+
+  function clearCopiedContact(key) {
+    const field = form.elements[key];
+    if (field.value === copiedContacts.get(key)) field.value = "";
+    copiedContacts.delete(key);
+  }
+
+  function fillJobContact(key, value) {
+    const field = form.elements[key];
+    if (!field.value.trim() && value) {
+      field.value = value;
+      copiedContacts.set(key, field.value);
+    }
+  }
   function open(id, prefill = {}) {
     editing = id;
     convertingNote = id ? "" : prefill.noteId || "";
     form.reset();
-    selectedClient = "";
+    selectedClient = null;
+    copiedContacts.clear();
+    hideJobClientMatches();
     $("#client-address-question").hidden = true;
     $("#client-address-choice").required = false;
+    jobClientOptions = loadJobClients();
 
     form.querySelectorAll("details").forEach((el) => (el.open = false));
     window.vidresNewMeasures.reset(id);
     pendingMeasurePhotos = [];
     renderPendingMeasurePhotos();
-    for (const [selector, field] of [["#known-clients", "cliente"]]) {
-      const list = $(selector);
-      if (list)
-        list.innerHTML = (
-          field === "cliente"
-            ? clientNames()
-            : [...new Set(jobs.map((j) => j[field]).filter(Boolean))]
-        )
-          .map((v) => '<option value="' + esc(v) + '"></option>')
-          .join("");
-    }
     const responsible = form.elements.responsable,
       currentName = window.VSAuth.user.nombre,
       requestId = ++workerOptionsRequest;
@@ -1395,46 +1486,68 @@ window.vidresAppReady = (async () => {
       form.elements.cliente.value = prefill.cliente || "";
       form.elements.referencia.value = prefill.referencia || "";
       form.elements.descripcion.value = prefill.descripcion || "";
-      syncClientAddress();
+      syncClientAddress(exactJobClient());
     }
-    if (id)
-      selectedClient = clients.some(
-        (c) => normName(c.nombre) === normName(form.elements.cliente.value),
-      )
-        ? normName(form.elements.cliente.value)
-        : "";
     dlg.showModal();
   }
-  let selectedClient = "";
-  function syncClientAddress() {
-    const client = clients.find(
-      (c) => normName(c.nombre) === normName(form.elements.cliente.value),
-    );
-    const name = client ? normName(client.nombre) : "";
-    if (name === selectedClient) return;
-    const previous = selectedClient;
-    selectedClient = name;
+  function syncClientAddress(client) {
+    if (client === selectedClient) return;
+    for (const key of ["direccion", "telefono"]) clearCopiedContact(key);
+    selectedClient = client;
     const question = $("#client-address-question"),
       choice = $("#client-address-choice");
     question.hidden = !client;
     choice.required = Boolean(client);
     choice.value = "";
     if (client) {
-      form.elements.direccion.value = client.direccion || "";
-      form.elements.telefono.value = client.telefono || "";
-    } else if (previous) {
-      form.elements.direccion.value = "";
-      form.elements.telefono.value = "";
+      fillJobContact("direccion", client.direccion);
+      fillJobContact("telefono", client.telefono);
     }
   }
-  form.elements.cliente.addEventListener("input", syncClientAddress);
-  form.elements.cliente.addEventListener("change", syncClientAddress);
+  jobClientInput.addEventListener("input", () => {
+    if (normName(jobClientInput.value) !== normName(selectedClient?.nombre))
+      syncClientAddress(exactJobClient());
+    showJobClientMatches();
+  });
+  jobClientMatches.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-job-client-option]");
+    if (!button) return;
+    const { name, card } =
+      visibleJobClients[Number(button.dataset.jobClientOption)];
+    jobClientInput.value = name;
+    syncClientAddress(card || null);
+    hideJobClientMatches();
+    jobClientInput.focus();
+  });
+  jobClientInput.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      jobClientMatches.firstElementChild?.focus();
+    } else if (event.key === "ArrowDown" && visibleJobClients.length) {
+      event.preventDefault();
+      jobClientMatches.firstElementChild.focus();
+    }
+  });
+  dlg.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !visibleJobClients.length) return;
+    event.preventDefault();
+    if (jobClientMatches.contains(document.activeElement))
+      jobClientInput.focus();
+    hideJobClientMatches();
+  });
+  dlg.addEventListener("close", () => {
+    if (!dlg.open) hideJobClientMatches();
+  });
+  for (const key of ["direccion", "telefono"])
+    form.elements[key].addEventListener("input", () =>
+      copiedContacts.delete(key),
+    );
   $("#client-address-choice").addEventListener("change", (e) => {
-    const client = clients.find((c) => normName(c.nombre) === selectedClient);
     if (e.target.value === "same")
-      form.elements.direccion.value = client?.direccion || "";
+      fillJobContact("direccion", selectedClient?.direccion);
     else if (e.target.value === "other") {
-      form.elements.direccion.value = "";
+      clearCopiedContact("direccion");
       form.elements.direccion.focus();
     }
   });

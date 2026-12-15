@@ -29,6 +29,221 @@ async function checkMobileFields(page) {
   );
 }
 
+async function checkJobClientMatches(page) {
+  const prior = await page.evaluate(async () => {
+    const { clientes, trabajos, presupuestos } = VSStorage.keys;
+    const lines = [{ kind: "concept", description: "Prueba", amount: 20 }];
+    const saved = Object.fromEntries(
+      [clientes, trabajos, presupuestos].map((key) => [
+        key,
+        VSStorage.read(key, []),
+      ]),
+    );
+    await VSStorage.patchValues({
+      [trabajos]: [
+        ...saved[trabajos],
+        {
+          id: "VS-AUTOCOMPLETE",
+          cliente: "Histórico de Parte",
+          direccion: "Dirección histórica",
+          telefono: "600 123 000",
+          estado: "Pendiente",
+        },
+      ],
+      [presupuestos]: [
+        ...saved[presupuestos],
+        {
+          id: "P-AUTOCOMPLETE",
+          client: "Histórico de Presupuesto",
+          clientData: {
+            address: "Dirección del presupuesto",
+            phone: "600 124 000",
+          },
+          lines,
+        },
+        { id: "P-AUTOCOMPLETE-DUP", client: "HISTÓRICO DE PARTE", lines },
+        { id: "P-AUTOCOMPLETE-NO", client: "Sin cliente", lines },
+      ],
+    });
+    vidresReloadData();
+    await VSStorage.write(clientes, [
+      ...saved[clientes],
+      {
+        id: "client-autocomplete-north",
+        nombre: "Árgo Servicios",
+        telefono: "600 300 001",
+        direccion: "Calle Norte 1",
+      },
+      {
+        id: "client-autocomplete-south",
+        nombre: "Árgo Servicios",
+        telefono: "600 300 002",
+        direccion: "Calle Sur 2",
+      },
+      {
+        id: "client-autocomplete-long",
+        nombre: "Conjunto Industrial Zona Norte ".repeat(3),
+        direccion: "Avenida principal de instalaciones logísticas 120",
+      },
+      {
+        id: "client-autocomplete-escaped",
+        nombre: 'Fixture <span data-untrusted-label="literal">',
+        direccion: "<b>Dirección literal</b>",
+      },
+      ...Array.from({ length: 14 }, (_, i) => ({
+        id: "client-autocomplete-limit-" + i,
+        nombre: "Aforo de prueba " + i,
+      })),
+    ]);
+    return saved;
+  });
+  const editor = page.locator("#editor");
+  const input = editor.getByRole("textbox", { name: "Cliente", exact: true });
+  const list = editor.getByRole("group", { name: "Coincidencias de clientes" });
+  const options = list.getByRole("button");
+  const status = editor.locator("#job-client-match-status");
+  const phone = editor.locator("[name=telefono]");
+  const address = editor.locator("[name=direccion]");
+  const choice = editor.locator("#client-address-choice");
+  const open = () => page.locator("#add").click();
+  const close = () => editor.locator("#cancel").click();
+  const viewport = page.viewportSize();
+  try {
+    await open();
+    assert.equal(await input.getAttribute("list"), null);
+    assert.equal(await input.getAttribute("autocomplete"), "off");
+    assert.equal(await options.count(), 0);
+    await input.fill("ARGO SERV");
+    assert.equal(await options.count(), 2);
+    assert.equal(await status.textContent(), "2 coincidencias.");
+    assert.equal(
+      await input.evaluate((el) => el === document.activeElement),
+      true,
+    );
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await list.scrollIntoViewIfNeeded();
+      const bounds = await list.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+      for (const button of await options.all()) {
+        const box = await button.boundingBox();
+        assert.ok(
+          box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width,
+        );
+      }
+      await fs.mkdir(path.join(root, "test-results"), { recursive: true });
+      await editor.screenshot({
+        path: path.join(root, "test-results", `parte-clientes-${width}.png`),
+      });
+    }
+    await input.fill("Árgo Servicios");
+    assert.equal(
+      await phone.inputValue(),
+      "",
+      "Un nombre homónimo no elige una ficha de manera implícita",
+    );
+    await options.filter({ hasText: "Calle Sur 2" }).click();
+    assert.equal(await input.inputValue(), "Árgo Servicios");
+    assert.equal(await phone.inputValue(), "600 300 002");
+    assert.equal(await address.inputValue(), "Calle Sur 2");
+    assert.equal(await choice.evaluate((el) => el.checkValidity()), false);
+    assert.equal(await options.count(), 0);
+
+    await input.fill("HISTORICO parte");
+    assert.equal(await options.count(), 1);
+    await options.first().click();
+    assert.equal(await input.inputValue(), "Histórico de Parte");
+    assert.equal(await phone.inputValue(), "");
+    assert.equal(await address.inputValue(), "");
+    assert.equal(await choice.isVisible(), false);
+    await input.fill("historico presupuesto");
+    await input.press("Tab");
+    assert.equal(
+      await options.first().evaluate((el) => el === document.activeElement),
+      true,
+    );
+    await options.first().press("Enter");
+    assert.equal(await input.inputValue(), "Histórico de Presupuesto");
+    assert.equal(await phone.inputValue(), "");
+    assert.equal(await address.inputValue(), "");
+    assert.equal(await editor.evaluate((el) => el.open), true);
+
+    await address.fill("Dirección de medidas ya escrita");
+    await phone.fill("600 400 007");
+    await input.fill("argo Norte");
+    await input.press("ArrowDown");
+    assert.equal(
+      await options.first().evaluate((el) => el === document.activeElement),
+      true,
+    );
+    await options.first().press("Escape");
+    assert.equal(await options.count(), 0);
+    assert.equal(await editor.evaluate((el) => el.open), true);
+    assert.equal(
+      await input.evaluate((el) => el === document.activeElement),
+      true,
+    );
+    await input.fill("ARGO NORTE 1");
+    await input.press("Enter");
+    await options.first().press("Enter");
+    assert.equal(await address.inputValue(), "Dirección de medidas ya escrita");
+    assert.equal(await phone.inputValue(), "600 400 007");
+    await choice.selectOption("other");
+    assert.equal(await address.inputValue(), "Dirección de medidas ya escrita");
+    await input.fill("Nombre libre sin ficha");
+    await input.press("Enter");
+    assert.equal(await options.count(), 0);
+    assert.equal(await editor.evaluate((el) => el.open), true);
+    assert.match(await status.textContent(), /Sin coincidencias/);
+    assert.equal(await choice.isVisible(), false);
+    assert.equal(await address.inputValue(), "Dirección de medidas ya escrita");
+    assert.equal(await phone.inputValue(), "600 400 007");
+
+    await input.fill("AFORO");
+    assert.equal(await options.count(), 12);
+    assert.match(await status.textContent(), /12 de 14/);
+    await input.fill("CONJUNTO zona");
+    assert.equal(await options.count(), 1);
+    assert.match(
+      await options.first().textContent(),
+      /instalaciones logísticas 120/,
+    );
+    await input.fill("Fixture literal");
+    assert.equal(await options.count(), 1);
+    assert.match(
+      await options.first().textContent(),
+      /<span data-untrusted-label="literal">/,
+    );
+    assert.equal(await list.locator("[data-untrusted-label], b").count(), 0);
+    await close();
+    await open();
+    assert.equal(await options.count(), 0);
+    assert.equal(await input.inputValue(), "");
+    assert.equal(
+      await editor
+        .locator('#known-clients option[value="Histórico de Presupuesto"]')
+        .count(),
+      1,
+    );
+    assert.equal(
+      await editor
+        .locator('#known-clients option[value="Sin cliente"]')
+        .count(),
+      0,
+    );
+  } finally {
+    if (await editor.isVisible()) await close();
+    await page.evaluate(async (saved) => {
+      await VSStorage.patchValues(saved);
+      vidresReloadData();
+    }, prior);
+    await page.setViewportSize(viewport);
+  }
+  console.log(
+    "PASS sugerencias de clientes de partes y presupuestos, homónimos, contactos protegidos, teclado y escritorio/móvil",
+  );
+}
+
 async function checkManualNotice(page, context, full) {
   const tile = page.locator('[data-tool-go="ajustes-avisos"]');
   assert.equal(
@@ -962,7 +1177,11 @@ async function checkManualNotice(page, context, full) {
       .count(),
     1,
   );
-  await page.locator("#form [name=cliente]").fill("Cliente registrado");
+  await page.locator("#form [name=cliente]").fill("CLÍENTE regis");
+  await page
+    .locator("#job-client-matches")
+    .getByRole("button", { name: /^Usar Cliente registrado/ })
+    .click();
   assert.equal(
     await page.locator("#form [name=telefono]").inputValue(),
     "+34 612 345 678",
@@ -994,6 +1213,7 @@ async function checkManualNotice(page, context, full) {
   assert.equal(saved.client.telefono, "+34 612 345 678");
   assert.equal(saved.client.direccion, "Calle Fiscal 10");
   await page.evaluate(() => window.vidresNavigate("inicio"));
+  await checkJobClientMatches(page);
   assert.equal(await page.locator(".quick-notes h2").textContent(), "Notas");
   assert.equal(
     await page.locator("#nav #add, #nav #quick-note-add").count(),

@@ -48,7 +48,15 @@
       .full {
         grid-column: 1/-1;
       }
-      button {
+      .toolbar button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        min-width: 0;
+        line-height: 1.25;
+        text-align: center;
+        overflow-wrap: anywhere;
         border: 0;
         border-radius: 8px;
         padding: 12px 18px;
@@ -56,6 +64,10 @@
         color: white;
         font-weight: bold;
         cursor: pointer;
+      }
+      .toolbar button:focus-visible {
+        outline: 2px solid #176244;
+        outline-offset: 2px;
       }
       .sheet {
         box-sizing: border-box;

@@ -248,11 +248,15 @@
       maximumFractionDigits: 3,
     });
   const iconos = new Set(
-    "lapiz marca cerrar destellos microfono persona calendario ubicacion camara galeria mapa aviso reloj cobro documento anadir".split(
+    "lapiz marca cerrar destellos microfono persona calendario ubicacion camara galeria mapa aviso reloj cobro documento anadir presupuesto".split(
       " ",
     ),
   );
-  const sketchIcons = {
+  const inlineIcons = {
+    rayo: '<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
+    volver: '<path d="M20 12H4m7-7-7 7 7 7"/>',
+    anterior: '<path d="m15 5-7 7 7 7"/>',
+    siguiente: '<path d="m9 5 7 7-7 7"/>',
     deshacer: '<path d="M9 10H4V5m0 5 4-4a7 7 0 1 1 1 12"/>',
     rehacer: '<path d="M15 10h5V5m0 5-4-4a7 7 0 1 0-1 12"/>',
     goma: '<path d="M8 19 3 14a2 2 0 0 1 0-3l7-7a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-6 6H8Zm-1-8 7 7m-2 1h9"/>',
@@ -264,9 +268,9 @@
     papelera: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/>',
   };
   const icon = (name) =>
-    Object.hasOwn(sketchIcons, name)
+    Object.hasOwn(inlineIcons, name)
       ? '<svg class="vs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
-        sketchIcons[name] +
+        inlineIcons[name] +
         "</svg>"
       : iconos.has(name)
         ? '<svg class="vs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#icono-' +

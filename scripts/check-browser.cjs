@@ -6,6 +6,164 @@ const path = require("node:path");
 const assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "..");
 const { setup } = require(root + "/tests/helpers/backend.cjs");
+const measureFixture = {
+  name: "medida.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+};
+
+async function checkActionGeometry(page, selector, { icons, together } = {}) {
+  const boxes = await page.locator(selector).evaluateAll((buttons) =>
+    buttons
+      .filter((button) => button.getClientRects().length)
+      .map((button) => {
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector(":scope > svg");
+        const label = button.querySelector(":scope > span");
+        const text = document.createRange();
+        text.selectNodeContents(label || button);
+        const textBounds = text.getBoundingClientRect();
+        const textBox = label?.getBoundingClientRect() ?? textBounds;
+        const iconBox = icon?.getBoundingClientRect();
+        const start = iconBox?.left ?? textBox.left;
+        const end = textBox.width ? textBox.right : iconBox?.right;
+        return {
+          top: box.top,
+          width: box.width,
+          height: box.height,
+          inViewport: box.left >= -1 && box.right <= innerWidth + 1,
+          fits:
+            start >= box.left - 1 &&
+            end <= box.right + 1 &&
+            textBounds.left >= textBox.left - 1 &&
+            textBounds.right <= textBox.right + 1,
+          centered:
+            Math.abs(start + end - box.left - box.right) <= 2 &&
+            Math.abs(
+              textBounds.left + textBounds.right - textBox.left - textBox.right,
+            ) <= 2 &&
+            (!textBox.height ||
+              Math.abs(textBox.top + textBox.bottom - box.top - box.bottom) <=
+                3) &&
+            (!iconBox ||
+              Math.abs(iconBox.top + iconBox.bottom - box.top - box.bottom) <=
+                2),
+          iconWidth: iconBox?.width,
+          iconHeight: iconBox?.height,
+          iconDecorative: icon?.getAttribute("aria-hidden") === "true",
+        };
+      }),
+  );
+  assert.ok(boxes.length >= 2, selector);
+  for (const box of boxes) {
+    assert.ok(
+      box.inViewport && box.fits && box.centered,
+      selector + " " + JSON.stringify(box),
+    );
+    assert.ok(box.width >= 44 && box.height >= 44, selector);
+    if (icons) {
+      assert.equal(box.iconWidth, boxes[0].iconWidth, selector);
+      assert.equal(box.iconHeight, boxes[0].iconHeight, selector);
+      assert.ok(box.iconWidth >= 16 && box.iconDecorative, selector);
+    }
+    if (together) assert.equal(box.top, boxes[0].top, selector);
+    if (box.top === boxes[0].top)
+      assert.equal(box.height, boxes[0].height, selector);
+  }
+  return boxes;
+}
+
+async function checkJobActionButtons(page) {
+  const viewport = page.viewportSize();
+  await page.locator("#add").click();
+  const photos = "#editor .measure-photo-actions .exp-upload";
+  for (const width of [375, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await checkActionGeometry(page, photos, { icons: true, together: true });
+    await checkActionGeometry(page, ".new-measure-actions > button", {
+      icons: true,
+      together: true,
+    });
+    await checkActionGeometry(page, "#editor .actions > button", {
+      together: true,
+    });
+    assert.deepEqual(
+      await page.locator("#cancel").evaluate((cancel) => {
+        const style = getComputedStyle(cancel);
+        return [style.color, style.backgroundColor, style.borderTopStyle].map(
+          (value) => value.replaceAll(" ", ""),
+        );
+      }),
+      ["rgb(21,82,62)", "rgb(239,248,243)", "solid"],
+    );
+    await page.locator(".new-job-measures").screenshot({
+      path: path.join(root, "test-results", `botones-medidas-${width}.png`),
+    });
+    await page.locator("#editor .actions").screenshot({
+      path: path.join(root, "test-results", `botones-pie-parte-${width}.png`),
+    });
+  }
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.evaluate(() =>
+    document
+      .querySelector("#editor")
+      .style.setProperty("--vs-reading-scale", "1.5"),
+  );
+  const enlarged = await checkActionGeometry(page, photos, { icons: true });
+  assert.ok(enlarged[1].top > enlarged[0].top);
+  await page.evaluate(() =>
+    document
+      .querySelector("#editor")
+      .style.removeProperty("--vs-reading-scale"),
+  );
+
+  const camera = page.locator(".job-measure-photo[capture]");
+  const gallery = page.locator(".job-measure-photo[multiple]");
+  assert.equal(await camera.getAttribute("capture"), "environment");
+  assert.equal(await gallery.getAttribute("capture"), null);
+  assert.equal(await camera.getAttribute("accept"), "image/*");
+  assert.equal(await gallery.getAttribute("accept"), "image/*");
+  const [cameraPicker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.locator(photos).first().click(),
+  ]);
+  assert.equal(cameraPicker.isMultiple(), false);
+  await cameraPicker.setFiles([]);
+  await camera.focus();
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await gallery.evaluate((el) => el === document.activeElement),
+    true,
+  );
+  assert.equal(
+    await gallery.evaluate(
+      (el) => getComputedStyle(el.parentElement).outlineStyle,
+    ),
+    "solid",
+  );
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    gallery.press("Space", { delay: 75 }),
+  ]);
+  assert.equal(picker.isMultiple(), true);
+  await picker.setFiles([
+    measureFixture,
+    { ...measureFixture, name: "segunda-medida.png" },
+  ]);
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll("#job-measure-photo-list figure").length === 2,
+  );
+  await page.locator("#cancel").click();
+  await page.setViewportSize(viewport);
+  console.log(
+    "PASS botones de parte centrados a 375/390/1280 px, texto ampliado y galería por teclado",
+  );
+}
+
 async function checkMobileFields(page) {
   const failures = await page
     .locator("input, select, textarea")
@@ -1214,6 +1372,7 @@ async function checkManualNotice(page, context, full) {
   assert.equal(saved.client.direccion, "Calle Fiscal 10");
   await page.evaluate(() => window.vidresNavigate("inicio"));
   await checkJobClientMatches(page);
+  await checkJobActionButtons(page);
   assert.equal(await page.locator(".quick-notes h2").textContent(), "Notas");
   assert.equal(
     await page.locator("#nav #add, #nav #quick-note-add").count(),
@@ -1345,6 +1504,9 @@ async function checkManualNotice(page, context, full) {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.vidresNavigate("presupuestos"));
+  await checkActionGeometry(page, "#quote-quick, #quote-new, #quote-settings", {
+    icons: true,
+  });
   await page.locator("#quote-new").click();
   assert.equal(
     await page
@@ -1451,14 +1613,7 @@ async function checkManualNotice(page, context, full) {
   await page
     .locator(".job-measure-photo")
     .first()
-    .setInputFiles({
-      name: "medida.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
-        "base64",
-      ),
-    });
+    .setInputFiles(measureFixture);
   let releasePart;
   const partGate = new Promise((resolve) => {
     releasePart = resolve;
@@ -1808,6 +1963,9 @@ async function checkManualNotice(page, context, full) {
     testJob,
   );
   await page.locator('#expediente [data-exp-tab="medidas"]').click();
+  await checkActionGeometry(page, ".exp-measure-actions > button", {
+    icons: true,
+  });
   const shown = page.locator("#expediente .exp-measure-grid");
   const thumb = shown.locator(".exp-measure-thumbnail");
   assert.equal(await thumb.getAttribute("data-exp-open-sketch"), sketchId);
@@ -1850,7 +2008,10 @@ async function checkManualNotice(page, context, full) {
   const expPanel = page.locator("#exp-body");
   const expDialog = page.locator("#expediente");
   const expClose = expDialog.getByRole("button", { name: "Cerrar expediente" });
-  assert.equal(await expClose.textContent().then((text) => text.trim()), "×");
+  assert.equal(
+    await expClose.locator('svg[aria-hidden="true"] use').getAttribute("href"),
+    "#icono-cerrar",
+  );
   assert.equal(
     await expClose.evaluate((button) => button === document.activeElement),
     true,
@@ -1881,10 +2042,14 @@ async function checkManualNotice(page, context, full) {
           ),
         ].every((button) => {
           const bounds = button.getBoundingClientRect();
+          const label = button.querySelector(":scope > span");
+          const text = document.createRange();
+          if (label) text.selectNodeContents(label);
           return (
             bounds.left >= frame.left &&
             bounds.right <= frame.right &&
-            bounds.height >= 44
+            bounds.height >= 44 &&
+            (!label || text.getClientRects().length <= 2)
           );
         }),
         details: columns(".exp-details"),

@@ -832,7 +832,12 @@
   window.vidresQuotesAwaitingReply = () =>
     quotes().filter(isAwaitingReply).length;
   function toolbar() {
-    return `<div class="quote-toolbar"><button type="button" class="quick-quote-button" id="quote-quick">⚡ Presupuesto rápido</button><button type="button" class="primary" id="quote-new">+ Nuevo presupuesto</button><button type="button" id="quote-settings">Tarifas de vidrio</button>${editorOpen ? `<button type="button" id="quote-close">← ${returnToJob ? "Volver al expediente" : "Volver a presupuestos"}</button>` : ""}</div>`;
+    return `<div class="quote-toolbar quote-navigation">
+      <button type="button" class="quick-quote-button" id="quote-quick">${VSUtils.icon("rayo")}<span>Presupuesto rápido</span></button>
+      <button type="button" class="primary" id="quote-new">${VSUtils.icon("anadir")}<span>Nuevo presupuesto</span></button>
+      <button type="button" id="quote-settings">${VSUtils.icon("documento")}<span>Tarifas de vidrio</span></button>
+      ${editorOpen ? `<button type="button" id="quote-close">${VSUtils.icon("volver")}<span>${returnToJob ? "Volver al expediente" : "Volver a presupuestos"}</span></button>` : ""}
+    </div>`;
   }
   function supplierOrderActions(quote) {
     const saved = quotes().some((item) => item.id === quote.id);
@@ -1256,7 +1261,7 @@
       provider = idx >= 0 ? lineProvider(line) : quickEmptyProvider,
       names = window.vidresClientNames?.() || [];
     document.querySelector("#content").innerHTML = `
-      <div class="quote-toolbar"><button type="button" id="quick-close">← Volver a presupuestos</button></div>
+      <div class="quote-toolbar"><button type="button" id="quick-close">${VSUtils.icon("volver")}<span>Volver a presupuestos</span></button></div>
       <section class="panel quick-quote-editor">
         <h2>⚡ Presupuesto rápido</h2>
         ${modeSwitchHtml()}

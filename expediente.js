@@ -1152,7 +1152,7 @@
       ) +
       signaturePad("employee", "Firma del empleado de Vidres Sosa") +
       signaturePad("client", "Firma del cliente") +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-save-letter class="primary">Guardar PDF en expediente</button><button type="button" data-preview-letter>Vista previa PDF</button><button value="cancel">Cancelar</button></div><p data-letter-status role="status"></p></form>';
+      '<div class="actions"><button type="button" data-save-letter class="primary">Guardar PDF en expediente</button><button type="button" data-preview-letter>Vista previa PDF</button><button value="cancel">Cancelar</button></div><p data-letter-status role="status"></p></form>';
     // Keep the editor inside the already modal expediente, so iOS Safari does not hide it behind the parent dialog.
     dialog.appendChild(form);
     form.addEventListener("click", (event) => event.stopPropagation());
@@ -1744,13 +1744,13 @@
           <div><dt>Fotos en papel</dt><dd><span data-exp-paper-count role="status">Cargando…</span></dd></div>
         </dl>
         <div class="exp-measure-actions">
-          <button type="button" class="primary" data-exp-add-measure>${VSUtils.icon("anadir")} Añadir pieza</button>
-          <button type="button" data-exp-draw-measure>${VSUtils.icon("lapiz")} Dibujar croquis</button>
-          <button type="button" data-exp-photo-picker="exp-measure-camera">${VSUtils.icon("camara")} Foto en papel</button>
+          <button type="button" class="primary" data-exp-add-measure>${VSUtils.icon("anadir")}<span>Añadir pieza</span></button>
+          <button type="button" data-exp-draw-measure>${VSUtils.icon("lapiz")}<span>Dibujar croquis</span></button>
+          <button type="button" data-exp-photo-picker="exp-measure-camera">${VSUtils.icon("camara")}<span>Foto en papel</span></button>
           <input id="exp-measure-camera" type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden>
-          <button type="button" class="exp-measure-gallery-button" data-exp-photo-picker="exp-measure-gallery">${VSUtils.icon("galeria")} Galería</button>
+          <button type="button" class="exp-measure-gallery-button" data-exp-photo-picker="exp-measure-gallery">${VSUtils.icon("galeria")}<span>Galería</span></button>
           <input id="exp-measure-gallery" type="file" accept="image/*" multiple data-exp-measure-photo hidden>
-          <button type="button" data-exp-quote-measures ${measures.length ? "" : "disabled"}>Crear presupuesto desde medidas</button>
+          <button type="button" data-exp-quote-measures ${measures.length ? "" : "disabled"}>${VSUtils.icon("presupuesto")}<span>Crear presupuesto desde medidas</span></button>
         </div>
         ${
           measures.length
@@ -2345,6 +2345,7 @@
     viewerNext = viewer.querySelector("[data-viewer-next]"),
     viewerOut = viewer.querySelector("[data-viewer-out]"),
     viewerReset = viewer.querySelector("[data-viewer-reset]"),
+    viewerZoomLabel = viewerReset.querySelector("span"),
     viewerIn = viewer.querySelector("[data-viewer-in]"),
     viewerShare = viewer.querySelector("[data-viewer-share]"),
     viewerSave = viewer.querySelector("[data-viewer-save]"),
@@ -2402,10 +2403,10 @@
     stage.toggleAttribute("data-zoomed", scale > 1);
     viewerOut.disabled = scale <= 1;
     viewerIn.disabled = scale >= 4;
-    viewerReset.textContent = Math.round(scale * 100) + " %";
+    viewerZoomLabel.textContent = Math.round(scale * 100) + " %";
     viewerReset.setAttribute(
       "aria-label",
-      "Ampliación " + viewerReset.textContent + ". Restablecer al 100 %",
+      "Ampliación " + viewerZoomLabel.textContent + ". Restablecer al 100 %",
     );
   }
 

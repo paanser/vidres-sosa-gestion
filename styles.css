@@ -283,16 +283,80 @@ form label {
   font-size: 13px;
   font-weight: 600;
 }
+:is(
+    .actions,
+    .voice-buttons,
+    .location-actions,
+    .new-measure-actions,
+    .cal-mode-switch,
+    .cal-month-switch,
+    .backup-actions,
+    .quick-note-actions,
+    .operations-actions,
+    .quote-card-actions,
+    .quote-final-actions,
+    .exp-measure-actions,
+    .exp-measure-card-actions,
+    .exp-sheet-actions,
+    .exp-paper-actions,
+    .home-preferences-actions,
+    .vs-question-actions,
+    .supplier-catalog-actions,
+    .supplier-pagination,
+    .material-actions
+  )
+  > button:not([hidden]),
+.quote-toolbar:not(.quote-compact-editor .quote-toolbar) > button:not([hidden]),
+.quote-saved-actions > div:last-child > button:not([hidden]),
+.exp-header-actions > button:not([data-exp-close], [hidden]),
+.exp-header-actions [data-exp-more]:not([hidden]),
+#editor .measure-photo-actions .exp-upload,
+.client-actions > a,
+#client-add:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--vs-space-8);
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: var(--vs-space-12);
 }
-.actions button:not(.primary) {
-  border: 0;
+.actions > button:where(:not(.primary, .danger)),
+.vs-question-actions > button:where(:not(.primary, .danger)) {
+  appearance: none;
+  background: var(--vs-surface-accent);
+  color: var(--vs-green);
+  border: 1px solid var(--vs-border-strong);
   border-radius: var(--vs-radius-8);
   padding: 11px var(--vs-space-16);
+}
+.actions > button:focus-visible,
+.vs-question-actions > button:focus-visible,
+.new-measure-actions > button:focus-visible,
+#editor .measure-photo-actions .exp-upload:focus-within {
+  outline: 2px solid var(--vs-green);
+  outline-offset: 2px;
+}
+.actions > button:disabled,
+.vs-question-actions > button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.quote-aluminum-removal button[value="remove"] {
+  color: var(--vs-error);
+  background: var(--vs-error-surface);
+  border-color: var(--vs-error);
 }
 footer {
   color: #819087;
@@ -373,6 +437,14 @@ footer {
   display: flex;
   gap: var(--vs-space-8);
   flex-wrap: wrap;
+  font-size: calc(14px * var(--vs-reading-scale));
+}
+.voice-buttons > button {
+  flex: 1 1 min(100%, 9em);
+  font-size: inherit;
+}
+.voice-panel > label {
+  margin-block: var(--vs-space-8);
 }
 .voice-panel button {
   border: 1px solid #a9c9b5;
@@ -739,6 +811,12 @@ footer {
   .quote-toolbar button {
     flex: 1;
   }
+  .quote-navigation > button {
+    flex-basis: min(100%, 9rem);
+    gap: 5px;
+    padding-inline: 8px;
+    text-wrap: balance;
+  }
   .quote-fields {
     grid-template-columns: 1fr 1fr;
   }
@@ -910,6 +988,9 @@ textarea:focus {
 .quote-toolbar {
   align-items: center;
   gap: 10px;
+}
+.quote-toolbar:not(.quote-compact-editor .quote-toolbar) {
+  align-items: stretch;
 }
 .quote-toolbar button,
 .quote-saved button,
@@ -1888,7 +1969,7 @@ textarea:focus {
 }
 .exp-header-actions {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   flex-wrap: wrap;
   gap: 8px;
   max-width: 100%;
@@ -1905,8 +1986,6 @@ textarea:focus {
   padding: 6px var(--vs-space-8);
 }
 .exp-header .exp-secondary-action {
-  display: grid;
-  place-items: center;
   min-width: var(--exp-action-size);
   padding: 6px var(--vs-space-8);
   background: var(--vs-surface-accent);
@@ -1918,6 +1997,7 @@ textarea:focus {
   background: #dfece3;
 }
 .exp-action-divider {
+  align-self: center;
   width: 1px;
   height: 24px;
   background: var(--vs-border);
@@ -1932,8 +2012,10 @@ textarea:focus {
   border-radius: var(--vs-radius-8);
   background: transparent;
   color: var(--vs-green);
-  font-size: 28px;
   line-height: 1;
+}
+.exp-header .exp-more {
+  display: flex;
 }
 .exp-header [data-exp-close]:hover {
   background: var(--vs-surface-accent);
@@ -2212,10 +2294,13 @@ textarea:focus {
     flex: 1 1 100%;
   }
   .exp-header-actions > button:not([data-exp-close]) {
-    flex: 1 0 44px;
+    flex: 1 1 calc((100% - 16px) / 3);
     min-width: 0;
     align-self: stretch;
     padding-inline: 4px;
+  }
+  .exp-header-actions .exp-more {
+    margin-inline-start: auto;
   }
 }
 .exp-section h3 {
@@ -2410,12 +2495,29 @@ textarea:focus {
   }
 }
 
-.measure-photo-actions {
-  display: flex;
-  flex-wrap: wrap;
+#editor :is(.measure-photo-actions, .new-measure-actions) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10em), 1fr));
+  max-width: 34rem;
   gap: 0.65rem;
+  font-size: calc(14px * var(--vs-reading-scale));
 }
-.measure-photo-actions .exp-upload,
+#editor .measure-photo-actions .exp-upload {
+  position: relative;
+  min-width: 0;
+  gap: 6px;
+  padding: 8px;
+  font-size: inherit;
+}
+#editor .measure-photo-actions .exp-upload input {
+  /* The native picker stays in the tab order and the label stays clickable. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  clip-path: inset(50%);
+}
 [data-exp-measure-photo] + span {
   min-height: 44px;
 }
@@ -2541,6 +2643,13 @@ textarea:focus {
 }
 #measure-photo-viewer button:disabled {
   opacity: 0.55;
+}
+#measure-photo-viewer .photo-viewer-group button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
 }
 #measure-photo-viewer button:hover:not(:disabled) {
   background: #415e4f;
@@ -2768,6 +2877,9 @@ nav button[data-page="criticos"].active {
 .new-job-measures h3 {
   margin: 0 0 var(--vs-space-8);
   color: var(--vs-green);
+}
+.new-measure-actions {
+  margin-top: var(--vs-space-8);
 }
 .new-job-measures p {
   line-height: 1.5;
@@ -6771,6 +6883,23 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+:is(
+    .measure-photo-actions,
+    .new-measure-actions,
+    .voice-buttons,
+    .location-actions,
+    .quote-toolbar,
+    .cal-mode-switch,
+    .cal-month-switch,
+    .supplier-pagination,
+    .exp-header-actions,
+    .exp-measure-actions,
+    .photo-viewer-group
+  )
+  .vs-icon {
+  width: 1.125rem;
+  height: 1.125rem;
 }
 
 #vs-question,

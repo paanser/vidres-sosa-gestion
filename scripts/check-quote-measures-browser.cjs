@@ -342,7 +342,7 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
   const jobDialog = page.locator("#expediente");
   await checkPhotoViewer(page, context, fixture);
   const quotesTab = jobDialog.locator('[data-exp-tab="presupuestos"]');
-  const back = page.getByRole("button", { name: "← Volver al expediente" });
+  const back = page.getByRole("button", { name: "Volver al expediente" });
   const checkJobReturn = async () => {
     await jobDialog.waitFor();
     assert.equal(
@@ -404,7 +404,7 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
 
   await page.locator('#nav [data-page="presupuestos"]').click();
   await page.locator("#quote-new").click();
-  await page.getByRole("button", { name: "← Volver a presupuestos" }).click();
+  await page.getByRole("button", { name: "Volver a presupuestos" }).click();
   await page.locator(".quote-saved-panel").waitFor();
   assert.equal(await jobDialog.isVisible(), false);
   await page.locator('#nav [data-page="trabajos"]').click();

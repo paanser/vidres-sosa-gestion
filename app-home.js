@@ -132,12 +132,12 @@
         "</div>";
     }
     const modeButtons = [
-      ["agenda", "Agenda"],
-      ["month", "Mes"],
+      ["agenda", "Agenda", "documento"],
+      ["month", "Mes", "calendario"],
     ]
-      .map(([mode, label]) => {
+      .map(([mode, label, icon]) => {
         const selected = mode === calendarMode;
-        return `<button type="button" data-cal-mode="${mode}" aria-pressed="${selected}"${selected ? ' class="chosen"' : ""}>${label}</button>`;
+        return `<button type="button" data-cal-mode="${mode}" aria-pressed="${selected}"${selected ? ' class="chosen"' : ""}>${VSUtils.icon(icon)}<span>${label}</span></button>`;
       })
       .join("");
     const month = shownMonth.toLocaleDateString("es-ES", {
@@ -154,9 +154,9 @@
         <div class="cal-controls">
           <div class="cal-mode-switch" role="group" aria-label="Vista del calendario">${modeButtons}</div>
           <div class="cal-month-switch" role="group" aria-label="Mes del calendario">
-            <button type="button" data-month="-1" aria-label="Mes anterior">‹</button>
-            <button type="button" data-month="0">Hoy</button>
-            <button type="button" data-month="1" aria-label="Mes siguiente">›</button>
+            <button type="button" data-month="-1" aria-label="Mes anterior">${VSUtils.icon("anterior")}</button>
+            <button type="button" data-month="0">${VSUtils.icon("calendario")}<span>Hoy</span></button>
+            <button type="button" data-month="1" aria-label="Mes siguiente">${VSUtils.icon("siguiente")}</button>
           </div>
         </div>
       </div>

@@ -693,9 +693,9 @@
           <div class="supplier-pagination">
             <span id="material-range" role="status"></span>
             <div id="material-pagination-controls" aria-label="Paginación">
-              <button type="button" data-catalog-step="-1" aria-label="Página anterior">‹</button>
+              <button type="button" data-catalog-step="-1" aria-label="Página anterior">${VSUtils.icon("anterior")}</button>
               <span id="material-page-number"></span>
-              <button type="button" data-catalog-step="1" aria-label="Página siguiente">›</button>
+              <button type="button" data-catalog-step="1" aria-label="Página siguiente">${VSUtils.icon("siguiente")}</button>
             </div>
           </div>
         </div>

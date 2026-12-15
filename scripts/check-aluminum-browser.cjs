@@ -457,10 +457,17 @@ async function checkLinkedGlass(page, drawing) {
       q.lines,
       breakdown.lines,
     ).parents.get(1);
+    const amounts = (line) =>
+      [line.materialCost, line.materialMargin, line.sale].map(VSUtils.money);
     return {
       sale: VSUtils.money(group.customerSale),
-      cost: VSUtils.money(group.materialCost),
-      margin: VSUtils.money(group.materialMargin),
+      internal: [
+        amounts(breakdown.lines[1]),
+        ...group.glass.map((index) => amounts(breakdown.lines[index])),
+        amounts(group),
+      ],
+      totals: Object.values(breakdown.totals).map(VSUtils.money),
+      profit: VSUtils.money(VSCalculations.quoteProfit(breakdown, q).amount),
     };
   }, saved);
   await page.locator("#quote-pdf").click();
@@ -484,12 +491,45 @@ async function checkLinkedGlass(page, drawing) {
   await page
     .locator("#quote-print .quote-doc-internal")
     .waitFor({ state: "attached" });
-  assert.deepEqual((await grouped.locator("td").allTextContents()).slice(1), [
-    expected.cost,
-    expected.margin,
-    expected.sale,
-  ]);
+  assert.equal(await rows.count(), 6);
+  const internalRows = await rows.evaluateAll((items) =>
+    items.map((row) => ({
+      className: row.className,
+      drawing: row.querySelectorAll("img.quote-aluminum-drawing").length,
+      label: row.cells[0].textContent,
+      amounts: [...row.cells].slice(1).map((cell) => cell.textContent),
+    })),
+  );
+  assert.deepEqual(
+    internalRows
+      .slice(0, 4)
+      .map(({ className, drawing, amounts }) => [className, drawing, amounts]),
+    [
+      ["quote-doc-aluminum-parent", 1, expected.internal[0]],
+      ["quote-doc-linked-glass", 0, expected.internal[1]],
+      ["quote-doc-linked-glass", 0, expected.internal[2]],
+      ["quote-doc-aluminum-subtotal", 0, expected.internal[3]],
+    ],
+  );
+  assert.match(internalRows[0].label, /Puerta integrada.*\+25 % sobre coste/);
+  assert.match(
+    internalRows[1].label,
+    /Float de prueba.*2 ud\..*Montaje integrado.*Recargo energético.*\+20 % sobre coste.*Adicional incluido en la venta sin margen/,
+  );
+  assert.match(internalRows[2].label, /^Laminado integrado 6 mm/);
+  assert.equal(internalRows[3].label, "Subtotal aluminio + vidrios");
+  assert.match(internalRows[4].label, /^MAPFRE A2T/);
+  assert.match(internalRows[5].label, /^MAPFRE YYT/);
+  assert.deepEqual(
+    await page.locator("#quote-print .quote-doc-totals td").allTextContents(),
+    expected.totals,
+  );
+  assert.equal(
+    await page.locator("#quote-print .quote-profit-value strong").textContent(),
+    expected.profit,
+  );
   assert.equal(await page.locator("#quote-print .quote-glass-cost").count(), 2);
+  await checkInternalAluminumPricing(page, saved);
   await checkLargeIntegratedPdf(page, saved);
   await page.locator("#quote-whatsapp").click();
   await page.locator("#quote-message-dialog[open]").waitFor();
@@ -501,6 +541,7 @@ async function checkLinkedGlass(page, drawing) {
     message,
     /\n  Float de prueba[^\n]*Montaje integrado[^\n]*\n  Laminado integrado 6 mm/,
   );
+  assert.doesNotMatch(message, /Subtotal|Margen configurado|sin margen/);
   await page.locator("#quote-message-cancel").click();
   await linked
     .last()
@@ -546,8 +587,55 @@ async function checkLinkedGlass(page, drawing) {
   );
 }
 
+async function checkInternalAluminumPricing(page, saved) {
+  const variants = await page.evaluate((quote) => {
+    const docs = VSQuoteDocuments.create({
+      config: () => ({}),
+      clientData: () => ({}),
+      details: VSCalculations.quoteDetails,
+      isNonGlass: VSCalculations.isNonGlass,
+      glassName: (line) => line.glass,
+      measures: () => "Medidas de prueba",
+      pricing: (quote) => quote.pricing,
+      pdfOptions: () => ({}),
+      addDays: (date) => date,
+    });
+    const [glass, aluminum, mapfre, independent] = quote.lines;
+    delete independent.parentAluminumId;
+    const host = document.createElement("section");
+    const render = (pricing, source = glass) => {
+      docs.renderQuoteDocument(
+        host,
+        { ...quote, lines: [source, aluminum, mapfre, independent], pricing },
+        true,
+      );
+      return [...host.querySelectorAll(".quote-doc-items tbody tr")].map(
+        (row) => ({ label: row.cells[0].textContent, row: row.className }),
+      );
+    };
+    return {
+      fixed: render({ priceMode: "fixed", fixedPrice: "90", margin: "15" }),
+      sale: render({ margin: "35,5", marginMode: "sale" }),
+      glass: render({ margin: 0, marginScope: "glass", marginMode: "sale" }),
+      missing: render({}),
+      unlinked: render({}, { ...glass, parentAluminumId: undefined }),
+    };
+  }, saved);
+  assert.match(variants.fixed[1].label, /Tarifa fija de venta por m²/);
+  assert.doesNotMatch(variants.fixed[1].label, /15 %/);
+  assert.match(variants.sale[1].label, /\+35,5 % sobre venta sin IVA/);
+  assert.match(
+    variants.glass[1].label,
+    /0 % sobre coste del cristal, canto pulido y recargos/,
+  );
+  assert.match(variants.missing[1].label, /Margen configurado no disponible/);
+  assert.equal(variants.fixed[2].label, "Subtotal aluminio + vidrio");
+  assert.equal(variants.fixed[4].row, "");
+  assert.ok(variants.unlinked.every(({ row }) => !row));
+}
+
 async function checkLargeIntegratedPdf(page, saved) {
-  const { pdf, amount } = await page.evaluate(async (q) => {
+  const { pdf, amount, internalPdf } = await page.evaluate(async (q) => {
     const aluminum = q.lines[1];
     q.pdfOptions = { dimensions: false, quantity: false, unitPrice: true };
     q.lines = [
@@ -571,8 +659,10 @@ async function checkLargeIntegratedPdf(page, saved) {
       details: VSCalculations.quoteDetails,
       isNonGlass: VSCalculations.isNonGlass,
       glassName: (line) => line.glass,
+      measures: (w, h) => `${w} × ${h} cm`,
       pricing: (quote) => quote.pricing,
       pdfOptions: (quote) => quote.pdfOptions,
+      addDays: (date) => date,
     });
     const host = document.createElement("section");
     docs.renderQuoteDocument(host, q);
@@ -585,12 +675,46 @@ async function checkLargeIntegratedPdf(page, saved) {
       throw Error(
         "El grupo muestra una cantidad, medida o precio unitario oculto.",
       );
-    const file = VSQuotePDF.create(host, "presupuesto-integrado.pdf");
-    return {
-      pdf: Array.from(new Uint8Array(await file.arrayBuffer())),
-      amount: cells[2].textContent.replace(/[^\d,]/g, ""),
-    };
+    const amount = cells[2].textContent.replace(/[^\d,]/g, "");
+    const createPdf = async () =>
+      Array.from(
+        new Uint8Array(
+          await VSQuotePDF.create(
+            host,
+            "presupuesto-integrado.pdf",
+          ).arrayBuffer(),
+        ),
+      );
+    const pdf = await createPdf();
+    docs.renderQuoteDocument(host, q, true);
+    return { pdf, amount, internalPdf: await createPdf() };
   }, saved);
+  const { binary, text } = readPdf(pdf);
+  assert.ok([...binary.matchAll(/\/Type \/Page\b/g)].length > 1);
+  assert.match(text, /Referencia 001/);
+  assert.match(text, /Referencia 068/);
+  assert.doesNotMatch(
+    text,
+    /Mano de obra oculta|Subtotal aluminio|Margen configurado/,
+  );
+  assert.equal([...text.matchAll(/\/I\d+ Do\b/g)].length, 1);
+  assert.equal(
+    [...text.matchAll(/\(([^()]*)\) Tj/g)].filter(
+      ([, cell]) => cell.replace(/[^\d,]/g, "") === amount,
+    ).length,
+    2, // Un importe de grupo y la misma base imponible en el resumen.
+  );
+  const internal = readPdf(internalPdf);
+  assert.ok([...internal.binary.matchAll(/\/Type \/Page\b/g)].length > 1);
+  assert.equal([...internal.text.matchAll(/\/I\d+ Do\b/g)].length, 1);
+  const firstGlass = internal.text.lastIndexOf("Referencia 001");
+  const lastGlass = internal.text.lastIndexOf("Referencia 068");
+  const subtotal = internal.text.indexOf("Subtotal aluminio + vidrios");
+  assert.ok(firstGlass > -1 && lastGlass > firstGlass && subtotal > lastGlass);
+  assert.match(internal.text, /Reparto de mano de obra/);
+}
+
+function readPdf(pdf) {
   const { inflateSync } = require("node:zlib");
   const binary = Buffer.from(pdf).toString("latin1");
   const text = [...binary.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
@@ -602,15 +726,5 @@ async function checkLargeIntegratedPdf(page, saved) {
       }
     })
     .join("\n");
-  assert.ok([...binary.matchAll(/\/Type \/Page\b/g)].length > 1);
-  assert.match(text, /Referencia 001/);
-  assert.match(text, /Referencia 068/);
-  assert.doesNotMatch(text, /Mano de obra oculta/);
-  assert.equal([...text.matchAll(/\/I\d+ Do\b/g)].length, 1);
-  assert.equal(
-    [...text.matchAll(/\(([^()]*)\) Tj/g)].filter(
-      ([, cell]) => cell.replace(/[^\d,]/g, "") === amount,
-    ).length,
-    2, // Un importe de grupo y la misma base imponible en el resumen.
-  );
+  return { binary, text };
 }

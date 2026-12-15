@@ -192,6 +192,23 @@
           data.cell.styles.minCellWidth = 26;
           data.cell.styles.fontStyle = "bold";
         }
+        if (internal && data.section === "body") {
+          const classes = rows[data.row.index].classList;
+          if (classes.contains("quote-doc-aluminum-subtotal")) {
+            data.cell.styles.fillColor = rule;
+            data.cell.styles.fontStyle = "bold";
+          }
+          if (
+            data.column.index === 0 &&
+            classes.contains("quote-doc-linked-glass")
+          )
+            data.cell.styles.cellPadding = {
+              top: 2.5,
+              bottom: 2.5,
+              left: 7,
+              right: 2.5,
+            };
+        }
         if (
           data.section === "body" &&
           data.column.index === 0 &&

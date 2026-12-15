@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const { esc, num, money } = VSUtils;
+  const { esc, num, money, priceError } = VSUtils;
   function formatMargin(percent) {
     return Number.isFinite(percent)
       ? percent.toLocaleString("es-ES", {
@@ -59,6 +59,56 @@
             options,
           ),
         );
+      }
+      function internalAluminumRows(quote, breakdown, group, index) {
+        const aluminum = quote.lines[index];
+        const p = pricing(quote);
+        const marginSetting = (rate, base) =>
+          rate == null || String(rate).trim() === "" || priceError(rate)
+            ? "Margen configurado no disponible"
+            : `Margen configurado: ${formatMargin(num(rate))} sobre ${base}`;
+        const row = (className, label, amount) =>
+          `<tr class="${className}"><td>${label}</td><td>${internalMoney(amount.materialCost)}</td><td>${internalMoney(amount.materialMargin)}</td><td>${internalMoney(amount.sale)}</td></tr>`;
+        const aluminumPricing =
+          VSCalculations.materialFixedSale(aluminum) != null
+            ? "Precio fijo"
+            : marginSetting(aluminum.aluminumMargin, "coste");
+        const glassPricing =
+          p.priceMode === "fixed"
+            ? "Tarifa fija de venta por m²"
+            : marginSetting(
+                p.margin,
+                p.marginScope === "glass"
+                  ? "coste del cristal, canto pulido y recargos"
+                  : VSCalculations.glassMarginMode(p) === "sale"
+                    ? "venta sin IVA"
+                    : "coste",
+              );
+        const glassRows = integratedGlass(quote, breakdown, group).map(
+          (description, position) => {
+            const amount = breakdown.lines[group.glass[position]];
+            return row(
+              "quote-doc-linked-glass",
+              `${esc(description)}<br>${esc(glassPricing)}${amount.additionalAmount ? `<br>Adicional incluido en la venta sin margen: ${money(amount.additionalAmount)}` : ""}`,
+              amount,
+            );
+          },
+        );
+        return [
+          row(
+            "quote-doc-aluminum-parent",
+            `${aluminumDescription(aluminum)}<small>${esc(aluminumPricing)}</small>`,
+            breakdown.lines[index],
+          ),
+          ...glassRows,
+          row(
+            "quote-doc-aluminum-subtotal",
+            group.glass.length === 1
+              ? "Subtotal aluminio + vidrio"
+              : "Subtotal aluminio + vidrios",
+            group,
+          ),
+        ].join("");
       }
       const formatQuantity = new Intl.NumberFormat("es-ES", {
         maximumFractionDigits: 8,
@@ -271,13 +321,8 @@
               .map((line, i) => {
                 if (children.has(i)) return "";
                 const group = parents.get(i);
-                if (group) {
-                  const label = aluminumDescription(
-                    line,
-                    integratedGlass(quote, breakdown, group),
-                  );
-                  return `<tr><td>${label}</td><td>${internalMoney(group.materialCost)}</td><td>${internalMoney(group.materialMargin)}</td><td>${money(group.sale)}</td></tr>`;
-                }
+                if (group)
+                  return internalAluminumRows(quote, breakdown, group, i);
                 const a = breakdown.lines[i];
                 if (a.mapfre)
                   return `<tr><td>${lines(mapfreDescription(a.mapfre))}</td><td>—</td><td>—</td><td>${money(a.sale)}</td></tr>`;

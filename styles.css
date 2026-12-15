@@ -4574,6 +4574,14 @@ input[data-measure] {
   max-width: 65mm;
   max-height: 55mm;
 }
+#quote-print .quote-doc-items .quote-doc-linked-glass td:first-child {
+  padding-inline-start: 1.25rem;
+}
+#quote-print .quote-doc-items .quote-doc-aluminum-subtotal td {
+  border-top: 1px solid var(--vs-border);
+  background-color: #edf7f2;
+  font-weight: bold;
+}
 .quote-aluminum-links,
 .quote-aluminum-link-picker {
   display: flex;

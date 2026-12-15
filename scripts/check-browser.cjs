@@ -852,6 +852,7 @@ async function checkManualNotice(page, context, full) {
   await require("./check-quote-views-browser.cjs")(page, context, root);
   await require("./check-quote-document-browser.cjs")(page, context, root);
   await require("./check-aluminum-browser.cjs")(page);
+  await require("./check-labor-browser.cjs")(page);
   await require("./check-materials-browser.cjs")(page);
   await require("./check-supplier-orders-browser.cjs")(page);
 

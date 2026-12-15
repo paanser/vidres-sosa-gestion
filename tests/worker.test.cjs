@@ -1746,3 +1746,41 @@ test("persiste MAPFRE y exige autorización TSR antes de guardar en D1", async (
   const saved = await call(env, "/api/state", "GET", undefined, token);
   assert.deepEqual(saved.data.values[key], [quote]);
 });
+
+test("D1 conserva el reparto de mano de obra y rechaza escrituras con destinos borrados o importes manipulados", async () => {
+  const env = setup();
+  const { token } = await admin(env);
+  const key = "vs-quote-prototype-v1";
+  const values = empty();
+  const id = "fe29b79f-b575-45c5-8286-288a40905057";
+  const target = { id, kind: "aluminum", description: "Ventana", amount: 70 };
+  const labor = {
+    kind: "concept",
+    description: "Montaje",
+    laborInputMode: "hours",
+    laborHours: "1,25",
+    laborHourlyRate: 30,
+    amount: 37.5,
+    distributionMode: "allocate",
+    distributionTargetIds: [id],
+  };
+  const record = { id: "P-MONTAJE", client: "Prueba", lines: [target, labor] };
+  values[key] = [record];
+  const put = (revision) =>
+    call(env, "/api/state", "PUT", { revision, values }, token);
+  const valid = await put(0);
+  assert.equal(valid.status, 200, JSON.stringify(valid.data));
+  const revision = valid.data.revision;
+  const expected = structuredClone(record);
+  labor.amount = 37.49;
+  const manipulated = await put(revision);
+  assert.equal(manipulated.status, 400);
+  assert.match(JSON.stringify(manipulated.data), /debe coincidir/);
+  labor.amount = 37.5;
+  record.lines = [labor];
+  const removed = await put(revision);
+  assert.equal(removed.status, 400);
+  assert.match(JSON.stringify(removed.data), /ya no está disponible/);
+  const saved = await call(env, "/api/state", "GET", undefined, token);
+  assert.deepEqual(saved.data.values[key], [expected]);
+});

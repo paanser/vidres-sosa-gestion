@@ -717,6 +717,13 @@ export function checked(values) {
       if (q.pricing.marginMode === "sale" && Number(q.pricing.margin) >= 100)
         fail(400, "El margen sobre venta debe ser inferior al 100 %");
     }
+    if (q.lines.some(calculations.hasLaborFields)) {
+      const { errors } = calculations.customerQuoteLines(
+        q,
+        calculations.quoteDetails(q),
+      );
+      if (errors.size) fail(400, errors.values().next().value);
+    }
   }
   for (const t of out[KEYS.tarifas]) {
     text(t.name, 200, 1);

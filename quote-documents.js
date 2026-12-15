@@ -229,10 +229,8 @@
           client = clientData(quote);
         const breakdown = details(quote),
           t = breakdown.totals;
-        const { parents, children } = VSCalculations.aluminumGroups(
-          quote.lines,
-          breakdown.lines,
-        );
+        const { parents, children, allocations, additions, adjustment, sale } =
+          VSCalculations.customerQuoteLines(quote, breakdown);
         const intervention = breakdown.mapfre?.interventionAmount;
         const lines = (text) => esc(text || "").replace(/\n/g, "<br>");
         const rows = internal
@@ -250,7 +248,7 @@
                 const a = breakdown.lines[i];
                 if (a.mapfre)
                   return `<tr><td>${lines(mapfreDescription(a.mapfre))}</td><td>—</td><td>—</td><td>${money(a.sale)}</td></tr>`;
-                const label =
+                let label =
                   line.kind === "aluminum"
                     ? aluminumDescription(line)
                     : line.kind === "material"
@@ -258,6 +256,21 @@
                       : isNonGlass(line)
                         ? esc(line.description)
                         : `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
+                if (line.kind === "concept" && line.laborInputMode === "hours")
+                  label += `<br>${esc(line.laborHours)} h × ${money(Number(String(line.laborHourlyRate).replace(",", ".")))}/h`;
+                if (allocations.has(i)) {
+                  const assignments = [...allocations.get(i)]
+                    .sort(([a], [b]) => a - b)
+                    .map(([index, cents]) => {
+                      const target = quote.lines[index];
+                      const name =
+                        target.kind === "aluminum"
+                          ? target.description
+                          : glassName(target);
+                      return `Partida ${index + 1} · ${esc(name || "Vidrio")}: ${money(cents / 100)}`;
+                    });
+                  label += `<br>Reparto de mano de obra<br>${assignments.join("<br>")}`;
+                }
                 const materialCells =
                   line.kind === "concept"
                     ? "<td>—</td><td>—</td>"
@@ -286,33 +299,39 @@
             ["unitPrice", "Precio €/m²"],
           ].filter(([key]) => hasGlass && options[key]),
           emptyCells = columns.map(() => "<td></td>").join(""),
-          customerRows = quote.lines
-            .map((line, i) => {
-              if (children.has(i)) return "";
-              const group = parents.get(i);
-              if (group) {
-                const label = aluminumDescription(
-                  line,
-                  integratedGlass(quote, breakdown, group, options),
-                );
-                return `<tr><td>${label}</td>${emptyCells}<td>${money(group.customerSale)}</td></tr>`;
-              }
-              const a = breakdown.lines[i];
-              if (a.includedInGlass) return "";
-              if (a.mapfre)
-                return `<tr><td>${lines(mapfreDescription(a.mapfre))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
-              if (isNonGlass(line))
-                return `<tr><td>${line.kind === "aluminum" ? aluminumDescription(line) : esc(nonGlassDescription(line))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
-              const values = {
-                dimensions: `${number(a.h * 10, 1)} × ${number(a.w * 10, 1)}`,
-                quantity: a.qty,
-                area: number(a.area * a.qty, 4),
-                unitPrice: money(a.glassSale / (a.area * a.qty)),
-              };
-              const extra = VSCalculations.customerExtra(line, a);
-              return `<tr><td>${esc(glassName(line) || "Vidrio")}</td>${columns.map(([key]) => `<td>${esc(values[key])}</td>`).join("")}<td>${money(a.glassSale)}</td></tr>${extra ? `<tr class="quote-doc-extra"><td>${esc(extra.description)}</td>${emptyCells}<td>${extra.amount == null ? "" : money(extra.amount)}</td></tr>` : ""}${a.energySale ? `<tr class="quote-doc-energy"><td>Recargo energético</td>${emptyCells}<td>${money(a.energySale)}</td></tr>` : ""}`;
-            })
-            .join(""),
+          customerRows =
+            quote.lines
+              .map((line, i) => {
+                if (children.has(i) || allocations.has(i)) return "";
+                const group = parents.get(i);
+                if (group) {
+                  const label = aluminumDescription(
+                    line,
+                    integratedGlass(quote, breakdown, group, options),
+                  );
+                  return `<tr><td>${label}</td>${emptyCells}<td>${money(sale(i))}</td></tr>`;
+                }
+                const a = breakdown.lines[i];
+                if (a.includedInGlass) return "";
+                if (a.mapfre)
+                  return `<tr><td>${lines(mapfreDescription(a.mapfre))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
+                if (isNonGlass(line))
+                  return `<tr><td>${line.kind === "aluminum" ? aluminumDescription(line) : esc(nonGlassDescription(line))}</td>${emptyCells}<td>${money(sale(i))}</td></tr>`;
+                const values = {
+                  dimensions: `${number(a.h * 10, 1)} × ${number(a.w * 10, 1)}`,
+                  quantity: a.qty,
+                  area: number(a.area * a.qty, 4),
+                  unitPrice: additions.get(i)
+                    ? "Incluido"
+                    : money(a.glassSale / (a.area * a.qty)),
+                };
+                const extra = VSCalculations.customerExtra(line, a);
+                return `<tr><td>${esc(glassName(line) || "Vidrio")}</td>${columns.map(([key]) => `<td>${esc(values[key])}</td>`).join("")}<td>${money(sale(i))}</td></tr>${extra ? `<tr class="quote-doc-extra"><td>${esc(extra.description)}</td>${emptyCells}<td>${extra.amount == null ? "" : money(extra.amount)}</td></tr>` : ""}${a.energySale ? `<tr class="quote-doc-energy"><td>Recargo energético</td>${emptyCells}<td>${money(a.energySale)}</td></tr>` : ""}`;
+              })
+              .join("") +
+            (adjustment
+              ? `<tr><td>Ajuste de redondeo del presupuesto</td>${emptyCells}<td>${money(adjustment / 100)}</td></tr>`
+              : ""),
           companyName = company.name || "Vidres Sosa",
           logo = VSUtils.isCompanyLogo(company.logo)
             ? `<img class="quote-doc-logo" src="${esc(company.logo)}" alt="${esc(companyName)}">`
@@ -354,30 +373,31 @@
       }
       function messageQuote(q) {
         const breakdown = details(q);
-        const { parents, children } = VSCalculations.aluminumGroups(
-          q.lines,
-          breakdown.lines,
-        );
+        const { parents, children, allocations, adjustment, sale } =
+          VSCalculations.customerQuoteLines(q, breakdown);
         const c = config(),
           company = c.company || {},
           totals = breakdown.totals,
           detail = [
             ...q.lines.map((line, i) => {
-              if (children.has(i)) return "";
+              if (children.has(i) || allocations.has(i)) return "";
               const group = parents.get(i);
               if (group) {
                 const glass = integratedGlass(q, breakdown, group).join("\n  ");
-                return `• ${line.description}: ${money(group.customerSale)}\n  ${glass}`;
+                return `• ${line.description}: ${money(sale(i))}\n  ${glass}`;
               }
               const result = breakdown.lines[i];
               if (result.includedInGlass) return "";
               if (result.mapfre)
                 return `• ${mapfreDescription(result.mapfre)}: ${money(result.sale)}`;
               if (isNonGlass(line))
-                return `• ${nonGlassDescription(line)}: ${money(result.sale)}`;
+                return `• ${nonGlassDescription(line)}: ${money(sale(i))}`;
               const extra = VSCalculations.customerExtra(line, result);
-              return `• ${glassName(line) || "Vidrio"} ${measures(result.w, result.h)} (${result.qty} ud.): ${money(result.glassSale)}${extra ? `\n• ${extra.description}${extra.amount == null ? "" : `: ${money(extra.amount)}`}` : ""}${result.energySale ? `\n• Recargo energético: ${money(result.energySale)}` : ""}`;
+              return `• ${glassName(line) || "Vidrio"} ${measures(result.w, result.h)} (${result.qty} ud.): ${money(sale(i))}${extra ? `\n• ${extra.description}${extra.amount == null ? "" : `: ${money(extra.amount)}`}` : ""}${result.energySale ? `\n• Recargo energético: ${money(result.energySale)}` : ""}`;
             }),
+            adjustment
+              ? `• Ajuste de redondeo del presupuesto: ${money(adjustment / 100)}`
+              : "",
             breakdown.mapfre?.interventionAmount
               ? `• ${interventionText()}: ${money(breakdown.mapfre.interventionAmount)}`
               : "",

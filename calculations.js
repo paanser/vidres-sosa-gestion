@@ -50,16 +50,20 @@
     return "";
   }
   function remapQuoteLineIds(lines, newId) {
-    const aluminum = new Map();
+    const ids = new Map();
     for (const line of lines) {
       if (!line.id) continue;
       const id = newId();
-      if (line.kind === "aluminum") aluminum.set(line.id, id);
+      ids.set(line.id, id);
       line.id = id;
     }
     for (const line of lines) {
-      if (aluminum.has(line.parentAluminumId))
-        line.parentAluminumId = aluminum.get(line.parentAluminumId);
+      if (ids.has(line.parentAluminumId))
+        line.parentAluminumId = ids.get(line.parentAluminumId);
+      if (Array.isArray(line.distributionTargetIds))
+        line.distributionTargetIds = line.distributionTargetIds.map(
+          (id) => ids.get(id) ?? id,
+        );
     }
   }
   function aluminumGroups(lines, amounts) {
@@ -98,6 +102,198 @@
       );
     }
     return { parents, children };
+  }
+  const laborFields = [
+    "laborInputMode",
+    "laborHours",
+    "laborHourlyRate",
+    "distributionMode",
+    "distributionTargetIds",
+  ];
+  const hasLaborFields = (line) =>
+    laborFields.some((key) => Object.hasOwn(line, key));
+  function laborAmount(hours, rate) {
+    const units = (value) => {
+      if (!["number", "string"].includes(typeof value)) return null;
+      const match = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(String(value).trim());
+      if (!match) return null;
+      const hundredths =
+        Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0"));
+      return hundredths <= 1e8 ? BigInt(hundredths) : null;
+    };
+    const h = units(hours),
+      r = units(rate);
+    return h === null || r === null ? null : Number((h * r + 50n) / 100n) / 100;
+  }
+  const isLaborTarget = (line) =>
+    (line.kind === "aluminum" || line.kind == null) &&
+    line.parentAluminumId === undefined &&
+    !mapfre?.isLine(line);
+  const saleCents = (value) => Math.round(value * 100);
+
+  function allocateLabor(total, selected) {
+    // Los restos son enteros sobre el mismo denominador; el UUID desempata sin depender del orden.
+    const weight = selected.reduce(
+      (sum, item) => sum + BigInt(item.weight),
+      0n,
+    );
+    const shares = selected.map((item) => {
+      const weighted = BigInt(total) * BigInt(item.weight);
+      return {
+        ...item,
+        cents: Number(weighted / weight),
+        remainder: weighted % weight,
+      };
+    });
+    const residual = total - shares.reduce((sum, item) => sum + item.cents, 0);
+    shares.sort((a, b) =>
+      a.remainder === b.remainder
+        ? a.id < b.id
+          ? -1
+          : 1
+        : a.remainder > b.remainder
+          ? -1
+          : 1,
+    );
+    for (let i = 0; i < residual; i++) shares[i].cents++;
+    return new Map(shares.map(({ index, cents }) => [index, cents]));
+  }
+  function customerQuoteLines(quote, breakdown) {
+    const lines = quote.lines;
+    const { parents, children } = aluminumGroups(lines, breakdown.lines);
+    // El vidrio independiente ya lleva los materiales incluidos y deja fuera sus filas separadas.
+    const originalSale = (index) => {
+      const line = breakdown.lines[index];
+      return (
+        parents.get(index)?.customerSale ??
+        (isNonGlass(lines[index]) || line.mapfre ? line.sale : line.glassSale)
+      );
+    };
+    const allocations = new Map(),
+      errors = new Map(),
+      additions = new Map();
+    const targets = new Map(),
+      ids = new Set();
+    let invalidIds = false;
+    lines.forEach((line, index) => {
+      if (line.id === undefined) return;
+      if (isLaborTarget(line) && !isQuoteUuid(line.id)) invalidIds = true;
+      if (ids.has(line.id)) invalidIds = true;
+      ids.add(line.id);
+      if (isLaborTarget(line)) {
+        const weight = saleCents(originalSale(index));
+        targets.set(line.id, { id: line.id, index, weight });
+      }
+    });
+    const usesLaborFields = lines.some(hasLaborFields);
+    if (usesLaborFields && invalidIds)
+      errors.set(-1, "Identificadores de partida no válidos o duplicados.");
+    lines.forEach((line, index) => {
+      if (!hasLaborFields(line)) return;
+      const {
+        laborInputMode = "amount",
+        distributionMode = "separate",
+        distributionTargetIds = [],
+      } = line;
+      const error = (message) => errors.set(index, message);
+      if (
+        line.kind !== "concept" ||
+        mapfre?.isLine(line) ||
+        !["amount", "hours"].includes(laborInputMode) ||
+        !["separate", "allocate"].includes(distributionMode)
+      )
+        return error("Modo de mano de obra no válido.");
+      if (laborInputMode === "hours") {
+        const amount = laborAmount(line.laborHours, line.laborHourlyRate);
+        if (amount === null)
+          return error(
+            "Introduce horas y tarifa entre 0 y 1.000.000, con hasta dos decimales.",
+          );
+        if (
+          !["string", "number"].includes(typeof line.amount) ||
+          !String(line.amount).trim() ||
+          Number(line.amount) !== amount
+        )
+          return error(
+            "El importe de mano de obra debe coincidir con las horas por la tarifa.",
+          );
+      } else if (
+        Object.hasOwn(line, "laborHours") ||
+        Object.hasOwn(line, "laborHourlyRate")
+      ) {
+        return error("Las horas y la tarifa requieren el modo Horas × tarifa.");
+      }
+      if (
+        !Array.isArray(distributionTargetIds) ||
+        distributionTargetIds.length > 200 ||
+        new Set(distributionTargetIds).size !== distributionTargetIds.length ||
+        (distributionMode === "separate" && distributionTargetIds.length)
+      )
+        return error("Selección de partidas para el reparto no válida.");
+      if (distributionMode === "separate") return;
+      if (!distributionTargetIds.length)
+        return error(
+          "Selecciona al menos una partida para repartir la mano de obra.",
+        );
+      const selected = distributionTargetIds.map((id) => targets.get(id));
+      if (selected.some((target) => !target || !isQuoteUuid(target.id)))
+        return error(
+          "Una partida seleccionada ya no está disponible. Quita esa selección y revisa el reparto.",
+        );
+      if (
+        selected.some(
+          ({ weight }) => !Number.isSafeInteger(weight) || weight < 0,
+        ) ||
+        !selected.some(({ weight }) => weight > 0)
+      )
+        return error(
+          "Selecciona partidas con un importe de venta positivo para calcular el reparto.",
+        );
+      if (
+        !["number", "string"].includes(typeof line.amount) ||
+        !String(line.amount).trim() ||
+        U.priceError(line.amount) ||
+        num(line.amount) > 1e12
+      )
+        return error("Introduce un importe de mano de obra válido.");
+      const shares = allocateLabor(
+        saleCents(breakdown.lines[index].sale),
+        selected,
+      );
+      allocations.set(index, shares);
+      for (const [target, cents] of shares)
+        additions.set(target, (additions.get(target) || 0) + cents);
+    });
+    const adjustment = allocations.size
+      ? saleCents(breakdown.totals.base) -
+        lines.reduce(
+          (sum, line, index) => {
+            if (children.has(index) || breakdown.lines[index].includedInGlass)
+              return sum;
+            const value = breakdown.lines[index];
+            return (
+              sum +
+              saleCents(originalSale(index)) +
+              (!isNonGlass(line) && !value.mapfre
+                ? saleCents(value.extraSale) + saleCents(value.energySale)
+                : 0)
+            );
+          },
+          saleCents(breakdown.mapfre?.interventionAmount ?? 0),
+        )
+      : 0;
+    return {
+      parents,
+      children,
+      allocations,
+      errors,
+      additions,
+      adjustment,
+      sale: (index) =>
+        additions.has(index)
+          ? round2(originalSale(index) + additions.get(index) / 100)
+          : originalSale(index),
+    };
   }
   // Solo espesores explícitos; los códigos de capas y las cámaras no son vidrio.
   function glassThickness(name) {
@@ -812,6 +1008,10 @@
     aluminumGroups,
     aluminumLinkError,
     aluminumMapfreWarning,
+    isLaborTarget,
+    hasLaborFields,
+    laborAmount,
+    customerQuoteLines,
     customerExtra,
     integratedGlassDescription,
     remapQuoteLineIds,

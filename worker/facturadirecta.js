@@ -24,10 +24,9 @@ export function quoteInvoice(quote, tariffs = []) {
     fail(400, "Completa las partidas MAPFRE antes de emitir el documento");
   if (result.lines.some((line) => line.blunt?.missing))
     fail(400, "Completa las puntas romas antes de emitir el documento");
-  const { parents, children } = calculations.aluminumGroups(
-    quote.lines,
-    result.lines,
-  );
+  const { parents, children, allocations, errors, sale } =
+    calculations.customerQuoteLines(quote, result);
+  if (errors.size) fail(400, errors.values().next().value);
   const glassName = (line) =>
     (
       line.glass ||
@@ -41,7 +40,7 @@ export function quoteInvoice(quote, tariffs = []) {
       )
       .trim();
   const lines = quote.lines.flatMap((line, index) => {
-    if (children.has(index)) return [];
+    if (children.has(index) || allocations.has(index)) return [];
     const group = parents.get(index);
     if (group) {
       const glass = group.glass.map((i) =>
@@ -54,7 +53,7 @@ export function quoteInvoice(quote, tariffs = []) {
       return [
         {
           description: [line.description, ...glass].join("\n"),
-          amount: cents(group.customerSale),
+          amount: cents(sale(index)),
         },
       ];
     }
@@ -87,7 +86,7 @@ export function quoteInvoice(quote, tariffs = []) {
             ? `${line.description} · ${measure.unit}`
             : line.description,
           quantity: measure?.quantity,
-          amount: cents(value.sale),
+          amount: cents(sale(index)),
         },
       ];
     }
@@ -95,7 +94,7 @@ export function quoteInvoice(quote, tariffs = []) {
     const description = `${name || "Vidrio"} · ${utils.formatMeters(value.w)} × ${utils.formatMeters(value.h)} m · ${value.qty} ud.`;
     const extra = calculations.customerExtra(line, value);
     return [
-      { description, amount: cents(value.glassSale) },
+      { description, amount: cents(sale(index)) },
       ...(extra
         ? [{ description: extra.description, amount: cents(extra.amount ?? 0) }]
         : []),

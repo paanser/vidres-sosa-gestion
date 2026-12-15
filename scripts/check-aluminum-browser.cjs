@@ -557,6 +557,13 @@ async function checkLargeIntegratedPdf(page, saved) {
         glass: `Referencia ${String(index + 1).padStart(3, "0")} vidrio laminado de prueba para la puerta integrada`,
         extraMode: "included",
       })),
+      {
+        kind: "concept",
+        description: "Mano de obra oculta en PDF multipágina",
+        amount: 12.34,
+        distributionMode: "allocate",
+        distributionTargetIds: [aluminum.id],
+      },
     ];
     const docs = VSQuoteDocuments.create({
       config: () => ({}),
@@ -598,6 +605,7 @@ async function checkLargeIntegratedPdf(page, saved) {
   assert.ok([...binary.matchAll(/\/Type \/Page\b/g)].length > 1);
   assert.match(text, /Referencia 001/);
   assert.match(text, /Referencia 068/);
+  assert.doesNotMatch(text, /Mano de obra oculta/);
   assert.equal([...text.matchAll(/\/I\d+ Do\b/g)].length, 1);
   assert.equal(
     [...text.matchAll(/\(([^()]*)\) Tj/g)].filter(

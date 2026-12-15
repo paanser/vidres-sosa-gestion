@@ -973,6 +973,14 @@
       items.push(
         `${linkedGlassCount} ${linkedGlassCount === 1 ? "vidrio vinculado" : "vidrios vinculados"} a aluminio (edición en Completo)`,
       );
+    if (
+      draft.lines.some(
+        (item) =>
+          item.distributionMode === "allocate" ||
+          item.laborInputMode === "hours",
+      )
+    )
+      items.push("mano de obra (edición en Completo)");
     if (idx === -1 && draft.lines.length > 0)
       items.push("sin línea de vidrio activa");
     if (draft.job) items.push(`parte vinculado (${draft.job})`);
@@ -1153,6 +1161,10 @@
     messageKind = "quote",
     messagePdf = null;
   function openQuoteMessage(q, kind = "quote") {
+    if (kind === "quote") {
+      const { errors } = VSCalculations.customerQuoteLines(q, details(q));
+      if (errors.size) return VSUI.notice(errors.values().next().value);
+    }
     messageTarget = q;
     messageKind = kind;
     const dialog = document.querySelector("#quote-message-dialog");
@@ -1773,7 +1785,8 @@
         materialDialog.close();
     });
   function quoteLineRows(breakdown, firstGlass, measures) {
-    const { parents, children } = aluminumGroups(draft.lines, breakdown.lines);
+    const projection = VSCalculations.customerQuoteLines(draft, breakdown);
+    const { parents, children } = projection;
     const render = (i) =>
       row(
         draft.lines[i],
@@ -1781,6 +1794,7 @@
         breakdown.lines[i],
         i === firstGlass ? measures : "",
         parents.get(i),
+        projection,
       );
     return draft.lines
       .map((_, i) =>
@@ -1838,7 +1852,99 @@
       .querySelector(`.quote-line[data-line="${index}"] [data-field="w"]`)
       ?.focus();
   }
-  function row(l, i, a, measuresPanel, group) {
+  function laborTargetLabel(line, index, projection) {
+    const name =
+      line.kind === "aluminum"
+        ? (line.description || "Aluminio") +
+          (projection.parents.has(index) ? " · con vidrios vinculados" : "")
+        : glassName(line) || "Vidrio";
+    return `Partida ${index + 1} · ${name}`;
+  }
+  function laborResult(line, index, projection) {
+    const total =
+      line.laborInputMode === "hours" && line.amount !== ""
+        ? `<strong>Importe sin IVA: ${money(line.amount)}</strong>`
+        : "";
+    const error = projection.errors.get(index);
+    return (
+      total +
+      (error ? `<p class="quote-validation-error">${esc(error)}</p>` : "")
+    );
+  }
+  function laborControls(line, index, projection) {
+    const hours = line.laborInputMode === "hours";
+    const distributing = line.distributionMode === "allocate";
+    const selected = line.distributionTargetIds || [];
+    const targets = draft.lines.flatMap((item, target) =>
+      VSCalculations.isLaborTarget(item) ? [{ item, target }] : [],
+    );
+    const available = new Set(targets.map(({ item }) => item.id));
+    const unavailable = selected.filter((id) => !available.has(id));
+    return `<div class="quote-fields">
+      <label>Cálculo del importe<select data-labor-mode><option value="amount">Importe directo</option><option value="hours" ${hours ? "selected" : ""}>Horas × tarifa</option></select></label>
+      ${
+        hours
+          ? `<label>Horas<input type="text" inputmode="decimal" data-labor-hours value="${esc(line.laborHours ?? "")}"></label>
+          <label>Tarifa por hora (€ sin IVA)<input type="text" inputmode="decimal" data-labor-rate value="${esc(line.laborHourlyRate ?? "")}"></label>`
+          : `<label>Importe de la partida (€ sin IVA)<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(line.amount ?? "")}"></label>`
+      }
+      <label>Presentación al cliente<select data-labor-distribution><option value="separate">Partida aparte</option>
+        <option value="allocate" ${distributing ? "selected" : ""} ${!targets.length && !distributing ? "disabled" : ""}>Repartir por partidas (aluminio / vidrio)</option></select></label>
+      </div>${!targets.length && !distributing ? '<p class="muted">Añade una partida de aluminio o un vidrio independiente para repartir.</p>' : ""}
+      ${
+        distributing
+          ? `<fieldset class="quote-labor-targets"><legend>Partidas que incluyen la mano de obra</legend>
+      ${targets
+        .map(
+          ({ item, target }) =>
+            `<label><input type="checkbox" data-labor-target="${target}" ${selected.includes(item.id) ? "checked" : ""}><span data-labor-label="${target}">${esc(laborTargetLabel(item, target, projection))}</span><strong data-labor-share="${target}">${laborShare(projection, index, target)}</strong></label>`,
+        )
+        .join("")}
+      ${unavailable
+        .map(
+          (id) =>
+            `<label><input type="checkbox" data-labor-unavailable="${esc(id)}" checked> Partida ya no disponible. Desmarca esta selección.</label>`,
+        )
+        .join("")}</fieldset>`
+          : ""
+      }
+      <div class="quote-labor-result" role="status">${laborResult(line, index, projection)}</div>`;
+  }
+  function laborShare(projection, index, target) {
+    const cents = projection.allocations.get(index)?.get(target);
+    return cents === undefined ? "" : money(cents / 100);
+  }
+  function readLaborFields(el, line) {
+    line.description = el.querySelector('[data-field="description"]').value;
+    const hours = el.querySelector("[data-labor-hours]");
+    if (hours) {
+      line.laborHours = hours.value;
+      line.laborHourlyRate = el.querySelector("[data-labor-rate]").value;
+      line.amount =
+        VSCalculations.laborAmount(line.laborHours, line.laborHourlyRate) ?? "";
+    } else {
+      const amount = el.querySelector('[data-field="amount"]').value;
+      line.amount =
+        VSCalculations.hasLaborFields(line) &&
+        amount.trim() &&
+        !VSUtils.priceError(amount)
+          ? num(amount)
+          : amount;
+    }
+    if (line.distributionMode !== "allocate") return;
+    line.distributionTargetIds = [
+      ...[...el.querySelectorAll("[data-labor-target]:checked")].map(
+        (input) => {
+          const target = draft.lines[Number(input.dataset.laborTarget)];
+          return (target.id ??= crypto.randomUUID());
+        },
+      ),
+      ...[...el.querySelectorAll("[data-labor-unavailable]:checked")].map(
+        (input) => input.dataset.laborUnavailable,
+      ),
+    ];
+  }
+  function row(l, i, a, measuresPanel, group, projection) {
     if (l.kind === "aluminum") {
       return `<div class="quote-line quote-aluminum" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · Aluminio con dibujo</strong><button type="button" data-remove="${i}">Eliminar</button></div>
       <p>El dibujo recortado se muestra en el PDF del cliente. Sube el dibujo sin precios ni datos de fábrica.</p>
@@ -1858,7 +1964,7 @@
       return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.material}${l.materialSnapshot ? " · " + esc(l.materialSnapshot.supplier) : ""}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción para el cliente<textarea data-field="description" maxlength="300" rows="2">${esc(l.description || "")}</textarea></label>${costFields}${materialPricingFields(l)}</div>${l.materialSnapshot ? '<p class="quote-material-reference muted">' + esc(materialReference(l)) + "</p>" : ""}<div class="quote-material-result">${esc(materialResult(a, l))}</div></div>`;
     }
     if (l.kind === "concept")
-      return `<div class="quote-line quote-concept" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.concept}</strong><button type="button" data-remove="${i}">Eliminar</button></div><div class="quote-fields"><label>Descripción libre<textarea data-field="description" maxlength="300" rows="2" placeholder="Ej.: montaje, reparación, transporte…">${esc(l.description || "")}</textarea></label><label>Importe de la partida (€ sin IVA)<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(l.amount ?? "")}"></label></div><p>Importe por todo el concepto, sin medidas ni tarifa. Sin margen; se presenta por separado al cliente.</p></div>`;
+      return `<div class="quote-line quote-concept" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${nonGlassTitles.concept}</strong><button type="button" data-remove="${i}">Eliminar</button></div><label>Descripción libre<textarea data-field="description" maxlength="300" rows="2" placeholder="Ej.: montaje, reparación, transporte…">${esc(l.description || "")}</textarea></label>${laborControls(l, i, projection)}</div>`;
     const provider = lineProvider(l);
     if (provider === "mapfre") {
       return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · MAPFRE</strong><button type="button" data-remove="${i}">Eliminar</button></div>${measuresPanel}${mapfreFields(l)}<div class="quote-result">${mapfreLineResult(a.mapfre)}</div></div>`;
@@ -1883,13 +1989,13 @@
   }
   function totalResult(breakdown) {
     const total = breakdown.totals;
-    const groups = quickMode
-      ? aluminumGroups(draft.lines, breakdown.lines).parents
-      : new Map();
+    const projection = quickMode
+      ? VSCalculations.customerQuoteLines(draft, breakdown)
+      : null;
     const otherCosts = draft.lines
       .map((line, i) => {
         if (!isNonGlass(line)) return "";
-        const group = groups.get(i);
+        const group = projection?.parents.get(i);
         const value = breakdown.lines[i];
         const label = group
           ? " · Total integrado sin IVA"
@@ -1917,11 +2023,16 @@
       return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<p role="status">Total pendiente de completar las partidas MAPFRE.</p>`;
     if (bluntPending)
       return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<p role="status">Total pendiente de completar las puntas romas.</p>`;
-    return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}<div class="quote-price-summary">${costSummary(breakdown)}<br>IVA (${esc(pricing(draft).vat ?? 21)} %): <strong>${money(total.iva)}</strong><br>Total con IVA: <strong class="quote-grand-total">${money(total.total)}</strong></div>`;
+    const review = projection?.errors.size
+      ? '<p class="quote-validation-error" role="status">Revisa la mano de obra en modo Completo antes de guardar o emitir.</p>'
+      : "";
+    return `${glassCostTables(breakdown, draft)}${otherCosts}${mapfreSummary}${review}<div class="quote-price-summary">${costSummary(breakdown)}<br>IVA (${esc(pricing(draft).vat ?? 21)} %): <strong>${money(total.iva)}</strong><br>Total con IVA: <strong class="quote-grand-total">${money(total.total)}</strong></div>`;
   }
-  function fromForm() {
+  function fromForm(
+    keepMargin = draft?.lines.some(VSCalculations.hasLaborFields),
+  ) {
     if (!draft || !document.querySelector("#quote-client")) return;
-    const previous = JSON.stringify(draft);
+    const previous = keepMargin ? "" : JSON.stringify(draft);
     readMapfreIntervention();
     readMinimumArea();
     readSurchargeRules();
@@ -1944,6 +2055,10 @@
     };
     document.querySelectorAll(".quote-line").forEach((el) => {
       const l = draft.lines[Number(el.dataset.line)];
+      if (l.kind === "concept") {
+        readLaborFields(el, l);
+        return;
+      }
       if (el.querySelector(".mapfre-fields")) {
         readMapfreFields(el, l);
         return;
@@ -2005,7 +2120,7 @@
         (x) => x.dataset.edge,
       );
     });
-    if (JSON.stringify(draft) !== previous) {
+    if (!keepMargin && JSON.stringify(draft) !== previous) {
       draft.pricing.marginMode = "cost";
       draft.pricing.marginScope = "glass";
     }
@@ -2025,6 +2140,7 @@
     return (
       !line.kind &&
       !line.parentAluminumId &&
+      !isLaborDestination(line) &&
       ![
         ...document.querySelectorAll(
           `.quote-line[data-line="${index}"] [data-measure]`,
@@ -2046,6 +2162,22 @@
       (blank(line.qty) || Number(line.qty) === 1)
     );
   }
+  function isLaborDestination(line) {
+    return Boolean(
+      line.id &&
+      draft.lines.some(
+        (item) =>
+          item.distributionMode === "allocate" &&
+          item.distributionTargetIds?.includes(line.id),
+      ),
+    );
+  }
+  const allowsZeroSale = (line) =>
+    (line.kind === "concept" && VSCalculations.hasLaborFields(line)) ||
+    (isLaborDestination(line) &&
+      String(
+        (line.kind === "aluminum" ? line.amount : line.price) ?? "",
+      ).trim() !== "");
   function dropEmptyGlass() {
     const lines = draft.lines.filter(
       (line, index) => !isEmptyGlass(line, index),
@@ -2122,6 +2254,23 @@
         issue(field, `Introduce un valor de hasta ${max}.`);
     };
     const p = pricing(draft);
+    const labor = VSCalculations.customerQuoteLines(draft, details(draft));
+    if (labor.errors.size && quickMode) {
+      VSUI.notice(
+        "Revisa la mano de obra en modo Completo. " +
+          labor.errors.values().next().value,
+      );
+      return false;
+    }
+    for (const [index, error] of labor.errors)
+      issue(
+        root.querySelector(
+          index < 0
+            ? "#quote-lines-title"
+            : `.quote-line[data-line="${index}"] ${draft.lines[index].laborInputMode === "hours" && draft.lines[index].amount === "" ? "[data-labor-hours]" : "[data-labor-distribution]"}`,
+        ) || root.querySelector("#quote-lines-title"),
+        error,
+      );
     const needsSalePrice = print || (draft.status || "Borrador") !== "Borrador";
     const blankGlass = (line, index) => !quickMode && isEmptyGlass(line, index);
     const hasFilledLine = draft.lines.some(
@@ -2197,7 +2346,7 @@
               hiddenLineInvalid = true;
           } else if (
             !String(line.amount ?? "").trim() ||
-            (needsSalePrice && !num(line.amount))
+            (needsSalePrice && !num(line.amount) && !allowsZeroSale(line))
           )
             hiddenLineInvalid = true;
         } else {
@@ -2207,7 +2356,7 @@
             !Number.isInteger(Number(line.qty)) ||
             Number(line.qty) < 1 ||
             Number(line.qty) > 100000 ||
-            (needsSalePrice && !num(line.price))
+            (needsSalePrice && !num(line.price) && !allowsZeroSale(line))
           )
             hiddenLineInvalid = true;
         }
@@ -2227,7 +2376,7 @@
         if (line.materialSnapshot) materialInputIssues(line, field, issue);
         else if (!String(line.amount ?? "").trim())
           issue(amountField, "Introduce el importe de la partida.");
-        else if (needsSalePrice && !num(line.amount))
+        else if (needsSalePrice && !num(line.amount) && !allowsZeroSale(line))
           issue(
             amountField,
             line.kind === "material"
@@ -2276,7 +2425,7 @@
         Number(line.qty) > 100000
       )
         issue(qty, "Introduce una cantidad entera entre 1 y 100 000.");
-      if (needsSalePrice && !num(line.price))
+      if (needsSalePrice && !num(line.price) && !allowsZeroSale(line))
         issue(
           line.doubleGlazing
             ? field("doubleBase")
@@ -2715,8 +2864,13 @@
         delete draft.lines[Number(b.dataset.removeDrawing)].drawing;
         sync();
       } else if (b.id === "quote-add-concept") {
-        fromForm();
-        draft.lines.push({ kind: "concept", description: "", amount: "" });
+        fromForm(true);
+        draft.lines.push({
+          kind: "concept",
+          description: "",
+          amount: "",
+          laborInputMode: "amount",
+        });
         dropEmptyGlass();
         sync();
       } else if (b.dataset.remove !== undefined) {
@@ -2969,6 +3123,35 @@
       return;
     }
     const el = e.target.closest(".quote-line");
+    if (
+      el &&
+      e.target.matches("[data-labor-mode], [data-labor-distribution]")
+    ) {
+      const line = draft.lines[Number(el.dataset.line)];
+      const selector = e.target.matches("[data-labor-mode]")
+        ? "[data-labor-mode]"
+        : "[data-labor-distribution]";
+      fromForm(true);
+      if (selector === "[data-labor-mode]") {
+        line.laborInputMode = e.target.value;
+        if (line.laborInputMode === "hours") line.amount = "";
+        else {
+          delete line.laborHours;
+          delete line.laborHourlyRate;
+        }
+      } else {
+        line.distributionMode = e.target.value;
+        if (line.distributionMode === "separate")
+          delete line.distributionTargetIds;
+      }
+      sync();
+      document
+        .querySelector(
+          `.quote-line[data-line="${draft.lines.indexOf(line)}"] ${selector}`,
+        )
+        ?.focus({ preventScroll: true });
+      return;
+    }
     if (el && e.target.dataset.field === "tariffProvider") {
       const l = draft.lines[Number(el.dataset.line)];
       const prevProvider = lineProvider(l);
@@ -3020,7 +3203,10 @@
     }
     if (el && e.target.dataset.field === "materialPricingMode")
       showMaterialMode(el);
-    fromForm();
+    const editingLabor =
+      el?.matches(".quote-concept") &&
+      VSCalculations.hasLaborFields(draft.lines[Number(el.dataset.line)]);
+    fromForm(editingLabor);
     if (
       el &&
       e.target.dataset.field === "extraMode" &&
@@ -3088,7 +3274,7 @@
   window.vidresQuoteInput = (event) => {
     if (
       event?.target?.matches(
-        '#quick-provider, [data-field="tariffProvider"], [data-field="tariff"], [data-field="shape"], [data-field="surcharge_blunt"], [data-field="doubleGlazing"], [data-field="faceOne"], [data-field="faceTwo"], [data-blunt-source], [data-mapfre-blunt], [data-mapfre-field="code"], #quote-mapfre-intervention',
+        '#quick-provider, [data-labor-mode], [data-labor-distribution], [data-field="tariffProvider"], [data-field="tariff"], [data-field="shape"], [data-field="surcharge_blunt"], [data-field="doubleGlazing"], [data-field="faceOne"], [data-field="faceTwo"], [data-blunt-source], [data-mapfre-blunt], [data-mapfre-field="code"], #quote-mapfre-intervention',
       )
     )
       return;
@@ -3112,13 +3298,24 @@
       updateQuickResult();
       return;
     }
-    fromForm();
+    const lineEditor = event?.target?.closest(".quote-concept");
+    fromForm(
+      event
+        ? Boolean(
+            lineEditor &&
+            VSCalculations.hasLaborFields(
+              draft.lines[Number(lineEditor.dataset.line)],
+            ),
+          )
+        : undefined,
+    );
     if (event?.target?.id === "quote-client") {
       showClientMatches();
       document.querySelector(".quote-customer").outerHTML = customerFields();
     }
     const breakdown = details(draft);
-    const grouped = aluminumGroups(draft.lines, breakdown.lines).parents;
+    const projection = VSCalculations.customerQuoteLines(draft, breakdown);
+    const grouped = projection.parents;
     document.querySelectorAll(".quote-line").forEach((el) => {
       const i = Number(el.dataset.line);
       const line = draft.lines[i];
@@ -3137,6 +3334,26 @@
         if (line.materialSnapshot)
           el.querySelector(".quote-material-reference").textContent =
             materialReference(line);
+      } else if (line.kind === "concept") {
+        el.querySelector(".quote-labor-result").innerHTML = laborResult(
+          line,
+          i,
+          projection,
+        );
+        for (const span of el.querySelectorAll("[data-labor-label]")) {
+          const target = Number(span.dataset.laborLabel);
+          span.textContent = laborTargetLabel(
+            draft.lines[target],
+            target,
+            projection,
+          );
+        }
+        for (const share of el.querySelectorAll("[data-labor-share]"))
+          share.textContent = laborShare(
+            projection,
+            i,
+            Number(share.dataset.laborShare),
+          );
       } else if (!isNonGlass(line))
         el.querySelector(".quote-result").innerHTML = lineResult(
           breakdown.lines[i],

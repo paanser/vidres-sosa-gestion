@@ -1,8 +1,6 @@
 "use strict";
 const RELEASE = "__BUILD_VERSION__";
-const VERSION = RELEASE.startsWith("__")
-  ? "20261215-botones-alineados"
-  : RELEASE;
+const VERSION = RELEASE.startsWith("__") ? "20261216-hoja-corte" : RELEASE;
 const PREFIX = "vidres-sosa:" + self.registration.scope + ":",
   CACHE = PREFIX + VERSION;
 const ASSETS = [
@@ -38,6 +36,9 @@ const ASSETS = [
   "facturadirecta.js",
   "quote-documents.js",
   "quote-list.js",
+  "cut-optimizer.js",
+  "cut-sheet-pdf.js",
+  "cut-sheet.js",
   "quotes.js",
   "sketch.js",
   "job-measures.js",

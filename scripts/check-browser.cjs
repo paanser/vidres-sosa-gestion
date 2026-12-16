@@ -1373,6 +1373,7 @@ async function checkManualNotice(page, context, full) {
   await page.evaluate(() => window.vidresNavigate("inicio"));
   await checkJobClientMatches(page);
   await checkJobActionButtons(page);
+  await require("./check-cut-sheet-browser.cjs")(page);
   assert.equal(await page.locator(".quick-notes h2").textContent(), "Notas");
   assert.equal(
     await page.locator("#nav #add, #nav #quick-note-add").count(),
@@ -1966,6 +1967,15 @@ async function checkManualNotice(page, context, full) {
   await checkActionGeometry(page, ".exp-measure-actions > button", {
     icons: true,
   });
+  await page.locator("[data-exp-cut-measures]").click();
+  const cutPanel = page.locator(".cut-sheet-panel");
+  assert.ok((await cutPanel.locator("figure svg").count()) > 0);
+  await cutPanel.locator("[data-pdf]").click();
+  await cutPanel
+    .getByRole("button", { name: "Guardar en Documentos del expediente" })
+    .click();
+  await cutPanel.getByText("Guardado en Documentos", { exact: true }).waitFor();
+  await cutPanel.locator("[data-back]").click();
   const shown = page.locator("#expediente .exp-measure-grid");
   const thumb = shown.locator(".exp-measure-thumbnail");
   assert.equal(await thumb.getAttribute("data-exp-open-sketch"), sketchId);

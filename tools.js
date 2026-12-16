@@ -82,6 +82,11 @@
     return (
       settingsBack() +
       '<section class="panel"><h2>Herramientas de consulta</h2><div class="tool-tiles">' +
+      tile(
+        "hoja-corte",
+        "Hoja de corte para taller",
+        "Despiece y planos en milímetros",
+      ) +
       tile("consultor", "Consultar tarifas", "Buscar precios de vidrio") +
       tile("clientes", "Clientes", "Datos de contacto e historial") +
       tile(
@@ -102,6 +107,11 @@
   }
   function settingsHome() {
     const entries = [
+      [
+        "hoja-corte",
+        "Hoja de corte para taller",
+        "Despiece y planos en milímetros",
+      ],
       [
         "ajustes-general",
         "Configuración general",
@@ -693,6 +703,13 @@
       root
         .querySelectorAll(".tariff-blunt-form")
         .forEach((form) => form.addEventListener("submit", saveBluntTariff));
+      return;
+    }
+    if (page === "hoja-corte") {
+      if (!root.querySelector(".cut-sheet-panel")) {
+        root.replaceChildren();
+        VSCutSheet.open({}, [], root);
+      }
       return;
     }
     if (page === "proveedores") {

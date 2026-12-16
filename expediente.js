@@ -1750,7 +1750,7 @@
           <input id="exp-measure-camera" type="file" accept="image/*" capture="environment" data-exp-measure-photo hidden>
           <button type="button" class="exp-measure-gallery-button" data-exp-photo-picker="exp-measure-gallery">${VSUtils.icon("galeria")}<span>Galería</span></button>
           <input id="exp-measure-gallery" type="file" accept="image/*" multiple data-exp-measure-photo hidden>
-          <button type="button" data-exp-quote-measures ${measures.length ? "" : "disabled"}>${VSUtils.icon("presupuesto")}<span>Crear presupuesto desde medidas</span></button>
+          <button type="button" data-exp-cut-measures>${VSUtils.icon("corte")}<span>Hoja de corte</span></button><button type="button" data-exp-quote-measures ${measures.length ? "" : "disabled"}>${VSUtils.icon("presupuesto")}<span>Crear presupuesto desde medidas</span></button>
         </div>
         ${
           measures.length
@@ -2092,6 +2092,8 @@
       b.hasAttribute("data-exp-new-letter")
     ) {
       await createResponsibilityLetter();
+    } else if (b.matches("[data-exp-cut-measures],[data-exp-cut-sheet]")) {
+      VSCutSheet.openFromJob(current);
     } else if (b.hasAttribute("data-exp-sheet")) {
       showSheet(b);
     } else if (b.hasAttribute("data-exp-status-open")) {

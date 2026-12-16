@@ -451,6 +451,16 @@ async function checkLinkedGlass(page, drawing) {
   assert.equal(saved.lines[2].tariff, "mapfre-2026-A2T");
   await page.evaluate((id) => vidresQuoteOpenSaved(id), id);
   assert.equal(await linked.count(), 2);
+  await page.locator("#quote-cut-sheet").click();
+  assert.ok(
+    (
+      await page
+        .locator('.cut-sheet-panel [data-key="widthMm"]')
+        .evaluateAll((inputs) => inputs.map((el) => el.value))
+    ).includes("1200"),
+  );
+  await page.locator(".cut-sheet-panel [data-back]").click();
+  assert.equal(await linked.count(), 2);
   await checkCompactAluminum(page, saved, integratedTotal);
   const expected = await page.evaluate((q) => {
     const breakdown = VSCalculations.quoteDetails(q);

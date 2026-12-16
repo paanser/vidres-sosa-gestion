@@ -42,6 +42,10 @@ on:
       - app.js
       - tools.js
       - facturadirecta.js
+      - cut-optimizer.js
+      - cut-sheet-pdf.js
+      - cut-sheet.js
+      - scripts/check-cut-sheet-browser.cjs
       - quotes.js
       - styles.css
       - loader.js
@@ -87,6 +91,10 @@ on:
       - app.js
       - tools.js
       - facturadirecta.js
+      - cut-optimizer.js
+      - cut-sheet-pdf.js
+      - cut-sheet.js
+      - scripts/check-cut-sheet-browser.cjs
       - quotes.js
       - styles.css
       - loader.js

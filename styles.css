@@ -7950,3 +7950,65 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   min-width: 0;
   max-width: 100%;
 }
+.cut-sheet-panel {
+  max-width: 100%;
+  box-sizing: border-box;
+  width: min(820px, 96vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: clamp(12px, 3vw, 28px);
+  color: var(--vs-text);
+}
+.cut-sheet-panel header,
+.cut-sheet-panel .cut-dims,
+.cut-sheet-panel .cut-fields {
+  display: grid;
+  gap: 8px;
+}
+.cut-sheet-panel header {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.cut-sheet-panel .cut-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.cut-sheet-panel .cut-dims {
+  grid-template-columns: 68px 1fr 1fr;
+}
+.cut-sheet-panel label {
+  display: block;
+  min-width: 0;
+}
+.cut-sheet-panel input:not([type="checkbox"]),
+.cut-sheet-panel select {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+.cut-sheet-panel fieldset {
+  min-width: 0;
+  margin: 12px 0;
+  border: 1px solid var(--vs-border-strong);
+  border-radius: 8px;
+}
+.cut-sheet-panel button,
+.cut-sheet-panel summary {
+  min-height: 44px;
+}
+.cut-sheet-panel figure {
+  margin: 12px 0;
+}
+.cut-sheet-panel figure svg {
+  width: 100%;
+  max-height: 360px;
+  background: #fafafa;
+  border: 1px solid #687c70;
+}
+.cut-sheet-panel #cut-client-matches:empty {
+  display: none;
+}
+@media (max-width: 480px) {
+  .exp-header-actions > button[data-exp-cut-sheet]:not([data-exp-close]) {
+    flex: 1 1 auto;
+  }
+}

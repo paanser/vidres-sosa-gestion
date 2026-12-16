@@ -671,6 +671,7 @@ window.vidresAppReady = (async () => {
     const host = $("#content");
     if (
       page === "inicio" ||
+      page === "hoja-corte" ||
       page === "proveedores" ||
       (page === "presupuestos" && !host.querySelector("#quote-saved-results"))
     ) {
@@ -810,7 +811,7 @@ window.vidresAppReady = (async () => {
     }
     const mainPage =
       isSettingsPage(page) ||
-      ["herramientas", "consultor", "mediciones"].includes(page)
+      ["herramientas", "consultor", "mediciones", "hoja-corte"].includes(page)
         ? "ajustes"
         : page;
     document
@@ -838,6 +839,7 @@ window.vidresAppReady = (async () => {
       mediciones: "Mediciones",
       presupuestos: "Presupuestos",
       herramientas: "Herramientas",
+      "hoja-corte": "Hoja de corte para taller",
       consultor: "Consultor de tarifas",
       ajustes: "Ajustes",
       "ajustes-general": "Configuración general",
@@ -1038,6 +1040,7 @@ window.vidresAppReady = (async () => {
     } else if (
       page === "proveedores" ||
       page === "herramientas" ||
+      page === "hoja-corte" ||
       page === "consultor" ||
       isSettingsPage(page)
     ) {
@@ -2093,6 +2096,7 @@ window.vidresAppReady = (async () => {
     if (
       page === "proveedores" ||
       page === "herramientas" ||
+      page === "hoja-corte" ||
       page === "consultor" ||
       isSettingsPage(page)
     ) {

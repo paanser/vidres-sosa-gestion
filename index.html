@@ -89,6 +89,9 @@
       <symbol id="icono-documento" viewBox="0 0 24 24">
         <path d="M5 3h9l5 5v13H5Z M14 3v5h5M8 12h8m-8 4h8" />
       </symbol>
+      <symbol id="icono-corte" viewBox="0 0 24 24">
+        <path d="M3 4h18v16H3zM10 4v16m0-7h11" />
+      </symbol>
       <symbol id="icono-anadir" viewBox="0 0 24 24">
         <path d="M12 5v14M5 12h14" />
       </symbol>
@@ -1020,6 +1023,15 @@
               </svg>
               <span>Carta</span>
             </button>
+            <button
+              type="button"
+              class="exp-secondary-action"
+              data-exp-cut-sheet
+            >
+              <svg class="vs-icon" aria-hidden="true">
+                <use href="#icono-corte"></use></svg
+              ><span>Hoja de corte</span>
+            </button>
             <div class="exp-more">
               <button
                 type="button"
@@ -1416,8 +1428,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261215-botones-alineados"></script>
-    <script src="pwa.js?v=20261215-botones-alineados"></script>
-    <script src="loader.js?v=20261215-botones-alineados"></script>
+    <script src="auth.js?v=20261216-hoja-corte"></script>
+    <script src="pwa.js?v=20261216-hoja-corte"></script>
+    <script src="loader.js?v=20261216-hoja-corte"></script>
   </body>
 </html>

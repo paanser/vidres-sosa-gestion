@@ -26,17 +26,7 @@ module.exports = async function checkQuotes(page, context, root) {
   };
   await checkRegularGlass('[data-field="tariff"]');
   const matricula = page.getByLabel("Matrícula (opcional)");
-  assert.equal(await matricula.inputValue(), "");
-  assert.equal(await matricula.getAttribute("maxlength"), "100");
-  const viewport = page.viewportSize();
-  for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    const textBox = await matricula.boundingBox();
-    const qtyBox = await page.locator('[data-field="qty"]').boundingBox();
-    assert.ok(textBox.width > 0 && textBox.x + textBox.width <= width);
-    assert.ok(textBox.y >= qtyBox.y + qtyBox.height);
-  }
-  await page.setViewportSize(viewport);
+  assert.equal(await matricula.count(), 0);
   const set = async (selector, value) => {
     await page.locator(selector).fill(value);
     await page.locator(selector).dispatchEvent("change");
@@ -197,7 +187,6 @@ module.exports = async function checkQuotes(page, context, root) {
   await second.locator("[data-remove]").click();
   await page.locator("#quote-add-concept").click();
   const plate = '0007-PRIVÁDA <span id="matricula-inyectada">X</span>';
-  await matricula.fill("  " + plate + "  ");
   const description = 'Trabajo especial <img src=x onerror="alert(1)">';
   await set('[data-field="description"]', description);
   await set('[data-field="amount"]', "100");
@@ -207,7 +196,6 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   await page.locator("#quote-pdf").click();
   let client = await page.locator("#quote-print").textContent();
-  assert.doesNotMatch(client, /PRIVÁDA/);
   assert.match(client, /390,59/);
   assert.ok(client.includes(description));
   assert.doesNotMatch(client, /Coste|Margen|Montaje interno reservado/);
@@ -220,7 +208,6 @@ module.exports = async function checkQuotes(page, context, root) {
     .locator('#quote-message-form [name="mensaje"]')
     .inputValue();
   assert.match(message, /390,59/);
-  assert.doesNotMatch(message, /PRIVÁDA/);
   assert.doesNotMatch(
     message,
     /Coste|Margen|Beneficio sin IVA|Montaje interno reservado/,
@@ -241,8 +228,6 @@ module.exports = async function checkQuotes(page, context, root) {
   await page.locator("#quote-pdf-internal").click();
   const internal = await page.locator("#quote-print").textContent();
   assert.match(internal, /No entregar al cliente/);
-  assert.ok(internal.includes("Matrícula: " + plate));
-  assert.equal(await page.locator("#matricula-inyectada").count(), 0);
   assert.match(internal, /Coste materiales y vidrio/);
   assert.match(internal, /Beneficio sin IVA/);
   assert.match(internal, /coste del cristal.*20 %/);
@@ -301,8 +286,16 @@ module.exports = async function checkQuotes(page, context, root) {
   assert.equal(saved.pricing.marginMode, "cost");
   assert.equal(saved.pricing.marginScope, "glass");
   assert.equal(saved.lines[0].extraMode, "separate");
-  assert.equal(saved.lines[0].matricula, plate);
   assert.equal(saved.lines[1].description, description);
+  await page.evaluate(
+    async ({ key, id, plate }) => {
+      const records = VSStorage.read(key, []);
+      records.find((q) => q.id === id).lines[0].matricula = plate;
+      await VSStorage.write(key, records);
+    },
+    { key, id: saved.id, plate },
+  );
+  saved.lines[0].matricula = plate;
   await page.reload();
   await page.locator("#title").filter({ hasText: "Inicio" }).waitFor();
   await page.evaluate(() => window.vidresNavigate("presupuestos"));
@@ -328,13 +321,49 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   await page.locator(`[data-saved-quote="${saved.id}"] summary`).click();
   await page.getByRole("button", { name: "Editar partidas" }).click();
-  assert.equal(await matricula.inputValue(), plate);
   assert.equal(
     await page
       .locator("#quote-lines-title")
       .evaluate((title) => document.activeElement === title),
     true,
   );
+  assert.equal(await matricula.count(), 0);
+  await page.locator("#quote-mode-quick").click();
+  assert.equal(await matricula.count(), 0);
+  await page.locator("#quote-mode-full").click();
+  const savedAgain = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/state") &&
+      response.request().method() === "PUT" &&
+      response.ok(),
+  );
+  await set('[data-field="description"]', description + " revisado");
+  await page.locator("#quote-save").click();
+  await savedAgain;
+  await page.waitForFunction(
+    ({ key, id, plate, description }) =>
+      VSStorage.read(key, []).some(
+        (q) =>
+          q.id === id &&
+          q.lines[0].matricula === plate &&
+          q.lines[1].description === description,
+      ),
+    { key, id: saved.id, plate, description: description + " revisado" },
+  );
+  await set('[data-field="description"]', description);
+  await page.locator("#quote-pdf-internal").click();
+  assert.ok(
+    (await page.locator("#quote-print").textContent()).includes(
+      "Matrícula: " + plate,
+    ),
+  );
+  assert.equal(await page.locator("#matricula-inyectada").count(), 0);
+  await page.locator("#quote-whatsapp").click();
+  assert.doesNotMatch(
+    await page.locator('#quote-message-form [name="mensaje"]').inputValue(),
+    /PRIVÁDA/,
+  );
+  await page.locator("#quote-message-cancel").click();
   assert.match(
     await page.locator(".quote-grand-total").textContent(),
     /390,59/,
@@ -1083,9 +1112,7 @@ module.exports = async function checkQuotes(page, context, root) {
     /48,71/,
   );
   await set("#quick-w", "1.400");
-  await set("#quick-matricula", "  0042-RÁPIDO  ");
   await page.locator("#quote-mode-full").click();
-  assert.equal(await matricula.first().inputValue(), "0042-RÁPIDO");
   assert.equal(await page.locator(".quote-line").count(), 3);
   assert.equal(await page.locator("#quote-margin").inputValue(), "25");
   if (firstJobId) {
@@ -1452,7 +1479,6 @@ module.exports = async function checkQuotes(page, context, root) {
     "A2T",
   );
   await set('[data-mapfre-field="w"]', "0.510");
-  await matricula.fill("0009-MAPFRE");
   await set('[data-mapfre-field="h"]', "0.430");
   assert.match(
     await page.locator("#quick-result").textContent(),
@@ -1462,13 +1488,6 @@ module.exports = async function checkQuotes(page, context, root) {
   await page.locator("#quote-mapfre-intervention").uncheck();
   await page.locator("#quote-mode-full").click();
   assert.equal(await code.inputValue(), "mapfre-2026-A2T");
-  assert.equal(await matricula.inputValue(), "0009-MAPFRE");
-  await set("#quote-client", "Cliente ficticio MAPFRE");
-  await page.locator("#quote-pdf-internal").click();
-  assert.match(
-    await page.locator("#quote-print").textContent(),
-    /Matrícula: 0009-MAPFRE/,
-  );
   assert.match(
     await page.locator(".quote-result").textContent(),
     /0,2193 m².*8,79/,

@@ -55,6 +55,40 @@ module.exports = async (page, context, root) => {
         dims: [],
       },
     });
+    values[keys.mediciones].push({
+      id: "measure-ops-incomplete",
+      trabajo: "VS-OPS",
+      ancho: 33,
+      alto: "",
+      cantidad: 1,
+      tipo: "Monolítico sin alto",
+    });
+    values[keys.presupuestos].push({
+      id: "QUOTE-OPS-GLASS",
+      job: "VS-OPS",
+      client: "Obra de prueba",
+      lines: [
+        {
+          kind: "aluminum",
+          id: "715be10d-f1ba-448d-9e83-422734385597",
+          description: "Puerta metálica",
+          amount: 80,
+        },
+        {
+          id: "7cef41ac-d24e-48b2-967c-5f3b2ac4dc60",
+          parentAluminumId: "715be10d-f1ba-448d-9e83-422734385597",
+          glass: "Vidrio laminado",
+          w: 60,
+          h: 40,
+          qty: 1,
+          price: 100,
+          matricula: "0008-LÁM",
+        },
+        { kind: "concept", description: "Mano de obra auxiliar", amount: 10 },
+        { tariff: "mapfre-2026-A2T", w: 35, h: 25, qty: 1 },
+        { tariff: "mapfre-2026-ZB9", qty: 1, mapfrePrice: 55, mapfreTsr: true },
+      ],
+    });
     values[keys.proveedores].push({
       id: "supplier-ops",
       name: "Fábrica <prueba>",
@@ -85,6 +119,181 @@ module.exports = async (page, context, root) => {
       .getByText("Guardado y confirmado por el servidor.", { exact: true })
       .waitFor();
   };
+  await dialog
+    .getByRole("button", { name: "Vidrios cortados", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "+ Añadir vidrio / espejo", exact: true })
+    .click();
+  const cutEditor = dialog.locator('[data-op-form="cut-glass-save"]');
+  await cutEditor.locator('[name="descripcion"]').fill("Espejo 4 mm");
+  const unit = await page.evaluate(() => VSMeasureInput.unit());
+  const dimension = (cm) =>
+    unit === "m"
+      ? String(cm / 100)
+      : unit === "mm"
+        ? String(cm * 10)
+        : String(cm);
+  await cutEditor.locator('[name="ancho"]').fill(dimension(55));
+  await cutEditor.locator('[name="alto"]').fill(dimension(49));
+  await cutEditor.locator('[name="cantidad"]').fill("2");
+  await cutEditor.locator('[name="matricula"]').fill("  0007-ÁRBOL <&>  ");
+  assert.equal(
+    await cutEditor.locator('[name="matricula"]').getAttribute("maxlength"),
+    "100",
+  );
+  const geometry = () =>
+    cutEditor.evaluate(
+      (form) =>
+        form.scrollWidth <= form.clientWidth &&
+        document.documentElement.scrollWidth <= innerWidth,
+    );
+  assert.equal(await geometry(), true);
+  await submit();
+  const glasses = dialog.locator(
+    '[data-op-section="vidrios"] .operations-card',
+  );
+  const manual = glasses.filter({ hasText: "Espejo 4 mm" });
+  assert.match(await manual.textContent(), /2 ud. · Matrícula: 0007-ÁRBOL <&>/);
+  await dialog
+    .getByRole("button", { name: "Agenda y avisos", exact: true })
+    .click();
+  await dialog
+    .locator("[data-op-job]")
+    .locator("xpath=preceding-sibling::*[1]")
+    .locator(".select-search-trigger")
+    .click();
+  const jobPicker = page.locator(".select-search-dialog:modal");
+  await jobPicker.getByRole("searchbox").fill("07-arbol");
+  await jobPicker
+    .locator('.select-search-results button[value="VS-OPS"]')
+    .click();
+  await dialog
+    .getByRole("button", { name: "Vidrios cortados", exact: true })
+    .click();
+  await manual.waitFor();
+  const searchResults = await page.evaluate(() => {
+    const records = VSStorage.read(VSStorage.keys.trabajos, []);
+    return records
+      .filter((job) => VSMilestones.matches(job, "job", "07-arbol"))
+      .map((job) => job.id);
+  });
+  assert.deepEqual(searchResults, ["VS-OPS"]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await manual.getByRole("button", { name: "Editar" }).click();
+  assert.equal(await geometry(), true);
+  assert.equal(
+    await cutEditor.locator('[name="matricula"]').inputValue(),
+    "0007-ÁRBOL <&>",
+  );
+  await cutEditor.locator('[name="descripcion"]').fill("Espejo 4 mm revisado");
+  await submit();
+  assert.match(await manual.textContent(), /Espejo 4 mm revisado/);
+  await manual.getByRole("button", { name: "Editar" }).click();
+  await cutEditor.locator('[name="matricula"]').fill("SIN-GUARDAR");
+  await page.evaluate(async () => {
+    await VSStorage.updateValues((values) => {
+      const job = values[VSStorage.keys.trabajos].find(
+        (j) => j.id === "VS-OPS",
+      );
+      job.operativa.vidriosCortados[0].descripcion =
+        "Espejo 4 mm revisado por otro usuario";
+    });
+  });
+  await cutEditor.getByRole("button", { name: "Guardar" }).click();
+  await dialog.getByText(/La pieza cambió o se eliminó/).waitFor();
+  assert.equal(
+    await cutEditor.locator('[name="matricula"]').inputValue(),
+    "SIN-GUARDAR",
+  );
+  await dialog.getByRole("button", { name: /Volver a gestión/ }).click();
+  assert.match(
+    await manual.textContent(),
+    /revisado por otro usuario.*0007-ÁRBOL/,
+  );
+  await dialog.getByRole("button", { name: "Traer piezas" }).click();
+  const picker = dialog.locator('[data-op-form="cut-glass-pick"]');
+  assert.equal(await picker.getByRole("checkbox").count(), 4);
+  assert.equal(await picker.getByText("Mano de obra auxiliar").count(), 0);
+  assert.equal(await picker.getByText("Puerta metálica").count(), 0);
+  await picker.getByRole("checkbox", { name: /Monolítico sin alto/ }).check();
+  await picker.getByRole("checkbox", { name: /Vidrio laminado/ }).check();
+  await picker.getByRole("checkbox", { name: /Luna flotada/ }).check();
+  await picker.getByRole("button", { name: "Revisar piezas" }).click();
+  const imported = cutEditor.locator("fieldset");
+  assert.equal(await imported.count(), 3);
+  assert.equal(
+    await imported.first().locator('[name="alto"]').inputValue(),
+    "",
+  );
+  assert.equal(
+    await imported.nth(1).locator('[name="matricula"]').inputValue(),
+    "0008-LÁM",
+  );
+  await imported.first().locator('[name="alto"]').fill(dimension(21));
+  await submit();
+  const sources = await page.evaluate(() => {
+    const keys = VSStorage.keys;
+    const job = VSStorage.read(keys.trabajos, []).find(
+      (j) => j.id === "VS-OPS",
+    );
+    const quote = VSStorage.read(keys.presupuestos, []).find(
+      (q) => q.id === "QUOTE-OPS-GLASS",
+    );
+    const measure = VSStorage.measurements
+      .get()
+      .find((m) => m.id === "measure-ops-incomplete");
+    return {
+      glasses: job.operativa.vidriosCortados,
+      plate: quote.lines[1].matricula,
+      height: measure.alto,
+    };
+  });
+  assert.deepEqual(
+    sources.glasses.map((p) => p.origen),
+    [
+      undefined,
+      { medicionId: "measure-ops-incomplete" },
+      {
+        quoteId: "QUOTE-OPS-GLASS",
+        lineId: "7cef41ac-d24e-48b2-967c-5f3b2ac4dc60",
+      },
+      { quoteId: "QUOTE-OPS-GLASS", lineIndex: 3 },
+    ],
+  );
+  assert.equal(sources.glasses[1].alto, 21);
+  assert.equal(sources.plate, "0008-LÁM");
+  assert.equal(sources.height, "");
+  await dialog.getByRole("button", { name: "Traer piezas" }).click();
+  assert.equal(await picker.locator("input:disabled").count(), 2);
+  assert.match(
+    await picker
+      .getByRole("checkbox", { name: /Luna flotada/ })
+      .evaluate((input) => input.parentElement.textContent),
+    /Comprueba si ya la trajiste/,
+  );
+  await dialog.getByRole("button", { name: /Volver a gestión/ }).click();
+  await page.evaluate(() => (window.probarPregunta = true));
+  await manual.getByRole("button", { name: "Eliminar" }).click();
+  await page.locator("[data-question-cancel]").click();
+  await manual.waitFor();
+  await manual.getByRole("button", { name: "Eliminar" }).click();
+  await page.locator("[data-question-accept]").click();
+  await manual.waitFor({ state: "detached" });
+  await page.evaluate(() => (window.probarPregunta = false));
+  assert.equal(await glasses.count(), 3);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() =>
+    VSStorage.measurements.replace(
+      VSStorage.measurements
+        .get()
+        .filter((m) => m.id !== "measure-ops-incomplete"),
+    ),
+  );
+  await dialog.getByRole("button", { name: "Pedidos", exact: true }).click();
+  console.log(
+    "PASS vidrios cortados: alta, edición, borrado, búsqueda, copia de mediciones y presupuestos, duplicados y 390/1280 px",
+  );
   await dialog.locator('[data-op="order"]').click();
   await selectBySearch(
     page,
@@ -352,7 +561,7 @@ module.exports = async (page, context, root) => {
   assert.equal(await expediente.locator("#operations-dialog[open]").count(), 1);
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const panel of ["pedidos", "cobros", "costes", "montaje"]) {
+    for (const panel of ["pedidos", "vidrios", "cobros", "costes", "montaje"]) {
       await dialog.locator(`[data-op="panel"][data-value="${panel}"]`).click();
       assert.equal(
         await dialog.locator("[data-op-section]:visible").count(),

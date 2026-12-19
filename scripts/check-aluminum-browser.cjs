@@ -323,6 +323,7 @@ async function checkLinkedGlass(page, drawing) {
     lines: [
       {
         glass: "Float de prueba",
+        matricula: "0005-ALÚ <A>&",
         w: 60,
         h: 60,
         qty: 2,
@@ -406,10 +407,7 @@ async function checkLinkedGlass(page, drawing) {
   await newGlass.locator('[data-field="glass"]').press("Tab");
   await newGlass.locator('[data-field="price"]').fill("45");
   await newGlass.locator('[data-field="price"]').blur();
-  const linkedMatricula = newGlass.getByLabel("Matrícula (opcional)");
-  await linkedMatricula.fill("0005-ALÚ <A>&");
-  await linkedMatricula.blur();
-  assert.equal(await linkedMatricula.inputValue(), "0005-ALÚ <A>&");
+  assert.equal(await linked.getByLabel("Matrícula (opcional)").count(), 0);
   await aluminum.locator("[data-aluminum-total]").waitFor();
   assert.equal(
     await page.evaluate(
@@ -452,7 +450,7 @@ async function checkLinkedGlass(page, drawing) {
   assert.equal(saved.lines[3].parentAluminumId, saved.lines[1].id);
   assert.equal(Number(saved.lines[3].w), 120);
   assert.equal(Number(saved.lines[3].price), 45);
-  assert.equal(saved.lines[3].matricula, "0005-ALÚ <A>&");
+  assert.equal(saved.lines[0].matricula, "0005-ALÚ <A>&");
   assert.equal(saved.lines[2].tariff, "mapfre-2026-A2T");
   await page.evaluate((id) => vidresQuoteOpenSaved(id), id);
   assert.equal(await linked.count(), 2);
@@ -510,10 +508,7 @@ async function checkLinkedGlass(page, drawing) {
     .waitFor({ state: "attached" });
   assert.equal(await rows.count(), 6);
   assert.match(
-    await rows
-      .filter({ hasText: "Laminado integrado 6 mm" })
-      .last()
-      .textContent(),
+    await rows.filter({ hasText: "Float de prueba" }).first().textContent(),
     /Matrícula: 0005-ALÚ <A>&/,
   );
   const internalRows = await rows.evaluateAll((items) =>

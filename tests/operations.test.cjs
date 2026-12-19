@@ -145,3 +145,49 @@ test("servidor valida pedidos, importes, firma y conserva expedientes antiguos",
   assert.throws(() => validate({ ...j, duracion: "-1" }));
   assert.throws(() => validate({ ...j, hora: "25:30" }));
 });
+
+test("servidor: guarda vidrios cortados y rechaza piezas y orígenes inválidos", async () => {
+  const { checked, KEYS } = await import("../worker/data.js");
+  const job = { id: "VS-CORTADOS", cliente: "Obra", estado: "Pendiente" };
+  const validate = (vidriosCortados) =>
+    checked({
+      [KEYS.trabajos]: [{ ...job, operativa: { venta: 121, vidriosCortados } }],
+    })[KEYS.trabajos][0].operativa;
+  const piece = {
+    id: "glass-1",
+    descripcion: "Espejo 4 mm",
+    ancho: 55.2,
+    alto: 32,
+    cantidad: 2,
+    matricula: "0004-Á<&>",
+  };
+  const valid = [
+    piece,
+    { ...piece, id: "glass-2", origen: { medicionId: "m" } },
+    { ...piece, id: "glass-3", origen: { quoteId: "q", lineId: "l" } },
+    { ...piece, id: "glass-4", origen: { quoteId: "q", lineIndex: 0 } },
+  ];
+  assert.deepEqual(validate(valid), { venta: 121, vidriosCortados: valid });
+  for (const patch of [
+    { id: "" },
+    { descripcion: " " },
+    { ancho: "55" },
+    { alto: 0 },
+    { cantidad: 1.5 },
+    { matricula: 4 },
+    { matricula: "m".repeat(101) },
+    { origen: null },
+    { origen: { quoteId: "q" } },
+    { origen: { quoteId: "q", lineIndex: -1 } },
+    { origen: { medicionId: "m", quoteId: "q" } },
+  ])
+    assert.throws(() => validate([{ ...piece, ...patch }]));
+  assert.throws(() => validate(null));
+  assert.throws(() => validate([piece, piece]));
+  assert.throws(() => validate([valid[1], { ...valid[1], id: "another" }]));
+  assert.throws(() =>
+    validate(
+      Array.from({ length: 201 }, (_, i) => ({ ...piece, id: "glass-" + i })),
+    ),
+  );
+});

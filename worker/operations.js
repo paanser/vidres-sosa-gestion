@@ -29,6 +29,51 @@ const list = (x, max = 200) => {
   if (new Set(ids).size !== ids.length)
     fail(400, "Referencias operativas duplicadas");
 };
+function validateCutGlass(records) {
+  list(records);
+  const seen = new Set();
+  for (const piece of records) {
+    text(piece.descripcion, 300, 1);
+    if (!piece.descripcion.trim())
+      fail(400, "Descripción de vidrio obligatoria");
+    if (Object.hasOwn(piece, "matricula")) text(piece.matricula, 100);
+    for (const size of [piece.ancho, piece.alto])
+      if (!Number.isFinite(size) || size <= 0 || size > 100000)
+        fail(400, "Medida de vidrio cortado no válida");
+    if (
+      !Number.isInteger(piece.cantidad) ||
+      piece.cantidad < 1 ||
+      piece.cantidad > 100000
+    )
+      fail(400, "Cantidad de vidrio cortado no válida");
+    if (!Object.hasOwn(piece, "origen")) continue;
+    const source = piece.origen;
+    if (!object(source)) fail(400, "Origen de vidrio no válido");
+    let key;
+    if (Object.hasOwn(source, "medicionId")) {
+      text(source.medicionId, 150, 1);
+      if (Object.keys(source).length !== 1)
+        fail(400, "Origen de medición no válido");
+      key = JSON.stringify(["medicion", source.medicionId]);
+    } else {
+      text(source.quoteId, 150, 1);
+      if (Object.keys(source).length !== 2)
+        fail(400, "Origen de presupuesto no válido");
+      if (Object.hasOwn(source, "lineId")) {
+        text(source.lineId, 150, 1);
+        key = JSON.stringify(["presupuesto", source.quoteId, source.lineId]);
+      } else if (
+        !Number.isSafeInteger(source.lineIndex) ||
+        source.lineIndex < 0
+      ) {
+        fail(400, "Partida de origen no válida");
+      }
+    }
+    if (key && seen.has(key))
+      fail(400, "La pieza de origen ya está registrada");
+    if (key) seen.add(key);
+  }
+}
 export function validateOperations(j) {
   if (j.duracion) {
     const n = Number(j.duracion);
@@ -42,6 +87,7 @@ export function validateOperations(j) {
   const o = j.operativa;
   if (!object(o) || JSON.stringify(o).length > 350000)
     fail(400, "Gestión del expediente no válida o demasiado grande");
+  if (Object.hasOwn(o, "vidriosCortados")) validateCutGlass(o.vidriosCortados);
   if (o.venta != null) amount(o.venta);
   if (o.ventaNeta != null) amount(o.ventaNeta);
   if (o.montajeConfirmado != null && typeof o.montajeConfirmado !== "boolean")

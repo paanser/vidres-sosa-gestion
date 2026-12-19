@@ -855,10 +855,10 @@ if (typeof document !== "undefined") {
       button.setAttribute("aria-label", `${title} · ${value}`);
       button.disabled = select.disabled;
     },
-    jobOption(job, selected = "") {
+    jobOption(job, selected = "", extraSearch = []) {
       const { esc, jobLabel, jobReference } = VSUtils;
       const detail = [job.direccion, job.poblacion].filter(Boolean).join(" · ");
-      const search = [jobReference(job), job.descripcion]
+      const search = [jobReference(job), job.descripcion, ...extraSearch]
         .filter(Boolean)
         .join(" ");
       return `<option value="${esc(job.id)}" data-search-detail="${esc(detail)}" data-search-text="${esc(search)}" ${job.id === selected ? "selected" : ""}>${esc(job.id)} · ${esc(jobLabel(job))}</option>`;

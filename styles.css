@@ -1173,10 +1173,6 @@ textarea:focus {
   min-width: 0;
   margin-block: 0.6rem;
 }
-.quote-measure-inputs > .quote-matricula {
-  margin-top: var(--vs-space-12);
-}
-.mapfre-fields > .quote-matricula,
 .mapfre-fields > .quote-blunt {
   grid-column: 1 / -1;
 }
@@ -4896,6 +4892,23 @@ html {
   min-width: 0;
   display: grid;
   gap: var(--vs-space-12);
+}
+.operations-form .cut-glass-choice {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.cut-glass-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.cut-glass-fields legend,
+.cut-glass-fields p {
+  overflow-wrap: anywhere;
+}
+.cut-glass-fields .cut-glass-description,
+.cut-glass-fields p {
+  grid-column: 1 / -1;
 }
 .operations-card {
   padding: var(--vs-space-12);

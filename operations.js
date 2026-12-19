@@ -36,7 +36,7 @@
     dialog.innerHTML = `<div class="operations-heading"><h2 id="operations-title">${esc(title)}</h2>${selected ? button("back", "← Volver a gestión") : ""}${embedded ? "" : button("close", "Cerrar")}</div><p data-op-message role="status" aria-live="polite"></p><div id="operations-body"></div><div id="operations-pdf"></div>`;
     return dialog.querySelector("#operations-body");
   }
-  async function mutate(id, change) {
+  async function mutate(id, change, updatePaid = true) {
     // Read inside the existing mutation queue, so simultaneous form saves cannot lose changes.
     await VSStorage.updateValues((values) => {
       const list = values[VSStorage.keys.trabajos];
@@ -46,7 +46,7 @@
       const op = structuredClone(target.operativa || {});
       change(op, target);
       target.operativa = op;
-      if (op.venta != null)
+      if (updatePaid && op.venta != null)
         target.cobrado = op.venta > 0 && finances(op).balance <= 0;
     });
     window.vidresReloadData();
@@ -81,9 +81,11 @@
   function overview() {
     selected = "";
     const host = header("Gestión · Agenda y avisos");
-    host.innerHTML = `<div class="operations-actions">${button("drafts", "Mediciones sin cobertura")}</div><h3>Avisos de material y montaje</h3>${alertsHtml()}<h3>Agenda semanal</h3><div id="operations-agenda">${weekHtml()}</div><h3>Abrir un expediente</h3><label>Trabajo<select data-op-job data-search-select="Cliente, referencia o dirección"><option value="">Selecciona un trabajo</option>${jobs()
+    host.innerHTML = `<div class="operations-actions">${button("drafts", "Mediciones sin cobertura")}</div><h3>Avisos de material y montaje</h3>${alertsHtml()}<h3>Agenda semanal</h3><div id="operations-agenda">${weekHtml()}</div><h3>Abrir un expediente</h3><label>Trabajo<select data-op-job data-search-select="Cliente, referencia, dirección o matrícula"><option value="">Selecciona un trabajo</option>${jobs()
       .filter((j) => !j.archivadoEn)
-      .map((j) => VSSelectSearch.jobOption(j))
+      .map((j) =>
+        VSSelectSearch.jobOption(j, "", VSMilestones.jobMatriculas(j)),
+      )
       .join("")}</select></label>`;
     VSSelectSearch.init(host);
   }
@@ -110,6 +112,7 @@
     const host = header(`${VSUtils.jobLabel(j)} · ${j.id}`);
     host.innerHTML = `<div class="operations-actions">${embedded ? "" : button("overview", "Agenda y avisos")}${button("schedule", "Planificar visita o montaje")}${button("template", "Guardar como plantilla")}</div>
       <section data-op-section="pedidos"><h3>Pedidos a proveedores</h3><p>Las medidas de corte se copian de las piezas del expediente, sin redondeo de facturación. Revisa medidas, acabados y croquis antes de enviar.</p>${(o.pedidos || []).map((p) => `<article class="operations-card"><strong>${esc(p.proveedor)} · ${esc(p.referencia || "Sin referencia")}</strong><p>Pedido: ${esc(p.fecha)} · Entrega: ${esc(p.entrega || "Sin fecha")}</p><p>${p.piezas.reduce((s, x) => s + x.recibidas, 0)} de ${p.piezas.reduce((s, x) => s + x.cantidad, 0)} piezas recibidas</p>${button("order-pdf", "Hoja de pedido PDF", p.id)}${button("receive", "Registrar recepción", p.id)}${button("edit-order", "Editar entrega y referencia", p.id)}</article>`).join("") || '<p class="muted">Sin pedidos registrados.</p>'}${button("order", "+ Pedido desde medidas")}${button("cut-sheet", "Hoja de corte taller")}</section>
+      ${cutGlassSection(o.vidriosCortados)}
       <section data-op-section="cobros"><h3>Importe y cobros</h3><p>Importes con IVA. Saldo pendiente: <strong>${money(f.balance)}</strong> · Cobrado: ${money(f.paid)}</p>${form("sale", input("venta", "Importe acordado con IVA (€)", "number", o.venta ?? "", 'min="0" max="1000000000" step="0.01" required'))}${ledger(o.pagos, "payment", "Registrar anticipo o pago")}</section>
       <section data-op-section="costes"><h3>Costes y rentabilidad</h3><p>Registra costes sin IVA deducible. La rentabilidad usa la venta sin IVA indicada aquí.</p>${form("net-sale", input("ventaNeta", "Venta sin IVA (€)", "number", o.ventaNeta ?? "", 'min="0" max="1000000000" step="0.01" required'))}<p>Coste registrado: <strong>${money(f.costs)}</strong>${o.ventaNeta != null ? ` · Beneficio provisional: <strong>${money(f.profit)}</strong> · Margen sobre venta: ${o.ventaNeta ? f.margin.toFixed(1) : "0"} %` : " · Introduce la venta sin IVA para calcular el beneficio."}</p><p class="muted">Resultado provisional según los costes registrados; incluye horas y repeticiones para completarlo.</p>${ledger(o.costes, "cost", "Registrar coste")}</section>
       <section data-op-section="montaje"><h3>Cierre de montaje</h3>${o.cierre ? `<p>${esc(o.cierre.fecha)} · ${esc(o.cierre.nombre)} · ${o.cierre.conforme ? "Conforme" : "Con incidencias"}</p><p>${esc(o.cierre.incidencias)}</p><p>Pendiente: ${esc(o.cierre.pendiente || "Nada indicado")}</p>${button("close-pdf", "Parte de montaje PDF")}` : '<p class="muted">Todavía no se ha registrado el cierre.</p>'}${button("closure", o.cierre ? "Editar cierre" : "Registrar cierre y firma")}</section>`;
@@ -118,6 +121,7 @@
     navigation.setAttribute("aria-label", "Gestión del expediente");
     navigation.innerHTML = [
       ["pedidos", "Pedidos"],
+      ["vidrios", "Vidrios cortados"],
       ["cobros", "Cobros"],
       ["costes", "Costes"],
       ["montaje", "Montaje"],
@@ -132,6 +136,204 @@
       section.hidden = section.dataset.opSection !== panel;
     });
     dialog.querySelector('[data-op="back"]').hidden = true;
+  }
+  const cutGlassForms = new WeakMap();
+  const cutGlassLimit = 200;
+  function cutOriginLabel(source) {
+    if (!source) return "Alta manual";
+    if (source.medicionId) return "Medición del expediente";
+    return (
+      "Presupuesto " +
+      source.quoteId +
+      (source.lineIndex == null ? "" : " · partida " + (source.lineIndex + 1))
+    );
+  }
+  function cutOriginKey(source) {
+    if (source?.medicionId)
+      return JSON.stringify(["medicion", source.medicionId]);
+    if (source?.lineId)
+      return JSON.stringify(["presupuesto", source.quoteId, source.lineId]);
+    return null;
+  }
+  function cutDimensions(piece) {
+    if (!(Number(piece.ancho) > 0 && Number(piece.alto) > 0))
+      return "Medidas por completar";
+    const { display, unit } = VSMeasureInput;
+    return `${display(piece.ancho)} × ${display(piece.alto)} ${unit()}`;
+  }
+  function cutGlassSection(records = []) {
+    const cards = records
+      .map(
+        (piece) =>
+          `<article class="operations-card"><strong>${esc(piece.descripcion)}</strong><p>${esc(cutDimensions(piece))} · ${piece.cantidad} ud.${piece.matricula ? ` · Matrícula: ${esc(piece.matricula)}` : ""}</p><p class="muted">${esc(cutOriginLabel(piece.origen))}</p><div class="operations-actions">${button("cut-glass-edit", "Editar", piece.id)}${button("cut-glass-delete", "Eliminar", piece.id)}</div></article>`,
+      )
+      .join("");
+    return `<section data-op-section="vidrios"><h3>Vidrios cortados</h3><div class="operations-actions">${button("cut-glass-add", "+ Añadir vidrio / espejo")}${button("cut-glass-import", "Traer piezas")}</div>${cards || '<p class="muted">Todavía no hay vidrios cortados.</p>'}</section>`;
+  }
+  function cutGlassSources(id) {
+    const measurements = VSStorage.measurements
+      .get()
+      .filter((m) => m.trabajo === id)
+      .map((m) => ({
+        descripcion: [m.tipo || "Vidrio", m.espesor ? m.espesor + " mm" : ""]
+          .filter(Boolean)
+          .join(" "),
+        ancho: m.ancho,
+        alto: m.alto,
+        cantidad: m.cantidad,
+        origen: { medicionId: m.id },
+      }));
+    const quotes = VSStorage.read(VSStorage.keys.presupuestos, [])
+      .filter((q) => q.job === id)
+      .flatMap((q) =>
+        q.lines.flatMap((line, lineIndex) => {
+          if (line.kind) return [];
+          const mapfre = VSMapfreTariff;
+          const entry = mapfre.lineDetails(line).entry;
+          if (mapfre.isLine(line) && !mapfre.isGlassAreaEntry(entry)) return [];
+          return [
+            {
+              descripcion: entry?.name || line.glass || "Vidrio",
+              ancho: line.w,
+              alto: line.h,
+              cantidad: line.qty,
+              matricula: line.matricula,
+              origen: {
+                quoteId: q.id,
+                ...(line.id ? { lineId: line.id } : { lineIndex }),
+              },
+            },
+          ];
+        }),
+      );
+    return [...measurements, ...quotes];
+  }
+  function cutGlassPicker() {
+    const sources = cutGlassSources(selected);
+    const existing = new Set(
+      (job(selected).operativa?.vidriosCortados || [])
+        .map((piece) => cutOriginKey(piece.origen))
+        .filter(Boolean),
+    );
+    const host = header("Traer piezas · Vidrios cortados");
+    if (!sources.length) {
+      host.innerHTML =
+        "<p>No hay mediciones ni partidas de vidrio vinculadas a este expediente.</p>";
+      return;
+    }
+    const choices = sources
+      .map((piece, i) => {
+        const key = cutOriginKey(piece.origen);
+        const duplicate = existing.has(key);
+        const warning = duplicate
+          ? " · Ya registrada"
+          : !key
+            ? " · Comprueba si ya la trajiste"
+            : "";
+        return `<label class="cut-glass-choice"><input type="checkbox" name="source" value="${i}" ${duplicate ? "disabled" : ""}><span><strong>${esc(piece.descripcion)}</strong><br>${esc(cutOriginLabel(piece.origen))} · ${esc(cutDimensions(piece))}${warning}</span></label>`;
+      })
+      .join("");
+    host.innerHTML = form(
+      "cut-glass-pick",
+      `<p>Selecciona las piezas que quieras copiar al expediente.</p><fieldset><legend>Piezas disponibles</legend>${choices}</fieldset>`,
+      "Revisar piezas",
+    );
+    cutGlassForms.set(host.querySelector("form"), sources);
+    host.querySelector("input:not(:disabled)")?.focus();
+  }
+  function cutGlassForm(pieces, original) {
+    const { unit, init, set } = VSMeasureInput;
+    const host = header(
+      original
+        ? "Editar vidrio cortado"
+        : pieces.length === 1 && !pieces[0].origen
+          ? "Añadir vidrio / espejo"
+          : "Revisar piezas · Vidrios cortados",
+    );
+    const fields = pieces
+      .map(
+        (
+          piece,
+          i,
+        ) => `<fieldset class="cut-glass-fields"><legend>Pieza ${i + 1}</legend>
+      ${piece.origen ? `<p>${esc(cutOriginLabel(piece.origen))} · Copia independiente</p>` : ""}
+      <label class="cut-glass-description">Descripción<input name="descripcion" maxlength="300" required value="${esc((piece.descripcion ?? "").slice(0, 300))}" placeholder="Ej.: Espejo 4 mm"></label>
+      ${input("ancho", "Ancho (" + unit() + ")", "text", "", 'data-measure inputmode="decimal" required')}
+      ${input("alto", "Alto (" + unit() + ")", "text", "", 'data-measure inputmode="decimal" required')}
+      ${input("cantidad", "Cantidad", "number", piece.cantidad || 1, 'min="1" max="100000" step="1" required')}
+      ${input("matricula", "Matrícula (opcional)", "text", piece.matricula ?? "", 'maxlength="100"')}
+    </fieldset>`,
+      )
+      .join("");
+    host.innerHTML = form("cut-glass-save", fields);
+    const editor = host.querySelector("form");
+    init(editor);
+    editor.querySelectorAll("fieldset").forEach((row, i) => {
+      for (const key of ["ancho", "alto"]) {
+        const value = Number(pieces[i][key]);
+        set(row.querySelector('[name="' + key + '"]'), value > 0 ? value : "");
+      }
+    });
+    cutGlassForms.set(editor, { pieces, original });
+    editor.querySelector('[name="descripcion"]').focus();
+  }
+  async function saveCutGlass(id, editor) {
+    if (!(await VSMeasureInput.validate(editor)) || !editor.isConnected)
+      return false;
+    dialog.querySelector("#operations-body").inert = true;
+    const { pieces, original } = cutGlassForms.get(editor);
+    const records = [...editor.querySelectorAll("fieldset")].map((row, i) => {
+      const value = (name) =>
+        row.querySelector('[name="' + name + '"]').value.trim();
+      const record = {
+        id: original?.id || uid(),
+        descripcion: value("descripcion"),
+        ancho: VSMeasureInput.read(row.querySelector('[name="ancho"]')).cm,
+        alto: VSMeasureInput.read(row.querySelector('[name="alto"]')).cm,
+        cantidad: Number(value("cantidad")),
+        matricula: value("matricula"),
+        ...(pieces[i].origen ? { origen: pieces[i].origen } : {}),
+      };
+      if (!record.descripcion)
+        throw Error("Escribe una descripción para cada pieza.");
+      return record;
+    });
+    await mutate(
+      id,
+      (o) => {
+        const current = o.vidriosCortados || [];
+        if (original) {
+          const position = current.findIndex(
+            (piece) => piece.id === original.id,
+          );
+          if (JSON.stringify(current[position]) !== JSON.stringify(original))
+            throw Error(
+              "La pieza cambió o se eliminó. Vuelve a abrirla para actualizarla.",
+            );
+          current[position] = records[0];
+          o.vidriosCortados = current;
+          return;
+        }
+        if (current.length + records.length > cutGlassLimit)
+          throw Error(
+            "El expediente admite hasta " +
+              cutGlassLimit +
+              " vidrios cortados.",
+          );
+        const seen = new Set(
+          current.map((piece) => cutOriginKey(piece.origen)).filter(Boolean),
+        );
+        for (const piece of records) {
+          const key = cutOriginKey(piece.origen);
+          if (seen.has(key))
+            throw Error("Una de las piezas de origen ya está registrada.");
+          if (key) seen.add(key);
+        }
+        o.vidriosCortados = current.concat(records);
+      },
+      false,
+    );
+    return true;
   }
   function ledger(list = [], action, text) {
     return (
@@ -562,7 +764,32 @@
           .focus();
       } else if (action === "overview") overview();
       else if (action === "job") showJob(value);
-      else if (action === "order") orderForm();
+      else if (action === "cut-glass-add") cutGlassForm([{}]);
+      else if (action === "cut-glass-import") cutGlassPicker();
+      else if (action === "cut-glass-edit") {
+        const piece = job(selected).operativa?.vidriosCortados?.find(
+          (x) => x.id === value,
+        );
+        if (!piece) throw Error("El vidrio cortado ya no existe.");
+        cutGlassForm([piece], piece);
+      } else if (action === "cut-glass-delete") {
+        const id = selected;
+        if (
+          !(await VSUI.confirm("¿Eliminar este vidrio cortado del expediente?"))
+        )
+          return;
+        await mutate(
+          id,
+          (o) => {
+            o.vidriosCortados = (o.vidriosCortados || []).filter(
+              (x) => x.id !== value,
+            );
+          },
+          false,
+        );
+        showJob(id);
+        notify("Vidrio cortado eliminado.");
+      } else if (action === "order") orderForm();
       else if (action === "receive") receiveForm(value);
       else if (action === "edit-order") {
         const p = job(selected).operativa.pedidos.find((x) => x.id === value);
@@ -626,6 +853,29 @@
       type = formEl.dataset.opForm,
       id = selected;
     try {
+      if (type === "cut-glass-pick") {
+        const sources = cutGlassForms.get(formEl);
+        const pieces = d
+          .getAll("source")
+          .map((index) => sources[Number(index)]);
+        if (!pieces.length) throw Error("Selecciona al menos una pieza.");
+        if (pieces.length > cutGlassLimit)
+          throw Error("Selecciona hasta " + cutGlassLimit + " piezas.");
+        cutGlassForm(pieces);
+        return;
+      }
+      if (type === "cut-glass-save") {
+        // Keep the form interactive while the measure helper validates and focuses fields.
+        dialog.querySelector("#operations-body").inert = false;
+        if (!(await saveCutGlass(id, formEl))) {
+          notify("Revisa las medidas de las piezas.");
+          return;
+        }
+        showJob(id);
+        dialog.querySelector('[data-op="panel"][data-value="vidrios"]').focus();
+        notify("Guardado y confirmado por el servidor.");
+        return;
+      }
       if (type === "draft") {
         await saveDraft(formEl, d);
         return;

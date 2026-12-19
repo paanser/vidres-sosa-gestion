@@ -464,6 +464,11 @@ export function checked(values) {
       fail(413, "Demasiados dibujos: reduce el tamaño o divide el presupuesto");
     q.lines.forEach((l) => {
       if (!object(l)) fail(400, "Línea no válida");
+      if (
+        Object.hasOwn(l, "matricula") &&
+        (typeof l.matricula !== "string" || l.matricula.length > 100)
+      )
+        fail(400, "Matrícula no válida");
       validateBluntLine(l);
       if (mapfre.isLine(l)) {
         if (l.kind != null || l.doubleGlazing === true)

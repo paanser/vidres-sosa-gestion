@@ -796,6 +796,9 @@
   );
   const byId = new Map(catalog.map((entry) => [entry.id, entry]));
   const intervention = byId.get(idPrefix + "YYT");
+  // Las familias A–K identifican el suministro de vidrio en el catálogo.
+  const isGlassAreaEntry = (entry) =>
+    entry?.unit === "m²" && /^[A-K]$/.test(entry.family);
   const isLine = (line) => String(line.tariff || "").startsWith(idPrefix);
   const normalize = (value) =>
     String(value)
@@ -965,6 +968,7 @@
     conditions,
     intervention,
     supportsBlunt,
+    isGlassAreaEntry,
     bluntOptions,
     isLine,
     lineDetails,

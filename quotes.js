@@ -320,6 +320,9 @@
       }
     </div>`;
   }
+  function matriculaField(line, attribute) {
+    return `<label class="quote-key-field quote-matricula">Matrícula (opcional)<input ${attribute} type="text" maxlength="100" value="${esc(line.matricula ?? "")}"></label>`;
+  }
   function mapfreFields(line, quick = false) {
     const { entry } = mapfre.lineDetails(line);
     const unitLabel = entry?.unit;
@@ -344,6 +347,7 @@
       <label>Familia y código MAPFRE<select data-mapfre-field="code" data-search-select="Código, familia o trabajo"><option value="">Selecciona un código</option>${options}</select></label>
       ${unitLabel === "m²" ? measurement("w", "Ancho real") + measurement("h", "Alto real") : unitLabel === "m" ? measurement("w", "Longitud real") : ""}
       ${entry ? `<label>${unitLabel === "h" ? "Horas" : "Cantidad de piezas"}<input data-mapfre-field="qty" type="number" min="${unitLabel === "h" ? 0.001 : 1}" step="${unitLabel === "h" ? "any" : 1}" max="100000" value="${esc(line.qty ?? 1)}"></label>` : ""}
+      ${mapfre.isGlassAreaEntry(entry) ? matriculaField(line, 'data-mapfre-field="matricula"') : ""}
       ${entry?.price === null ? `<label>Importe autorizado (€/${unitLabel})<input data-mapfre-field="price" data-price-input type="text" inputmode="decimal" value="${esc(line.mapfrePrice ?? "")}"></label><label><input type="checkbox" data-mapfre-field="tsr" ${line.mapfreTsr === true ? "checked" : ""}> Autorizado por el TSR</label>` : ""}
       ${mapfreBluntFields(line, entry)}
     </div>`;
@@ -356,6 +360,7 @@
       if (input) line[key] = VSMeasureInput.read(input).cm ?? "";
     }
     if (field("qty")) line.qty = field("qty").value;
+    if (field("matricula")) line.matricula = field("matricula").value.trim();
     if (line.tariff !== tariff) {
       delete line.mapfrePrice;
       delete line.mapfreTsr;
@@ -657,6 +662,7 @@
     w: "",
     h: "",
     qty: 1,
+    matricula: "",
     price: "",
     edgePrice: "",
     sides: [],
@@ -1192,6 +1198,7 @@
     return Boolean(
       line.w !== "" ||
       line.h !== "" ||
+      line.matricula ||
       line.tariff ||
       line.doubleGlazing ||
       VSCalculations.bluntSelected(line) ||
@@ -1279,7 +1286,7 @@
           <label class="quote-key-field">Ancho (${unit()})<input id="quick-w" data-measure type="text" inputmode="decimal" value="${esc(display(line.w))}"></label>
           <label class="quote-key-field">Alto (${unit()})<input id="quick-h" data-measure type="text" inputmode="decimal" value="${esc(display(line.h))}"></label>
           <label class="quote-key-field">Cantidad<input id="quick-qty" type="number" min="1" step="1" value="${esc(line.qty || 1)}"></label>
-        </div></fieldset><div class="quote-fields">${tariffSelect(provider, true)}<label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${glassOptionsHtml(line, provider)}</select></label>${agcModeSelectHtml(line, provider, true)}
+        </div>${matriculaField(line, 'id="quick-matricula"')}</fieldset><div class="quote-fields">${tariffSelect(provider, true)}<label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${glassOptionsHtml(line, provider)}</select></label>${agcModeSelectHtml(line, provider, true)}
         </div>
         <section class="quick-double">${doubleFields(line, provider)}${weightFields(line)}${line.doubleGlazing ? pieceSurchargeFields(line, provider) + surchargeFields() : supplementFields(line, provider)}</section>
         ${edgeFields(line, true)}`
@@ -1332,6 +1339,7 @@
     line.w = VSMeasureInput.read(width).cm ?? "";
     line.h = VSMeasureInput.read(document.querySelector("#quick-h")).cm ?? "";
     line.qty = document.querySelector("#quick-qty").value;
+    line.matricula = document.querySelector("#quick-matricula").value.trim();
     const provider =
       document.querySelector("#quick-provider")?.value || lineProvider(line);
     if (idx >= 0) lineProviders.set(line, provider);
@@ -2212,7 +2220,9 @@
         ([k, label, v]) =>
           `<label class="quote-key-field">${label}<input ${k === "qty" ? 'type="number" min="1" step="1"' : 'data-measure type="text" inputmode="decimal"'} data-field="${k}" value="${esc(v)}"></label>`,
       )
-      .join("")}</div></fieldset>`;
+      .join(
+        "",
+      )}</div>${matriculaField(l, 'data-field="matricula"')}</fieldset>`;
   }
   function glassTariffFields(l, provider) {
     return `<div class="quote-fields quote-glass-fields">${tariffSelect(provider, false, Boolean(l.parentAluminumId))}<label class="quote-key-field">Tarifa de vidrio<select data-field="tariff" data-search-select="Vidrio, tarifa o precio" ${l.doubleGlazing ? "disabled" : ""}><option value="">Sin tarifa · precio manual</option>${glassOptionsHtml(l, provider)}</select></label>${agcModeSelectHtml(l, provider, false)}<label class="quote-key-field">Tipo de vidrio<input data-field="glass" ${l.doubleGlazing ? "readonly" : ""} value="${esc(glassName(l))}"></label><label class="quote-key-field">Precio vidrio (€/m², editable sin tarifa)<input type="text" inputmode="decimal" data-price-input data-field="price" ${l.doubleGlazing ? "readonly" : ""} value="${esc(l.price)}"></label></div>`;
@@ -2375,6 +2385,10 @@
           delete l[key];
           return;
         }
+        if (key === "matricula") {
+          l.matricula = input.value.trim();
+          return;
+        }
         if (key === "shape" && String(l.shape) === input.value) return;
         if (
           ["surcharge_blunt", "mixedFaceTariffs"].includes(key) &&
@@ -2437,6 +2451,7 @@
       [
         "w",
         "h",
+        "matricula",
         "glass",
         "tariff",
         "price",

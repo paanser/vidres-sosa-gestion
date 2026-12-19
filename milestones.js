@@ -56,6 +56,11 @@
       date.slice(0, 10).split("-").reverse().join("/"),
       record.estado,
       record.status,
+      ...(kind === "quote" && Array.isArray(record.lines)
+        ? record.lines.map((line) =>
+            typeof line?.matricula === "string" ? line.matricula : "",
+          )
+        : []),
     ].join(" ");
     return (
       (!query || normalize(text).includes(normalize(query))) &&

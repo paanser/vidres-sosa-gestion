@@ -13,6 +13,11 @@
     const formatted = formatMargin(percent);
     return formatted ? `Margen añadido (${formatted})` : "Margen añadido";
   }
+  function internalMatricula(line) {
+    const value =
+      typeof line.matricula === "string" ? line.matricula.trim() : "";
+    return value ? `<br>Matrícula: ${esc(value)}` : "";
+  }
   const internalMoney = (amount) =>
     Number.isFinite(amount) ? money(amount) : "—";
   const profitTone = (info) =>
@@ -86,10 +91,11 @@
               );
         const glassRows = integratedGlass(quote, breakdown, group).map(
           (description, position) => {
-            const amount = breakdown.lines[group.glass[position]];
+            const glassIndex = group.glass[position];
+            const amount = breakdown.lines[glassIndex];
             return row(
               "quote-doc-linked-glass",
-              `${esc(description)}<br>${esc(glassPricing)}${amount.additionalAmount ? `<br>Adicional incluido en la venta sin margen: ${money(amount.additionalAmount)}` : ""}`,
+              `${esc(description)}${internalMatricula(quote.lines[glassIndex])}<br>${esc(glassPricing)}${amount.additionalAmount ? `<br>Adicional incluido en la venta sin margen: ${money(amount.additionalAmount)}` : ""}`,
               amount,
             );
           },
@@ -328,7 +334,7 @@
                   return internalAluminumRows(quote, breakdown, group, i);
                 const a = breakdown.lines[i];
                 if (a.mapfre)
-                  return `<tr><td>${lines(mapfreDescription(a.mapfre))}</td><td>—</td><td>—</td><td>${money(a.sale)}</td></tr>`;
+                  return `<tr><td>${lines(mapfreDescription(a.mapfre))}${VSMapfreTariff.isGlassAreaEntry(a.mapfre.entry) ? internalMatricula(line) : ""}</td><td>—</td><td>—</td><td>${money(a.sale)}</td></tr>`;
                 let label =
                   line.kind === "aluminum"
                     ? aluminumDescription(line)
@@ -337,6 +343,7 @@
                       : isNonGlass(line)
                         ? esc(line.description)
                         : `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
+                if (!isNonGlass(line)) label += internalMatricula(line);
                 if (line.kind === "concept" && line.laborInputMode === "hours")
                   label += `<br>${esc(line.laborHours)} h × ${money(Number(String(line.laborHourlyRate).replace(",", ".")))}/h`;
                 if (allocations.has(i)) {

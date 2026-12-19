@@ -1173,6 +1173,10 @@ textarea:focus {
   min-width: 0;
   margin-block: 0.6rem;
 }
+.quote-measure-inputs > .quote-matricula {
+  margin-top: var(--vs-space-12);
+}
+.mapfre-fields > .quote-matricula,
 .mapfre-fields > .quote-blunt {
   grid-column: 1 / -1;
 }

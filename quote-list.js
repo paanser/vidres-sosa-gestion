@@ -132,7 +132,7 @@
         if (empty) empty.hidden = visible > 0;
       }
       function savedPanel(list) {
-        return `<section class="panel quote-saved-panel"><h2>Presupuestos guardados</h2><label>Buscar presupuesto<input id="quote-search" type="search" placeholder="Cliente, referencia o fecha" value="${esc(quoteSearch)}"></label>${awaitingReply ? '<button id="quote-clear-awaiting-reply" type="button">Quitar filtro de presupuestos sin respuesta</button>' : ""}<div id="quote-saved-results">${savedQuotesView(list)}</div></section>`;
+        return `<section class="panel quote-saved-panel"><h2>Presupuestos guardados</h2><label>Buscar presupuesto<input id="quote-search" type="search" placeholder="Cliente, referencia, matrícula o fecha" value="${esc(quoteSearch)}"></label>${awaitingReply ? '<button id="quote-clear-awaiting-reply" type="button">Quitar filtro de presupuestos sin respuesta</button>' : ""}<div id="quote-saved-results">${savedQuotesView(list)}</div></section>`;
       }
       function initSavedFilters() {
         const search = document.querySelector("#quote-search");

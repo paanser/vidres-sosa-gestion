@@ -220,3 +220,24 @@ test("clientes homónimos conservan identidades y presupuesto sin parte", async 
     }),
   );
 });
+
+test("servidor: conserva la matrícula de vidrio y valida su tipo y longitud", async () => {
+  const { checked, KEYS } = await import("../worker/data.js");
+  const validate = (line) =>
+    checked({
+      [KEYS.presupuestos]: [
+        { id: "P-MAT", client: "Cliente ficticio", lines: [line] },
+      ],
+    })[KEYS.presupuestos][0].lines[0];
+  const glass = { w: 120, h: 60, qty: 2, price: 100, sides: [] };
+  for (const line of [glass, { ...glass, tariff: "mapfre-2026-A2T" }]) {
+    assert.deepEqual(validate(line), line);
+    for (const matricula of ["", "0007-Á <&>", "x".repeat(100)])
+      assert.equal(validate({ ...line, matricula }).matricula, matricula);
+    for (const matricula of [null, 7, [], {}, "x".repeat(101)])
+      assert.throws(
+        () => validate({ ...line, matricula }),
+        /Matrícula no válida/,
+      );
+  }
+});

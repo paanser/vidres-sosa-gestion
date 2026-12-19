@@ -1100,9 +1100,8 @@
       return;
     }
     if (!editorOpen) {
-      document.querySelector("#content").innerHTML =
-        toolbar() + savedPanel(quotes());
-      initSavedFilters();
+      document.querySelector("#content").innerHTML = toolbar() + savedPanel();
+      initSavedFilters(quotes());
       return;
     }
     if (!draft) draft = fresh();
@@ -1123,7 +1122,7 @@
     else
       document.querySelector("#content").innerHTML = `${toolbar()}
  <section class="panel quote-editor"><h2>Presupuesto · ${esc(draft.id || "Sin guardar")}</h2>${modeSwitchHtml()}<p class="quote-intro">Completa el cliente y las piezas; después revisa los precios y el total.</p><section class="quote-form-section"><h3><span class="quote-step">1</span> Cliente y presupuesto</h3>${editorClientFields(jobs)}</section><section class="quote-form-section" aria-labelledby="quote-lines-title"><h3 id="quote-lines-title" tabindex="-1"><span class="quote-step">2</span> Partidas del presupuesto</h3>${firstGlass === -1 ? measures : ""}<div id="quote-lines">${quoteLineRows(breakdown, firstGlass, measures)}</div><div class="quote-add-actions"><button type="button" class="quote-add-action" id="quote-add-aluminum">+ Añadir aluminio con dibujo</button><button type="button" class="quote-add-action" id="quote-add-concept">+ Añadir concepto libre / Mano de obra</button><button type="button" class="quote-add-action" id="quote-add-material">+ Añadir material</button></div></section><button type="button" class="quote-add-action" id="quote-add">+ Añadir vidrio</button><section class="quote-form-section"><h3><span class="quote-step">3</span> Precios y condiciones de cálculo</h3><details id="quote-pricing-panel" class="quote-measures quote-pricing-panel" ${pricingOpen ? "open" : ""}><summary>Precios y condiciones · ${esc(pricingSummaryText(draft))}</summary><div class="quote-pricing-body">${editorPricingFields()}</div></details></section><div class="quote-total"><h3 class="quote-total-title">Resumen del presupuesto</h3><div class="quote-total-breakdown">${totalResult(breakdown)}</div></div>${documentFields()}${supplierOrderActions(draft)}<div class="quote-toolbar"><button type="button" class="primary" id="quote-save">Guardar presupuesto</button><button type="button" id="quote-whatsapp">Enviar por WhatsApp</button><button type="button" id="quote-cut-sheet">Hoja de corte</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quote-pdf-internal">PDF interno · Vidres Sosa</button>${window.VSFacturaDirecta?.button(list.find((q) => q.id === draft.id)?.id) || ""}</div></section>
- ${savedPanel(list)}`;
+ ${savedPanel()}`;
     const panel = document.querySelector("#quote-measures");
     if (panel && previousMeasures?.dataset.job === draft.job) {
       panel.replaceWith(previousMeasures);
@@ -1138,7 +1137,7 @@
         pricingOpen = pricingPanel.open;
       });
     }
-    if (!compactMode()) initSavedFilters();
+    if (!compactMode()) initSavedFilters(list);
     initMeasures();
     if (compactMode()) {
       for (const panel of document.querySelectorAll("[data-compact-options]")) {
@@ -1288,9 +1287,9 @@
         <section class="quote-form-section"><h3><span class="quote-step">3</span> Condiciones de cálculo</h3>${minimumAreaFields()}${energyFields()}</section>
         <h3 class="quote-summary-heading">Resumen del presupuesto</h3><div id="quick-result" class="quote-result quick-result">${quickResultHtml()}</div>
         ${documentFields()}<button type="button" id="quick-to-full" class="quick-upgrade-button">Añadir más partidas o margen · Ir a Completo</button><div class="quote-toolbar"><button type="button" id="quote-cut-sheet">Hoja de corte</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quick-copy">Copiar mensaje</button><button type="button" id="quick-whatsapp">Enviar por WhatsApp</button><button type="button" class="primary" id="quick-save">Guardar como presupuesto</button></div>
-      </section>${quoteList.showingAwaitingReply() ? savedPanel(quotes()) : ""}`;
+      </section>${quoteList.showingAwaitingReply() ? savedPanel() : ""}`;
     initMeasures();
-    if (quoteList.showingAwaitingReply()) initSavedFilters();
+    if (quoteList.showingAwaitingReply()) initSavedFilters(quotes());
   }
   function quickResultHtml() {
     const idx = quickGlassIndex();

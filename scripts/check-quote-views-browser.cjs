@@ -56,9 +56,26 @@ module.exports = async (page, context, root) => {
       );
     });
     vidresReloadData();
+    localStorage.setItem(key, "{");
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.querySelector("#content"), {
+      childList: true,
+      subtree: true,
+    });
     vidresNavigate("presupuestos");
+    previous.mounts = observer
+      .takeRecords()
+      .filter(
+        (record) =>
+          record.target.id === "quote-saved-results" &&
+          record.addedNodes.length,
+      ).length;
+    observer.disconnect();
+    localStorage.removeItem(key);
     return previous;
   });
+  assert.equal(original.mounts, 1);
+  assert.equal(await page.locator(".quote-saved-table").count(), 1);
   assert.equal(await page.locator(".quote-editor").count(), 0);
   assert.equal(await page.locator("#quote-client, #quote-lines").count(), 0);
   assert.equal(await page.locator("#quote-new").isVisible(), true);
@@ -350,6 +367,31 @@ module.exports = async (page, context, root) => {
         ),
         true,
       );
+      if (view === "cards" || width === 390) {
+        const sizes = await page.evaluate((view) => {
+          const root = document.documentElement;
+          const previous = root.style.getPropertyValue("--vs-text-scale");
+          const target = document.querySelector(
+            view === "cards"
+              ? ".quote-saved-card"
+              : ".quote-saved-profit small",
+          );
+          try {
+            return [0.9, 1, 1.5].map((scale) => {
+              root.style.setProperty("--vs-text-scale", String(scale));
+              return parseFloat(getComputedStyle(target).fontSize);
+            });
+          } finally {
+            root.style.setProperty("--vs-text-scale", previous);
+          }
+        }, view);
+        const base = (view === "cards" ? 13 : 11) * (width > 900 ? 1.2 : 1);
+        for (const [index, scale] of [0.9, 1, 1.5].entries())
+          assert.ok(
+            Math.abs(sizes[index] - base * scale) < 0.02,
+            JSON.stringify({ sizes, base, view, width }),
+          );
+      }
       const control = page.locator("[data-section-customize]");
       assert.equal(await control.textContent(), "Personalizar");
       assert.ok((await control.boundingBox()).height >= 44);

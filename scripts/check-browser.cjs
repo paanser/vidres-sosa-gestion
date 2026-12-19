@@ -1232,7 +1232,10 @@ async function checkManualNotice(page, context, full) {
   });
   await page.evaluate(() => window.vidresNavigate("clientes"));
   await checkMobileFields(page);
-  assert.equal(await page.locator("#content.section-compact").count(), 0);
+  assert.equal(
+    await page.locator("#client-results.section-compact").count(),
+    0,
+  );
   assert.equal(
     await page.locator(".client-card > p").first().isVisible(),
     false,
@@ -1244,14 +1247,20 @@ async function checkManualNotice(page, context, full) {
     vidresNavigate("inicio");
     vidresNavigate("clientes");
   });
-  assert.equal(await page.locator("#content.section-compact").count(), 1);
+  assert.equal(
+    await page.locator("#client-results.section-compact").count(),
+    1,
+  );
   assert.equal(
     await page.locator(".client-card > p").first().isVisible(),
     true,
   );
   await page.locator("[data-section-customize]").click();
   await page.locator("[data-section-reset]").click();
-  assert.equal(await page.locator("#content.section-compact").count(), 0);
+  assert.equal(
+    await page.locator("#client-results.section-compact").count(),
+    0,
+  );
   await page.locator("[data-section-close]").click();
   for (const query of [
     "registrado",
@@ -2026,7 +2035,7 @@ async function checkManualNotice(page, context, full) {
     await expClose.evaluate((button) => button === document.activeElement),
     true,
   );
-  for (const width of [320, 375, 700, 860, 861, 1440]) {
+  for (const width of [320, 375, 390, 700, 860, 861, 1440]) {
     await page.setViewportSize({ width, height: 840 });
     const mobile = width <= 860;
     await page.waitForFunction((mobile) => {
@@ -2035,6 +2044,32 @@ async function checkManualNotice(page, context, full) {
         mobile ? panel.nextElementSibling : panel.previousElementSibling
       )?.matches(".exp-tabs");
     }, mobile);
+    assert.equal(
+      await expDialog.locator("[data-exp-active]").isVisible(),
+      mobile,
+    );
+    assert.equal(
+      await expDialog.locator("[data-exp-active]").textContent(),
+      "Resumen",
+    );
+    if (mobile) {
+      await expTabs.locator('[aria-selected="true"]').press("End");
+      const lastTab = expTabs.locator('[aria-selected="true"]');
+      assert.equal(await lastTab.getAttribute("data-exp-tab"), "historial");
+      assert.ok(
+        await lastTab.evaluate((el) => {
+          const r = el.getBoundingClientRect(),
+            parent = el.parentElement.getBoundingClientRect();
+          return (
+            r.width >= 44 &&
+            r.height >= 44 &&
+            r.right <= parent.right + 1 &&
+            r.left >= parent.left - 1
+          );
+        }),
+      );
+      await lastTab.press("Home");
+    }
     const layout = await expDialog.evaluate((modal) => {
       const rect = (selector) =>
         modal.querySelector(selector).getBoundingClientRect();
@@ -2129,7 +2164,7 @@ async function checkManualNotice(page, context, full) {
     [String(summaryData.measures), String(summaryData.activity)],
   );
   console.log(
-    "PASS diseño del expediente a 320/375/700/860/861/1440 px, acciones, mapas y resumen",
+    "PASS diseño del expediente a 320/375/390/700/860/861/1440 px, acciones, mapas y resumen",
   );
   await page.setViewportSize({ width: 320, height: 600 });
   const bottomBar = await expTabs.boundingBox();
@@ -2254,6 +2289,16 @@ async function checkManualNotice(page, context, full) {
   );
   await require("./check-job-sheet-browser.cjs")(page);
   await expTabs.getByRole("tab", { name: "Documentos" }).click();
+  await page.locator("[data-exp-new-letter]").click();
+  const responsibility = page.getByRole("dialog", {
+    name: "Carta de responsabilidad",
+    exact: true,
+  });
+  await responsibility.waitFor();
+  await responsibility.getByRole("button", { name: "Cancelar" }).click();
+  await page.waitForFunction(() =>
+    document.activeElement.matches("[data-exp-new-letter]"),
+  );
   await page.locator("[data-exp-new-letter]").click();
   const letterDownload = page.waitForEvent("download");
   await page.locator("[data-save-letter]").click();
@@ -2623,6 +2668,7 @@ async function checkManualNotice(page, context, full) {
   assert.equal(requests.includes("/admin/users"), false);
   await checkManualNotice(page, context, true);
   await page.locator('[data-tool-go="usuarios"]').click();
+  assert.equal(await page.locator("[data-section-customize]").count(), 0);
   await page
     .getByRole("heading", {
       name: "Gestión de usuarios",

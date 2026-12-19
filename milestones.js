@@ -26,7 +26,7 @@
   function badges(record, kind = "job") {
     if (!enabled) return "";
     const s = source(record, kind);
-    return `<div class="milestones" role="group" aria-label="Hitos del expediente">${Object.entries(
+    return `<div class="milestones" data-result-field="milestones" role="group" aria-label="Hitos del expediente">${Object.entries(
       labels,
     )
       .map(

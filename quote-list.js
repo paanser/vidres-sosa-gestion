@@ -81,15 +81,6 @@
       }
       function savedQuotesView(list, view) {
         if (!list.length) return "<p>No hay presupuestos guardados.</p>";
-        if (!view) {
-          try {
-            view = JSON.parse(
-              localStorage.getItem(
-                "vidres-section-view-v1:" + VSAuth.user.id + ":presupuestos",
-              ),
-            )?.view;
-          } catch {}
-        }
         const sorted = [...list].sort(
           (a, b) =>
             (b.date || "").localeCompare(a.date || "") ||
@@ -110,15 +101,16 @@
             : savedQuotesTable(sorted);
         return `${content}<p id="quote-search-empty" class="muted" role="status" hidden>No hay presupuestos que coincidan con la búsqueda.</p>`;
       }
-      function setView(view) {
+      function setView(view, list = quotes()) {
         const host = document.querySelector("#quote-saved-results");
-        if (!host) return;
-        host.innerHTML = savedQuotesView(quotes(), view);
-        filterSavedQuotes();
+        if (!host || host.dataset.view === view) return;
+        host.innerHTML = savedQuotesView(list, view);
+        host.dataset.view = view;
+        filterSavedQuotes(list);
       }
-      function filterSavedQuotes() {
+      function filterSavedQuotes(list = quotes()) {
         const byId = new Map();
-        for (const q of quotes()) {
+        for (const q of list) {
           const id = String(q.id);
           if (!byId.has(id)) byId.set(id, q);
         }
@@ -138,10 +130,10 @@
         const empty = document.querySelector("#quote-search-empty");
         if (empty) empty.hidden = visible > 0;
       }
-      function savedPanel(list) {
-        return `<section class="panel quote-saved-panel"><h2>Presupuestos guardados</h2><label>Buscar presupuesto<input id="quote-search" type="search" placeholder="Cliente, referencia, matrícula o fecha" value="${esc(quoteSearch)}"></label>${awaitingReply ? '<button id="quote-clear-awaiting-reply" type="button">Quitar filtro de presupuestos sin respuesta</button>' : ""}<div id="quote-saved-results">${savedQuotesView(list)}</div></section>`;
+      function savedPanel() {
+        return `<section class="panel quote-saved-panel"><h2>Presupuestos guardados</h2><label>Buscar presupuesto<input id="quote-search" type="search" placeholder="Cliente, referencia, matrícula o fecha" value="${esc(quoteSearch)}"></label>${awaitingReply ? '<button id="quote-clear-awaiting-reply" type="button">Quitar filtro de presupuestos sin respuesta</button>' : ""}<div id="quote-saved-results"></div></section>`;
       }
-      function initSavedFilters() {
+      function initSavedFilters(list) {
         const search = document.querySelector("#quote-search");
         search.oninput = () => {
           quoteSearch = search.value;
@@ -154,7 +146,7 @@
           clear.remove();
           search.focus();
         });
-        filterSavedQuotes();
+        window.vidresCustomizeQuotes((view) => setView(view, list));
       }
       return {
         savedPanel,

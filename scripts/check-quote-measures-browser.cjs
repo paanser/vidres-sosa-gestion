@@ -389,10 +389,23 @@ module.exports = async function checkQuoteMeasures(page, context, root) {
   await checkJobReturn();
   await page.evaluate(() => (window.probarPregunta = false));
 
-  await jobDialog.locator(`[data-exp-quote="${saved}"]`).click();
+  const oldViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 540 });
+  const offset = await summary.evaluate((el) => {
+    el.scrollTop = 70;
+    return el.scrollTop;
+  });
+  assert.ok(offset > 0);
+  await quotesTab.click();
+  assert.equal(await summary.evaluate((el) => el.scrollTop), offset);
+  await jobDialog
+    .locator(`[data-exp-quote="${saved}"]`)
+    .evaluate((button) => button.click());
   await jobDialog.waitFor({ state: "hidden" });
   await back.click();
   await checkJobReturn();
+  assert.equal(await summary.evaluate((el) => el.scrollTop), offset);
+  await page.setViewportSize(oldViewport);
 
   await jobDialog.locator('[data-exp-tab="medidas"]').click();
   await jobDialog.locator("[data-exp-quote-measures]").click();

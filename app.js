@@ -293,9 +293,9 @@ window.vidresAppReady = (async () => {
               ? `<div class="job-ref-label">${esc(VSUtils.jobReference(j))}</div>`
               : "") +
             VSMilestones.badges(j) +
-            "<p>" +
+            '<p data-result-field="description">' +
             esc(j.descripcion) +
-            '</p><div class="job-meta"><span>' +
+            '</p><div class="job-meta" data-result-field="metadata"><span>' +
             VSUtils.icon("calendario") +
             " " +
             esc(j.fecha || "Sin fecha") +
@@ -515,14 +515,14 @@ window.vidresAppReady = (async () => {
                 esc(String(c.telefono || "").replace(/\D/g, "")) +
                 '"><div class="client-heading"><div><h3>' +
                 esc(name) +
-                '</h3><span class="muted">' +
+                '</h3><span class="muted" data-result-field="count">' +
                 items.length +
                 (items.length === 1 ? " trabajo" : " trabajos") +
                 '</span></div><button type="button" data-client-edit="' +
                 esc(c.key) +
-                '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></svg>Editar ficha</button></div><p>' +
+                '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></svg>Editar ficha</button></div><p data-result-field="address">' +
                 esc(c.direccion || "Dirección no indicada") +
-                '</p><p class="muted">' +
+                '</p><p class="muted" data-result-field="price">' +
                 (c.priceProfile?.mode === "fixed"
                   ? "Tarifa de venta del vidrio: " +
                     esc(c.priceProfile.value) +
@@ -534,7 +534,7 @@ window.vidresAppReady = (async () => {
                         : 0,
                     ) +
                     " %") +
-                '</p><div class="client-actions"><span>' +
+                '</p><div class="client-actions" data-result-field="contact"><span>' +
                 esc(c.telefono || "Sin teléfono") +
                 "</span>" +
                 (tel
@@ -549,11 +549,11 @@ window.vidresAppReady = (async () => {
                     encodeURIComponent(c.direccion) +
                     '">Mapa</a>'
                   : "") +
-                "</div><details><summary>Historial de trabajos (" +
+                '</div><details data-result-field="history"><summary>Historial de trabajos (' +
                 items.length +
                 ")</summary>" +
                 jobCards(items) +
-                "</details><details><summary>Presupuestos (" +
+                '</details><details data-result-field="quotes"><summary>Presupuestos (' +
                 quotes.length +
                 ")</summary>" +
                 (quotes
@@ -688,66 +688,95 @@ window.vidresAppReady = (async () => {
       '<section class="panel"><h2>' + title + "</h2>" + body + "</section>"
     );
   }
-  function customizeSection() {
-    if (!VSAuth.user) return;
+  const listViews = { compact: "Lista compacta", cards: "Tarjetas" };
+  const jobLayout = {
+    results: ".job-cards",
+    views: listViews,
+    view: "cards",
+    fields: {
+      description: "Descripciones",
+      metadata: "Cita, creación, responsable y tipo de cliente",
+      milestones: "Hitos de trabajos",
+    },
+  };
+  const layouts = {
+    trabajos: jobLayout,
+    criticos: jobLayout,
+    mediciones: {
+      results: ".measure-list",
+      views: listViews,
+      view: "cards",
+      fields: {},
+    },
+    presupuestos: {
+      results: "#quote-saved-results",
+      views: listViews,
+      view: "compact",
+      fields: {},
+    },
+    clientes: {
+      results: "#client-results",
+      views: listViews,
+      view: "cards",
+      hidden: ["address", "price", "contact", "history"],
+      fields: {
+        count: "Número de trabajos",
+        address: "Dirección",
+        price: "Tarifa o margen",
+        contact: "Teléfono y accesos de contacto",
+        history: "Historial de trabajos",
+        quotes: "Presupuestos",
+      },
+    },
+  };
+  function customizeSection(mountView) {
+    const layout = layouts[page];
+    if (!layout || !VSAuth.user) return;
     const host = $("#content");
-    if (
-      page === "inicio" ||
-      page === "hoja-corte" ||
-      page === "proveedores" ||
-      (page === "presupuestos" && !host.querySelector("#quote-saved-results"))
-    ) {
-      host.classList.remove("section-compact");
-      return;
-    }
+    const results = host.querySelector(layout.results);
+    if (!results) return;
+    const { fields, views } = layout;
     const key = "vidres-section-view-v1:" + VSAuth.user.id + ":" + page;
-    const fields =
-      page === "presupuestos"
-        ? {}
-        : page === "clientes"
-          ? {
-              count: ["Número de trabajos", ".client-heading .muted"],
-              address: ["Dirección", ".client-card > p:first-of-type"],
-              price: ["Tarifa o margen", ".client-card > p:nth-of-type(2)"],
-              contact: ["Teléfono y accesos de contacto", ".client-actions"],
-              history: [
-                "Historial de trabajos",
-                ".client-card > details:first-of-type",
-              ],
-              quotes: ["Presupuestos", ".client-card > details:last-of-type"],
-            }
-          : {
-              description: ["Descripciones", ".job-card > p, .panel > p.muted"],
-              metadata: [
-                "Cita, creación, responsable y tipo de cliente",
-                ".job-meta",
-              ],
-              milestones: ["Hitos de trabajos", ".job-card > .milestones"],
-            };
-    const defaults = {
-      view: page === "presupuestos" ? "compact" : "cards",
-      hidden:
-        page === "clientes" ? ["address", "price", "contact", "history"] : [],
-    };
+    const defaults = { view: layout.view, hidden: layout.hidden || [] };
     let prefs = defaults;
     try {
       const saved = JSON.parse(localStorage.getItem(key));
       if (
         saved &&
-        ["compact", "cards"].includes(saved.view) &&
+        typeof saved.view === "string" &&
+        Object.hasOwn(views, saved.view) &&
         Array.isArray(saved.hidden)
       )
-        prefs = saved;
+        prefs = {
+          view: saved.view,
+          hidden: saved.hidden.filter(
+            (id) => typeof id === "string" && Object.hasOwn(fields, id),
+          ),
+        };
     } catch {}
+    mountView?.(prefs.view);
+    if (
+      !results.querySelector(
+        ".client-card,.job-card,.measure-card,[data-saved-quote]",
+      )
+    )
+      return;
+    const fieldSelector = (id) => '[data-result-field="' + id + '"]';
     const toolbar = document.createElement("div");
     toolbar.className = "section-customize";
     toolbar.innerHTML =
       '<button type="button" class="section-customize-trigger" data-section-customize aria-label="Personalizar vista" aria-haspopup="dialog" aria-controls="section-customize-dialog">Personalizar</button>' +
-      '<dialog id="section-customize-dialog" class="home-personalization section-personalization" aria-labelledby="section-customize-title"><div class="simple-section-head"><h2 id="section-customize-title">Personalizar vista</h2><button type="button" data-section-close aria-label="Cerrar personalización">Cerrar</button></div><p>Preferencias de este apartado para tu usuario en este navegador.</p><label>Vista<select data-section-view><option value="compact">Lista compacta</option><option value="cards">Tarjetas</option></select></label><fieldset><legend>Información visible</legend>' +
-      Object.entries(fields)
-        .filter(([, [, selector]]) => host.querySelector(selector))
+      '<dialog id="section-customize-dialog" class="home-personalization section-personalization" aria-labelledby="section-customize-title"><div class="simple-section-head"><h2 id="section-customize-title">Personalizar vista</h2><button type="button" data-section-close aria-label="Cerrar personalización">Cerrar</button></div><p>Preferencias de este apartado para tu usuario en este navegador.</p><label>Vista<select data-section-view>' +
+      Object.entries(views)
         .map(
-          ([id, [label]]) =>
+          ([id, label]) => '<option value="' + id + '">' + label + "</option>",
+        )
+        .join("") +
+      "</select></label><fieldset><legend>Información visible</legend>" +
+      Object.entries(fields)
+        .filter(([id]) => results.querySelector(fieldSelector(id)))
+        .map(
+          ([id, label]) =>
             '<label><input type="checkbox" data-section-field="' +
             id +
             '"> ' +
@@ -769,15 +798,13 @@ window.vidresAppReady = (async () => {
     if (!toolbar.querySelector("[data-section-field]"))
       toolbar.querySelector("fieldset").hidden = true;
     function apply() {
-      host.classList.toggle(
-        "section-compact",
-        prefs.view === "compact" && page !== "presupuestos",
-      );
-      if (page === "presupuestos") window.vidresQuoteSetView?.(prefs.view);
+      if (!mountView)
+        results.classList.toggle("section-compact", prefs.view === "compact");
+      else if (results.dataset.view !== prefs.view) mountView(prefs.view);
       toolbar.querySelector("select").value = prefs.view;
-      for (const [id, [, selector]] of Object.entries(fields)) {
-        host
-          .querySelectorAll(selector)
+      for (const id of Object.keys(fields)) {
+        results
+          .querySelectorAll(fieldSelector(id))
           .forEach((el) =>
             el.classList.toggle(
               "section-field-hidden",
@@ -821,9 +848,7 @@ window.vidresAppReady = (async () => {
     };
     apply();
   }
-  new MutationObserver(() => {
-    if (!$("#content .section-customize")) customizeSection();
-  }).observe($("#content"), { childList: true });
+  window.vidresCustomizeQuotes = customizeSection;
   function render() {
     window.vidresQuotePage = page;
     const advancedFiltersOpen = $(".advanced-work-filters")?.open ?? false;
@@ -1011,7 +1036,6 @@ window.vidresAppReady = (async () => {
         usersBackPage,
       );
       window.VSUsers.renderUsers();
-      customizeSection();
       return;
     } else if (page === "ajustes-notificaciones") {
       $("#content").innerHTML = window.vidresSettingsBack();
@@ -1024,7 +1048,6 @@ window.vidresAppReady = (async () => {
     } else if (page === "ajustes-cuenta") {
       $("#content").innerHTML = window.vidresSettingsBack();
       window.VSUsers.renderAccount();
-      customizeSection();
       return;
     } else if (page === "ajustes-ia") {
       $("#content").innerHTML = window.vidresSettingsBack();

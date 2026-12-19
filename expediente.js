@@ -13,6 +13,15 @@
     tabList = dialog.querySelector(".exp-tabs"),
     tabs = [...tabList.querySelectorAll("[data-exp-tab]")];
   const mobileLayout = window.matchMedia("(max-width: 860px)");
+  function revealTab() {
+    const active = tabList.querySelector('[aria-selected="true"]');
+    if (!active || !dialog.open) return;
+    const rect = active.getBoundingClientRect();
+    const frame = tabList.getBoundingClientRect();
+    if (rect.left < frame.left) tabList.scrollLeft += rect.left - frame.left;
+    else if (rect.right > frame.right)
+      tabList.scrollLeft += rect.right - frame.right;
+  }
   function positionTabs() {
     const focusedTab = tabList.contains(document.activeElement)
       ? document.activeElement
@@ -20,9 +29,12 @@
     if (mobileLayout.matches) body.after(tabList);
     else body.before(tabList);
     focusedTab?.focus({ preventScroll: true });
+    revealTab();
   }
   if (mobileLayout.matches) positionTabs();
   mobileLayout.addEventListener("change", positionTabs);
+  new ResizeObserver(revealTab).observe(tabList);
+  const tabOffsets = new Map();
   let current = null,
     tab = "resumen",
     revision = 0;
@@ -1109,16 +1121,15 @@
     if (!job) return VSUI.notice("No se encontró el expediente.");
     const form = document.createElement("dialog");
     form.className = "responsibility-dialog";
-    form.style.cssText =
-      "width:min(92vw,620px);max-height:90vh;overflow:auto;border:1px solid #b9d6c4;border-radius:14px;padding:24px";
+    form.setAttribute("aria-labelledby", "responsibility-title");
     const field = (label, name, value = "") =>
-      '<label style="display:grid;gap:5px;margin:12px 0">' +
+      "<label>" +
       label +
       '<input name="' +
       name +
       '" maxlength="180" value="' +
       esc(value) +
-      '" style="padding:10px;width:100%;box-sizing:border-box"></label>';
+      '"></label>';
     const signaturePad = (id, label) =>
       `<fieldset class="responsibility-signature" data-signature="${id}">
         <legend>${label}</legend>
@@ -1126,7 +1137,7 @@
         <button type="button">Borrar firma</button>
       </fieldset>`;
     form.innerHTML =
-      '<form method="dialog"><h2>Carta de responsabilidad</h2><p>Documento vinculado al expediente · Revisa las cláusulas antes de firmar.</p>' +
+      '<form method="dialog"><h2 id="responsibility-title">Carta de responsabilidad</h2><p>Documento vinculado al expediente · Revisa las cláusulas antes de firmar.</p>' +
       field("Cliente", "cliente", job.cliente) +
       field(
         "Dirección de intervención",
@@ -1140,10 +1151,10 @@
           .filter(Boolean)
           .join(" · "),
       ) +
-      '<label style="display:grid;gap:5px;margin:12px 0">Responsabilidad por rotura<select name="rotura"><option value="evaluar">Evaluar según causa acreditada</option><option value="empresa">Vidres Sosa: daños imputables</option><option value="preexistentes">Considerar defectos preexistentes</option></select></label>' +
-      '<label style="display:grid;gap:5px;margin:12px 0">Daños a elementos existentes<select name="danos"><option value="preexistentes">Riesgos preexistentes informados</option><option value="evaluar">Evaluar según causa acreditada</option><option value="empresa">Vidres Sosa: daños imputables</option></select></label>' +
-      '<label style="display:grid;gap:5px;margin:12px 0">Observaciones<textarea name="observaciones" maxlength="1200" rows="3"></textarea></label>' +
-      '<p style="font-size:12px">Borrador sujeto a revisión jurídica. La firma no elimina responsabilidades legalmente exigibles.</p>' +
+      '<label>Responsabilidad por rotura<select name="rotura"><option value="evaluar">Evaluar según causa acreditada</option><option value="empresa">Vidres Sosa: daños imputables</option><option value="preexistentes">Considerar defectos preexistentes</option></select></label>' +
+      '<label>Daños a elementos existentes<select name="danos"><option value="preexistentes">Riesgos preexistentes informados</option><option value="evaluar">Evaluar según causa acreditada</option><option value="empresa">Vidres Sosa: daños imputables</option></select></label>' +
+      '<label>Observaciones<textarea name="observaciones" maxlength="1200" rows="3"></textarea></label>' +
+      '<p class="responsibility-notice">Borrador sujeto a revisión jurídica. La firma no elimina responsabilidades legalmente exigibles.</p>' +
       "<h3>Firmas</h3><p>Puedes revisar el PDF antes de firmar con el dedo o el ratón. Si cambias los datos después de firmar, se borrarán las firmas.</p>" +
       field(
         "Nombre del empleado que firma",
@@ -1152,11 +1163,17 @@
       ) +
       signaturePad("employee", "Firma del empleado de Vidres Sosa") +
       signaturePad("client", "Firma del cliente") +
-      '<div class="actions"><button type="button" data-save-letter class="primary">Guardar PDF en expediente</button><button type="button" data-preview-letter>Vista previa PDF</button><button value="cancel">Cancelar</button></div><p data-letter-status role="status"></p></form>';
+      '<div class="exp-sheet-actions"><button type="button" data-save-letter class="primary">Guardar PDF en expediente</button><button type="button" data-preview-letter>Vista previa PDF</button><button value="cancel">Cancelar</button></div><p data-letter-status role="status"></p></form>';
     // Keep the editor inside the already modal expediente, so iOS Safari does not hide it behind the parent dialog.
     dialog.appendChild(form);
     form.addEventListener("click", (event) => event.stopPropagation());
-    const cleanup = () => form.remove();
+    const cleanup = () => {
+      form.remove();
+      if (dialog.open)
+        body
+          .querySelector("[data-exp-new-letter]")
+          ?.focus({ preventScroll: true });
+    };
     form.addEventListener("close", cleanup, { once: true });
     const employeeSignature = bindLetterSignature(
       form.querySelector('[data-signature="employee"]'),
@@ -1575,7 +1592,11 @@
       button.classList.toggle("selected", selected);
       button.setAttribute("aria-selected", String(selected));
       button.tabIndex = selected ? 0 : -1;
-      if (selected) body.setAttribute("aria-labelledby", button.id);
+      if (selected) {
+        body.setAttribute("aria-labelledby", button.id);
+        dialog.querySelector("[data-exp-active]").textContent =
+          button.querySelector(".exp-tab-label").textContent;
+      }
     });
     const measures = (window.vidresGetMeasurements?.() || []).filter(
       (m) => m.trabajo === current,
@@ -1969,19 +1990,31 @@
           : "<p>Este trabajo todavía no tiene cambios de estado registrados.</p>") +
         "</section>";
   }
-  function showTab(section) {
+  async function showTab(section) {
+    if (dialog.open) tabOffsets.set(tab, body.scrollTop);
     tab = section;
-    body.scrollTop = 0;
-    return render();
+    const offset = tabOffsets.get(tab) || 0;
+    const pending = render();
+    const version = revision;
+    revealTab();
+    body.scrollTop = offset;
+    await pending;
+    if (version === revision && body.scrollTop < offset)
+      body.scrollTop = offset;
   }
   function open(id, section = "resumen") {
+    if (current !== id) tabOffsets.clear();
     current = id;
     showTab(section);
     dialog.showModal();
-    if (section === "resumen") tabs[0].parentElement.scrollLeft = 0;
-    else tabs.find((button) => button.dataset.expTab === section)?.focus();
+    if (section !== "resumen")
+      tabs
+        .find((button) => button.dataset.expTab === section)
+        ?.focus({ preventScroll: true });
+    revealTab();
   }
   async function openQuoteFromJob(openQuote) {
+    tabOffsets.set(tab, body.scrollTop);
     const jobId = current;
     const originPage = window.vidresQuotePage;
     const returnToJob = () => {

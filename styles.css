@@ -5396,6 +5396,7 @@ html {
   position: relative;
 }
 .quote-saved-detail {
+  cursor: pointer;
   overflow: hidden;
   padding-right: 34px;
   white-space: nowrap;
@@ -5406,6 +5407,11 @@ html {
   white-space: normal;
   overflow-wrap: anywhere;
   font-weight: 600;
+}
+.quote-saved-location-inline {
+  display: inline;
+  white-space: inherit;
+  font-weight: inherit;
 }
 .quote-saved-options summary {
   position: absolute;
@@ -5468,6 +5474,202 @@ html {
   }
   .quote-saved-actions > div:last-child button {
     min-height: 44px;
+  }
+}
+@media (max-width: 720px) {
+  .quote-list-scroll {
+    overflow-x: visible;
+  }
+  .quote-saved-table {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    table-layout: auto;
+    background: transparent;
+    border-collapse: separate;
+  }
+  .quote-saved-table colgroup,
+  .quote-saved-table thead,
+  .quote-saved-table tr.quote-saved[hidden],
+  .quote-saved-table .quote-saved-sep {
+    display: none;
+  }
+  .quote-saved-table tbody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .quote-saved-table tr.quote-saved {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, auto) minmax(0, 1fr) auto;
+    column-gap: 8px;
+    align-items: center;
+    padding: 10px 12px;
+    border: 1px solid var(--vs-border);
+    border-radius: var(--vs-radius-8);
+    background: var(--vs-surface);
+  }
+  #content .quote-saved-table td {
+    font-size: calc(12px * var(--vs-reading-scale));
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    line-height: 1.35;
+  }
+  .quote-saved-table .quote-saved-client,
+  .quote-saved-table .quote-saved-detail {
+    display: contents;
+  }
+  .quote-saved-table .quote-saved-location {
+    grid-area: 1 / 1 / 2 / 4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: calc(14px * var(--vs-reading-scale));
+    font-weight: 650;
+    color: #0f172a;
+    line-height: 1.3;
+    padding-right: 4px;
+  }
+  .quote-saved-table .quote-saved-state {
+    grid-area: 1 / 4;
+    justify-self: end;
+    align-self: start;
+    margin-right: 36px;
+  }
+  .quote-saved-table .quote-saved-options {
+    grid-area: 4 / 1 / 5 / -1;
+    min-width: 0;
+  }
+  .quote-saved-table .quote-saved-options summary {
+    top: 8px;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+  }
+  .quote-saved-table .quote-saved-number-cell,
+  .quote-saved-table .quote-saved-date,
+  .quote-saved-table .quote-saved-summary {
+    grid-row: 2;
+    margin-top: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .quote-saved-number-cell {
+    grid-column: 1;
+  }
+  #content .quote-saved-table .quote-saved-number {
+    font-size: inherit;
+    min-height: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+    vertical-align: middle;
+  }
+  .quote-saved-table .quote-saved-date {
+    grid-column: 2;
+    color: #475569;
+  }
+  .quote-saved-summary {
+    font-size: calc(12px * var(--vs-reading-scale));
+    grid-column: 3 / 5;
+    min-width: 0;
+    color: #64748b;
+  }
+  .quote-saved-date::before,
+  .quote-saved-summary::before {
+    content: "·";
+    margin-right: 6px;
+    color: #94a3b8;
+  }
+  #content .quote-saved-table .quote-saved-amount,
+  #content .quote-saved-table .quote-saved-profit {
+    grid-row: 3;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #eef2f7;
+    align-self: stretch;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #content .quote-saved-table .quote-saved-total {
+    grid-column: 1;
+    text-align: left;
+    font-size: calc(14px * var(--vs-reading-scale));
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .quote-saved-table .quote-saved-net {
+    grid-column: 2;
+    text-align: left;
+    color: #64748b;
+  }
+  .quote-saved-net::before {
+    content: "Neto ";
+    font-weight: 400;
+  }
+  .quote-saved-profit {
+    grid-column: 3 / 5;
+  }
+  .quote-saved-profit .quote-profit-value {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-end;
+    max-width: 100%;
+    padding: 2px 7px;
+    border-radius: 6px;
+    line-height: 1.25;
+    border: 1px solid #c6e6d1;
+    background: #eaf6ee;
+    color: #14532d;
+  }
+  .quote-saved-profit [data-profit-tone="loss"] {
+    border-color: #e9b5b5;
+    background: #fcecec;
+    color: #991b1b;
+  }
+  .quote-saved-profit [data-profit-tone="warning"] {
+    border-color: #e2c47e;
+    background: #fff6dd;
+    color: #713f12;
+  }
+  .quote-saved-profit [data-profit-tone="pending"] {
+    border-color: #cbd5e1;
+    background: #f1f5f9;
+    color: #334155;
+  }
+  .quote-saved-profit strong::before {
+    content: "Benef. ";
+    font-weight: 500;
+  }
+  .quote-saved-profit small {
+    font-size: 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+  .quote-saved-table .quote-saved-options[open] .quote-saved-actions {
+    margin-top: 8px;
+    padding: 8px 0 0;
+    border-top: 1px solid #e2e8f0;
+  }
+}
+@media (max-width: 720px) and (pointer: coarse) {
+  .quote-saved-table .quote-saved-options summary {
+    top: 4px;
+    right: 4px;
+    width: 44px;
+    height: 44px;
+  }
+  .quote-saved-table .quote-saved-state {
+    margin-right: 46px;
+    min-height: 30px;
   }
 }
 #exp-sheet-dialog {

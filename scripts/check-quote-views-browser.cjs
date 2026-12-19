@@ -123,6 +123,39 @@ module.exports = async (page, context, root) => {
     "Presupuesto no enviado",
   );
 
+  const initialViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 900 });
+  assert.ok(
+    await page
+      .locator(".quote-list-scroll")
+      .evaluate((list) => list.scrollWidth <= list.clientWidth),
+  );
+  await row.locator(".quote-saved-options summary").click();
+  const actions = row.locator(".quote-saved-actions");
+  await actions.waitFor();
+  assert.ok(
+    await actions.evaluate(
+      (menu) =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        menu.scrollWidth <= menu.clientWidth &&
+        [...menu.querySelectorAll("button")].every((button) => {
+          const rect = button.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth;
+        }),
+    ),
+  );
+  await row.locator(".quote-saved-options summary").click();
+  await row.locator(".quote-saved-location").click();
+  await page.locator(".quote-editor").waitFor();
+  assert.equal(
+    await page.locator("#quote-client").inputValue(),
+    "Cliente de vistas",
+  );
+  await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
+  await page.setViewportSize(initialViewport);
+  await page.locator("#quote-search").fill("Cliente de vistas");
+
   const fdUrl =
     /\/api\/facturadirecta\/quotes\/VISTA-2\?kind=(estimate|invoice)$/;
   let estimateRequests = 0;

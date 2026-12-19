@@ -3028,7 +3028,7 @@
   window.vidresQuoteRender = sync;
   window.vidresQuoteClick = async (e) => {
     const b = e.target.closest("button");
-    if (!b) return;
+    if (!b) return openSavedQuoteDetail(e);
     if (b.id === "quote-cut-sheet") {
       if (glassMode()) readQuickForm();
       else fromForm();
@@ -3309,15 +3309,21 @@
       VSUI.notice(error.message);
     }
   };
-  window.vidresQuoteDoubleClick = async (e) => {
+  async function openSavedQuoteDetail(e) {
     const detail = e.target.closest(".quote-saved-detail[data-load]");
-    if (!detail) return;
+    if (
+      !detail ||
+      e.target.closest("details, summary") ||
+      window.getSelection()?.toString()
+    )
+      return;
     const quote = quotes().find((item) => item.id === detail.dataset.load);
     if (quote && (await discard())) {
       setEditor(structuredClone(quote));
       sync();
     }
-  };
+  }
+  window.vidresQuoteDoubleClick = openSavedQuoteDetail;
   window.vidresQuoteChange = async (e) => {
     if (e.target.matches("[data-aluminum-upload]")) {
       const input = e.target,

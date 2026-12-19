@@ -374,6 +374,9 @@ module.exports = async function checkQuotes(page, context, root) {
   );
   await page.locator(`[data-saved-quote="${saved.id}"] summary`).click();
   await page.locator(`[data-duplicate="${saved.id}"]`).click();
+  await page
+    .getByRole("heading", { name: "Presupuesto · Sin guardar", exact: true })
+    .waitFor();
   assert.match(
     await page.locator(".quote-grand-total").textContent(),
     /390,59/,

@@ -972,6 +972,17 @@
     bluntOptions,
     isLine,
     lineDetails,
+    validationError(line) {
+      if (line.kind != null || line.doubleGlazing === true)
+        return "Tipo de línea MAPFRE no válido";
+      if (line.mapfreTsr != null && typeof line.mapfreTsr !== "boolean")
+        return "Autorización TSR no válida";
+      const result = lineDetails(line);
+      if (result.missing) return result.missing;
+      return validNumber(result.amount, 0, 1e12)
+        ? ""
+        : "Importe MAPFRE no válido";
+    },
     summarize,
   };
   if (typeof module !== "undefined") module.exports = api;

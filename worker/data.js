@@ -1,3 +1,4 @@
+import utils from "../utils.js";
 import calculations from "../calculations.js";
 import mapfre from "../mapfre-tariff.js";
 import materials from "../material-catalog.js";
@@ -301,17 +302,7 @@ export function validateValues(values) {
       finalizadoEn: 40,
       archivadoEn: 40,
     });
-    if (
-      ![
-        "Pendiente",
-        "Medido",
-        "Presupuesto entregado",
-        "Instalado pendiente de cobro",
-        "Para instalar",
-        "Finalizado",
-        "Crítico",
-      ].includes(j.estado)
-    )
+    if (j.estado !== "Crítico" && !utils.jobStatuses.includes(j.estado))
       fail(400, "Estado no válido");
     validateMilestones(j);
     if (j.historial && !Array.isArray(j.historial))
@@ -352,10 +343,8 @@ export function checked(values) {
     jobs = new Set(out[KEYS.trabajos].map((j) => j.id));
   for (const m of out[KEYS.mediciones]) {
     if (!jobs.has(m.trabajo)) fail(400, "Medición sin trabajo");
-    for (const key of ["ancho", "alto"])
-      if (m[key] != null && m[key] !== "") number(m[key], 0.001);
-    number(m.cantidad, 1, 100000);
-    if (!Number.isInteger(Number(m.cantidad))) fail(400, "Cantidad no válida");
+    const field = utils.measurementError(m);
+    if (field) fail(400, "Medición " + m.id + ": revisa " + field);
     strings(m, { tipo: 100, espesor: 50, observaciones: 1000 });
     if (m.croquis) {
       const s = m.croquis;
@@ -471,13 +460,8 @@ export function checked(values) {
         fail(400, "Matrícula no válida");
       validateBluntLine(l);
       if (mapfre.isLine(l)) {
-        if (l.kind != null || l.doubleGlazing === true)
-          fail(400, "Tipo de línea MAPFRE no válido");
-        if (l.mapfreTsr != null && typeof l.mapfreTsr !== "boolean")
-          fail(400, "Autorización TSR no válida");
-        const result = mapfre.lineDetails(l);
-        if (result.missing) fail(400, result.missing);
-        number(result.amount);
+        const error = mapfre.validationError(l);
+        if (error) fail(400, error);
         return;
       }
       if (Object.hasOwn(l, "materialPricingMode")) {
@@ -862,6 +846,30 @@ function isPendingInvoice(job) {
     ].includes(job.estado),
   );
 }
+function checkClosurePhotos(values, files, previous) {
+  const owners = new Map(
+    files.filter((f) => f.kind === "photos").map((f) => [f.id, f.job_id]),
+  );
+  const historical = new Map(
+    previous?.[KEYS.trabajos].map((j) => [j.id, j.operativa?.cierre?.fotos]),
+  );
+  for (const job of values[KEYS.trabajos]) {
+    const photos = job.operativa?.cierre?.fotos;
+    // Do not block unrelated edits to old records with unchanged orphan links.
+    if (
+      !photos?.length ||
+      JSON.stringify(photos) === JSON.stringify(historical.get(job.id))
+    )
+      continue;
+    if (photos.some((id) => owners.get(id) !== job.id))
+      fail(
+        400,
+        "Cierre de " +
+          job.id +
+          ": falta una foto o pertenece a otro expediente.",
+      );
+  }
+}
 export async function saveState(req, db, auth, onNotification) {
   const b = await readJSON(req, 8_000_000);
   if (!Number.isSafeInteger(b.revision) || b.revision < 0)
@@ -871,6 +879,8 @@ export async function saveState(req, db, auth, onNotification) {
   if (old.revision !== b.revision)
     fail(409, "La revisión ha cambiado. Recarga antes de guardar.");
   preserveOmittedCollections(b.values, values, old.values);
+  if (values[KEYS.trabajos].some((j) => j.operativa?.cierre?.fotos?.length))
+    checkClosurePhotos(values, (await fileList(db)).files, old.values);
   // Do not reuse identifiers of deleted quotations; serialize reservation with the data write.
   for (const [year, n] of Object.entries(old.values[KEYS.numeracion]))
     values[KEYS.numeracion][year] = Math.max(
@@ -896,11 +906,14 @@ export async function saveState(req, db, auth, onNotification) {
 export async function fileList(db) {
   const { results } = await db
     .prepare(
-      "SELECT f.* FROM files f WHERE f.import_id IS NULL AND EXISTS(SELECT 1 FROM records r WHERE r.collection=? AND r.id=f.job_id)",
+      "SELECT w.revision AS workspace_revision,f.* FROM workspace w LEFT JOIN files f ON f.import_id IS NULL AND EXISTS(SELECT 1 FROM records r WHERE r.collection=? AND r.id=f.job_id) WHERE w.id=1 ORDER BY f.id",
     )
     .bind(KEYS.trabajos)
     .all();
-  return results;
+  return {
+    revision: results[0].workspace_revision,
+    files: results.filter((row) => row.id != null),
+  };
 }
 export const publicFile = (r) => ({
   ...JSON.parse(r.metadata),
@@ -1003,8 +1016,10 @@ export async function productPhotosRoute(req, env, db, auth, path) {
   return { productId: id, size, sha256: hash, updatedAt };
 }
 export async function filesRoute(req, env, db, auth, path) {
-  if (path === "/api/files" && req.method === "GET")
-    return { files: (await fileList(db)).map(publicFile) };
+  if (path === "/api/files" && req.method === "GET") {
+    const { revision, files } = await fileList(db);
+    return { revision, files: files.map(publicFile) };
+  }
   const m = path.match(/^\/api\/files\/([a-f0-9]{32})$/);
   if (!m) return null;
   const file = await db
@@ -1140,6 +1155,17 @@ export async function filesRoute(req, env, db, auth, path) {
     const b = await readJSON(req);
     if (!Number.isSafeInteger(b.revision) || b.revision < 0)
       fail(400, "Revisión no válida");
+    if (file.kind === "photos") {
+      const row = await db
+        .prepare("SELECT data FROM records WHERE collection=? AND id=?")
+        .bind(KEYS.trabajos, file.job_id)
+        .first();
+      if (
+        row &&
+        JSON.parse(row.data).operativa?.cierre?.fotos?.includes(file.id)
+      )
+        fail(400, "Quita primero la foto del cierre del expediente.");
+    }
     await atomic(
       db,
       auth,
@@ -1253,7 +1279,13 @@ export async function importsRoute(req, db, auth, path) {
   )
     fail(400, "No se pudieron verificar los archivos importados");
   const jobs = new Set(values[KEYS.trabajos].map((j) => j.id));
-  if (files.some((f) => !jobs.has(f.job_id))) fail(400, "Archivo sin trabajo");
+  const keepFiles = b.keepFiles === true;
+  if (keepFiles && files.length)
+    fail(400, "No se pueden mezclar archivos actuales e importados");
+  const inventory = keepFiles ? (await fileList(db)).files : files;
+  checkClosurePhotos(values, inventory);
+  if (inventory.some((f) => !jobs.has(f.job_id)))
+    fail(400, "Archivo sin trabajo");
   const old = await state(db);
   if (old.revision !== imp.revision)
     fail(409, "La revisión ha cambiado. Revisa la copia antes de importar.");
@@ -1268,7 +1300,9 @@ export async function importsRoute(req, db, auth, path) {
     auth,
     [
       ...stateStatements(db, values),
-      db.prepare("DELETE FROM files WHERE import_id IS NULL"),
+      ...(keepFiles
+        ? []
+        : [db.prepare("DELETE FROM files WHERE import_id IS NULL")]),
       db
         .prepare("UPDATE files SET import_id=NULL WHERE import_id=?")
         .bind(imp.id),

@@ -280,7 +280,28 @@
   const jobReference = (job) => String(job?.referencia || "").trim();
   const jobLabel = (job) =>
     [String(job?.cliente || ""), jobReference(job)].filter(Boolean).join(" · ");
+  function measurementError(m) {
+    const valid = (value, min, max) =>
+      ["string", "number"].includes(typeof value) &&
+      Number(value) >= min &&
+      Number(value) <= max;
+    for (const field of ["ancho", "alto"])
+      if (m[field] != null && m[field] !== "" && !valid(m[field], 0.001, 1e12))
+        return field;
+    return valid(m.cantidad, 1, 100000) && Number.isInteger(Number(m.cantidad))
+      ? ""
+      : "cantidad";
+  }
   const api = {
+    measurementError,
+    jobStatuses: Object.freeze([
+      "Pendiente",
+      "Medido",
+      "Presupuesto entregado",
+      "Para instalar",
+      "Instalado pendiente de cobro",
+      "Finalizado",
+    ]),
     jobReference,
     jobLabel,
     icon,

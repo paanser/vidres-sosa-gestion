@@ -89,9 +89,7 @@ window.vidresAppReady = (async () => {
       )
     );
   }
-  async function save() {
-    await VSStorage.local.setItem(KEY, JSON.stringify(jobs));
-  }
+
   function statusIcon(state) {
     return VSUtils.icon(
       {
@@ -213,6 +211,7 @@ window.vidresAppReady = (async () => {
       String(d.getDate()).padStart(2, "0")
     );
   };
+  let searchArchive = false;
   let jobScope = "activos",
     jobFocus = "";
   const usagePanel = document.querySelector(".ai-usage");
@@ -310,6 +309,20 @@ window.vidresAppReady = (async () => {
             '</span></div><button type="button" class="job-open" data-id="' +
             esc(j.id) +
             '">Ver y editar trabajo</button>' +
+            (editableStatus
+              ? VSMilestones.matchingPieces(j, search)
+                  .map(
+                    (p) =>
+                      '<button type="button" class="job-open" data-piece-job="' +
+                      esc(j.id) +
+                      '" data-piece-id="' +
+                      esc(p.id) +
+                      '">Ver vidrio · ' +
+                      esc(p.matricula) +
+                      "</button>",
+                  )
+                  .join("")
+              : "") +
             (j.estado === "Finalizado" && !isArchived(j)
               ? '<button type="button" class="job-archive" data-job-archive="' +
                 esc(j.id) +
@@ -327,16 +340,9 @@ window.vidresAppReady = (async () => {
     );
   }
   function workFilters() {
-    const states = [
-      "Pendiente",
-      "Medido",
-      "Presupuesto entregado",
-      "Para instalar",
-      "Instalado pendiente de cobro",
-      "Finalizado",
-    ];
+    const states = VSUtils.jobStatuses;
     return (
-      '<div class="simple-work-search"><label>Buscar trabajo<input id="search" type="search" placeholder="Cliente, fecha, dirección o referencia" value="' +
+      '<div class="simple-work-search"><label>Buscar trabajo<input id="search" type="search" placeholder="Cliente, fecha, dirección, referencia o matrícula" value="' +
       esc(search) +
       '"></label><label>Ordenar por<select id="job-order">' +
       Object.entries(jobOrders)
@@ -351,7 +357,9 @@ window.vidresAppReady = (async () => {
             "</option>",
         )
         .join("") +
-      '</select></label></div><details class="advanced-work-filters"><summary>Más filtros</summary><div class="work-filters"><label>Mostrar<select id="job-scope">' +
+      '</select></label></div><label><input id="job-search-archive" type="checkbox" ' +
+      (searchArchive ? "checked" : "") +
+      '> Buscar también en archivo</label><details class="advanced-work-filters"><summary>Más filtros</summary><div class="work-filters"><label>Mostrar<select id="job-scope">' +
       [
         ["activos", "Activos"],
         ["cobros", "Pendiente de facturar"],
@@ -414,9 +422,15 @@ window.vidresAppReady = (async () => {
   let clients = safeRead(CLIENT_KEY, []),
     notes = safeRead(NOTE_KEY, []),
     measurements = VSStorage.measurements.get();
-  async function saveNotes(next = notes) {
-    await VSStorage.write(NOTE_KEY, next);
-    notes = next;
+  async function saveNotes(change) {
+    await VSStorage.updateValues((state) => change((state[NOTE_KEY] ??= [])));
+    notes = VSStorage.read(NOTE_KEY, []);
+  }
+  async function changeMeasures(change) {
+    await VSStorage.updateValues((state) =>
+      change((state[VSStorage.keys.mediciones] ??= [])),
+    );
+    measurements = VSStorage.measurements.get();
   }
   const normName = (name) =>
     String(name || "")
@@ -613,11 +627,11 @@ window.vidresAppReady = (async () => {
         ...(m
           ? {
               onAccept: async (croquis) => {
-                const next = measurements.map((item) =>
-                  item.id === m.id ? { ...item, croquis } : item,
-                );
-                await VSStorage.measurements.replace(next);
-                measurements = next;
+                await changeMeasures((list) => {
+                  const target = list.find((x) => x.id === m.id);
+                  if (!target) throw Error("La medición ya no existe");
+                  target.croquis = croquis;
+                });
               },
             }
           : {}),
@@ -904,6 +918,7 @@ window.vidresAppReady = (async () => {
           (jobFocus !== "today" || j.fecha === localToday()) &&
           (jobFocus !== "undated" || !j.fecha) &&
           (jobScope === "todos" ||
+            (searchArchive && search.trim() && isArchived(j)) ||
             (jobScope === "archivo"
               ? isArchived(j)
               : jobScope === "finalizados"
@@ -928,30 +943,31 @@ window.vidresAppReady = (async () => {
           (!filters.responsable || j.responsable === filters.responsable) &&
           (!filters.tipoCliente ||
             (j.tipoCliente || "Particular") === filters.tipoCliente) &&
-          [
-            j.id,
-            j.fecha,
-            (j.fecha || "").split("-").reverse().join("/"),
-            j.cliente,
-            j.referencia,
-            j.descripcion,
-            j.direccion,
-            j.poblacion,
-            j.telefono,
-            String(j.telefono || "").replace(/\D/g, ""),
-            j.responsable,
-            j.notas,
-            clients.find((c) => normName(c.nombre) === normName(j.cliente))
-              ?.telefono,
-            String(
+          (VSMilestones.matchingPieces(j, search).length > 0 ||
+            [
+              j.id,
+              j.fecha,
+              (j.fecha || "").split("-").reverse().join("/"),
+              j.cliente,
+              j.referencia,
+              j.descripcion,
+              j.direccion,
+              j.poblacion,
+              j.telefono,
+              String(j.telefono || "").replace(/\D/g, ""),
+              j.responsable,
+              j.notas,
               clients.find((c) => normName(c.nombre) === normName(j.cliente))
-                ?.telefono || "",
-            ).replace(/\D/g, ""),
-          ].some((v) =>
-            String(v || "")
-              .toLocaleLowerCase("es")
-              .includes(q),
-          ),
+                ?.telefono,
+              String(
+                clients.find((c) => normName(c.nombre) === normName(j.cliente))
+                  ?.telefono || "",
+              ).replace(/\D/g, ""),
+            ].some((v) =>
+              String(v || "")
+                .toLocaleLowerCase("es")
+                .includes(q),
+            )),
       );
       html =
         (jobFocus
@@ -1084,6 +1100,13 @@ window.vidresAppReady = (async () => {
     customizeSection();
     const advanced = $(".advanced-work-filters");
     if (advanced) advanced.open = advancedFiltersOpen;
+    const includeArchive = $("#job-search-archive");
+    if (includeArchive)
+      includeArchive.onchange = () => {
+        searchArchive = includeArchive.checked;
+        render();
+        $("#job-search-archive").focus();
+      };
     const order = $("#job-order");
     if (order)
       order.onchange = () => {
@@ -1103,6 +1126,7 @@ window.vidresAppReady = (async () => {
       clear.onclick = () => {
         search = "";
         jobFocus = "";
+        searchArchive = false;
         filters = emptyJobFilters();
         milestoneFilter = "";
         milestoneCompletion = "done";
@@ -1257,6 +1281,11 @@ window.vidresAppReady = (async () => {
   }
   const dlg = $("#editor"),
     form = $("#form");
+  form.elements.estado.replaceChildren(
+    ...VSUtils.jobStatuses.map(
+      (status) => new Option(VSUtils.jobStatusLabel(status), status),
+    ),
+  );
   let pendingMeasurePhotos = [],
     pendingPhotoUrls = [];
   function clearPendingPhotoUrls() {
@@ -1556,36 +1585,22 @@ window.vidresAppReady = (async () => {
   });
   window.vidresOpenJobEditor = open;
   window.vidresChangeJobStatus = async (id, status) => {
-    if (![...form.elements.estado.options].some((o) => o.value === status))
-      throw new Error("Estado no válido");
-    const job = jobs.find((j) => j.id === id);
-    if (!job) throw new Error("Expediente no encontrado");
-    if (["Instalado", "Colocado", "Pendiente de cobro"].includes(status))
-      status = "Instalado pendiente de cobro";
-    if (job.estado === status) return;
-    const next = jobs.map((j) =>
-      j.id === id
-        ? {
-            ...j,
-            estado: status,
-            finalizadoEn:
-              status === "Finalizado" ? new Date().toISOString() : null,
-            archivadoEn:
-              status === "Finalizado" ? new Date().toISOString() : null,
-            historial: [
-              ...(j.historial || []),
-              {
-                de: j.estado,
-                a: status,
-                fecha: new Date().toISOString(),
-                responsable: j.responsable || "Sin indicar",
-              },
-            ],
-          }
-        : j,
-    );
-    await VSStorage.write(KEY, next);
-    jobs = next;
+    if (!VSUtils.jobStatuses.includes(status)) throw Error("Estado no válido");
+    await VSStorage.updateValues((state) => {
+      const j = state[KEY].find((j) => j.id === id);
+      if (!j) throw Error("Expediente no encontrado");
+      if (j.estado === status) return;
+      const fecha = new Date().toISOString();
+      (j.historial ??= []).push({
+        de: j.estado,
+        a: status,
+        fecha,
+        responsable: j.responsable || "Sin indicar",
+      });
+      j.estado = status;
+      j.finalizadoEn = j.archivadoEn = status === "Finalizado" ? fecha : null;
+    });
+    jobs = normalizeJobs(VSStorage.read(KEY, []));
   };
   window.vidresDeleteJob = async (id) => {
     if (!(await VSUI.confirm("¿Quieres eliminar el expediente " + id + "?")))
@@ -1599,28 +1614,18 @@ window.vidresAppReady = (async () => {
     )
       return false;
     try {
-      const after = await VSBackup.snapshot();
-      const photosToRemove = after.photos.filter((x) => x.trabajo === id),
-        documentsToRemove = after.documents.filter((x) => x.trabajo === id);
-      after.trabajos = after.trabajos.filter((j) => j.id !== id);
-      after.mediciones = after.mediciones.filter((m) => m.trabajo !== id);
-      after.photos = after.photos.filter((x) => x.trabajo !== id);
-      after.documents = after.documents.filter((x) => x.trabajo !== id);
-      after.presupuestos = after.presupuestos.map((q) =>
-        q.job === id ? { ...q, job: "" } : q,
-      );
-      await VSBackup.transaction(after);
-      for (const photo of photosToRemove)
-        await VSFiles.remove("photos", photo.id).catch((e) =>
-          console.warn("Adjunto sin eliminar:", photo.id, e),
+      await VSStorage.updateValues((state) => {
+        const { mediciones, presupuestos } = VSStorage.keys;
+        state[KEY] = state[KEY].filter((j) => j.id !== id);
+        state[mediciones] = (state[mediciones] || []).filter(
+          (m) => m.trabajo !== id,
         );
-      for (const doc of documentsToRemove)
-        await VSFiles.remove("documents", doc.id).catch((e) =>
-          console.warn("Adjunto sin eliminar:", doc.id, e),
-        );
-      jobs = after.trabajos;
-      measurements = after.mediciones;
-      render();
+        for (const quote of state[presupuestos] || [])
+          if (quote.job === id) quote.job = "";
+        for (const note of state[NOTE_KEY] || [])
+          if (note.parte === id) note.parte = "";
+      });
+      window.vidresReloadData();
       return true;
     } catch (e) {
       VSUI.notice("No se pudo eliminar el trabajo: " + e.message);
@@ -1944,6 +1949,11 @@ window.vidresAppReady = (async () => {
       settings.requestSubmit();
       return;
     }
+    const piece = e.target.closest("[data-piece-job]");
+    if (piece) {
+      VSOperations.openPiece(piece.dataset.pieceJob, piece.dataset.pieceId);
+      return;
+    }
     const archiveButton = e.target.closest(
       "[data-job-archive], [data-job-unarchive]",
     );
@@ -1965,14 +1975,14 @@ window.vidresAppReady = (async () => {
         ))
       )
         return;
-      const next = jobs.map((j) =>
-        j.id === id
-          ? { ...j, archivadoEn: archive ? new Date().toISOString() : null }
-          : j,
-      );
       try {
-        await VSStorage.local.setItem(KEY, JSON.stringify(next));
-        jobs = next;
+        await VSStorage.updateValues((state) => {
+          const target = state[KEY].find((j) => j.id === id);
+          if (!target || (archive && target.estado !== "Finalizado"))
+            throw Error("Estado no válido");
+          target.archivadoEn = archive ? new Date().toISOString() : null;
+        });
+        jobs = normalizeJobs(VSStorage.read(KEY, []));
         render();
       } catch {
         VSUI.notice(
@@ -2009,11 +2019,10 @@ window.vidresAppReady = (async () => {
     }
     const noteDone = e.target.closest("[data-note-done]");
     if (noteDone) {
-      await saveNotes(
-        notes.map((n) =>
-          n.id === noteDone.dataset.noteDone ? { ...n, hecha: true } : n,
-        ),
-      );
+      await saveNotes((list) => {
+        const note = list.find((n) => n.id === noteDone.dataset.noteDone);
+        if (note) note.hecha = true;
+      });
       render();
       return;
     }
@@ -2025,9 +2034,12 @@ window.vidresAppReady = (async () => {
     const noteDelete = e.target.closest("[data-note-delete]");
     if (noteDelete) {
       if (await VSUI.confirm("¿Eliminar esta nota rápida?")) {
-        await saveNotes(
-          notes.filter((n) => n.id !== noteDelete.dataset.noteDelete),
-        );
+        await saveNotes((list) => {
+          const i = list.findIndex(
+            (n) => n.id === noteDelete.dataset.noteDelete,
+          );
+          if (i >= 0) list.splice(i, 1);
+        });
         render();
       }
       return;
@@ -2132,11 +2144,10 @@ window.vidresAppReady = (async () => {
     const md = e.target.closest("[data-measure-delete]");
     if (md) {
       if (await VSUI.confirm("¿Eliminar esta medición?")) {
-        const nextMeasurements = measurements.filter(
-          (x) => x.id !== md.dataset.measureDelete,
-        );
-        await VSStorage.measurements.replace(nextMeasurements);
-        measurements = nextMeasurements;
+        await changeMeasures((list) => {
+          const i = list.findIndex((x) => x.id === md.dataset.measureDelete);
+          if (i >= 0) list.splice(i, 1);
+        });
         render();
       }
       return;
@@ -2345,13 +2356,7 @@ window.vidresAppReady = (async () => {
         m[key] = VSMeasureInput.read(e.target.elements[key]).cm;
       if (
         !jobs.some((j) => j.id === m.trabajo) ||
-        [m.ancho, m.alto].some(
-          (value) =>
-            value != null &&
-            (!Number.isFinite(Number(value)) || Number(value) <= 0),
-        ) ||
-        !Number.isInteger(Number(m.cantidad)) ||
-        Number(m.cantidad) <= 0
+        VSUtils.measurementError(m)
       ) {
         VSUI.notice("Revisa trabajo, ancho, alto y cantidad.");
         return;
@@ -2359,20 +2364,23 @@ window.vidresAppReady = (async () => {
       m.croquis = window.vidresSketch.read(
         document.querySelector("#measure-sketch"),
       );
-      if (!m.id) m.id = "M-" + crypto.randomUUID();
-      const next = [...measurements],
-        i = next.findIndex((x) => x.id === m.id);
-      if (i < 0) next.push(m);
-      else next[i] = { ...next[i], ...m };
+      const creating = !m.id;
+      if (creating) m.id = "M-" + crypto.randomUUID();
       try {
-        await VSStorage.measurements.replace(next);
+        await changeMeasures((list) => {
+          if (creating) list.push(m);
+          else {
+            const previous = list.find((x) => x.id === m.id);
+            if (!previous) throw Error("La medición ya no existe");
+            Object.assign(previous, m);
+          }
+        });
       } catch {
         VSUI.notice(
           "No se pudo guardar la medición y su croquis. Conserva el formulario e inténtalo de nuevo.",
         );
         return;
       }
-      measurements = next;
       document.querySelector("#measure-editor").close();
       render();
     }),
@@ -2414,88 +2422,91 @@ window.vidresAppReady = (async () => {
         ["Instalado", "Colocado", "Pendiente de cobro"].includes(values.estado)
       )
         values.estado = "Instalado pendiente de cobro";
-      let nextJobs = [...jobs],
-        nextMeasurements = measurements;
+      const targetId = editing,
+        sourceNote = convertingNote;
       let createdJobId = "";
-      if (editing) {
-        const i = jobs.findIndex((j) => j.id === editing);
-        if (i < 0) return;
-        const old = jobs[i],
-          history = Array.isArray(old.historial) ? [...old.historial] : [];
-        if (old.estado !== values.estado)
-          history.push({
-            de: old.estado,
-            a: values.estado,
-            fecha: new Date().toISOString(),
-            responsable: values.responsable || "Sin indicar",
-          });
-        nextJobs[i] = {
-          ...old,
-          ...values,
-          ...(old.operativa &&
-          (old.fecha !== values.fecha ||
-            old.hora !== values.hora ||
-            old.responsable !== values.responsable)
-            ? { operativa: { ...old.operativa, montajeConfirmado: false } }
-            : {}),
-          historial: history,
-          finalizadoEn:
-            values.estado === "Finalizado"
-              ? old.estado === "Finalizado"
-                ? old.finalizadoEn || new Date().toISOString()
-                : new Date().toISOString()
-              : null,
-          facturado: Boolean(old.facturado),
-          cobrado: Boolean(old.cobrado),
-          archivadoEn:
-            values.estado === "Finalizado"
-              ? old.archivadoEn || new Date().toISOString()
-              : null,
-        };
-      } else {
-        const max = jobs.reduce(
-          (n, j) => Math.max(n, Number(j.id.replace("VS-", "")) || 0),
-          0,
-        );
-        const id = "VS-" + String(max + 1).padStart(4, "0");
-        createdJobId = id;
-        const added = await window.vidresNewMeasures.read(id);
-        nextJobs.push({
-          id,
-          ...values,
-          finalizadoEn:
-            values.estado === "Finalizado" ? new Date().toISOString() : null,
-          facturado: false,
-          cobrado: false,
-          archivadoEn:
-            values.estado === "Finalizado" ? new Date().toISOString() : null,
-          historial: [
-            {
-              de: "",
-              a: values.estado,
-              fecha: new Date().toISOString(),
-              responsable: values.responsable || "Sin indicar",
-            },
-          ],
-        });
-        if (added.length) nextMeasurements = [...measurements, ...added];
-      }
-      // One D1 transaction saves the job, pieces and converted note. Attachments are
-      // acknowledged individually; on failure the same job can be retried without duplication.
-      const nextNotes =
-        createdJobId && convertingNote
-          ? notes.map((n) =>
-              n.id === convertingNote
-                ? { ...n, hecha: true, parte: createdJobId }
-                : n,
-            )
-          : notes;
       try {
-        const state = {};
-        state[KEY] = nextJobs;
-        state[VSStorage.keys.mediciones] = nextMeasurements;
-        state[NOTE_KEY] = nextNotes;
-        await VSStorage.patchValues(state);
+        const added = targetId ? [] : await window.vidresNewMeasures.read("");
+        await VSStorage.updateValues((state) => {
+          const jobs = (state[KEY] ??= []);
+          if (targetId) {
+            const i = jobs.findIndex((j) => j.id === targetId);
+            if (i < 0) throw Error("El expediente ya no existe");
+            const old = jobs[i],
+              history = Array.isArray(old.historial) ? [...old.historial] : [];
+            if (old.estado !== values.estado)
+              history.push({
+                de: old.estado,
+                a: values.estado,
+                fecha: new Date().toISOString(),
+                responsable: values.responsable || "Sin indicar",
+              });
+            jobs[i] = {
+              ...old,
+              ...values,
+              ...(old.operativa &&
+              (old.fecha !== values.fecha ||
+                old.hora !== values.hora ||
+                old.responsable !== values.responsable)
+                ? { operativa: { ...old.operativa, montajeConfirmado: false } }
+                : {}),
+              historial: history,
+              finalizadoEn:
+                values.estado === "Finalizado"
+                  ? old.estado === "Finalizado"
+                    ? old.finalizadoEn || new Date().toISOString()
+                    : new Date().toISOString()
+                  : null,
+              facturado: Boolean(old.facturado),
+              cobrado: Boolean(old.cobrado),
+              archivadoEn:
+                values.estado === "Finalizado"
+                  ? old.archivadoEn || new Date().toISOString()
+                  : null,
+            };
+          } else {
+            const max = jobs.reduce(
+              (n, j) => Math.max(n, Number(j.id.replace("VS-", "")) || 0),
+              0,
+            );
+            const id = "VS-" + String(max + 1).padStart(4, "0");
+            createdJobId = id;
+
+            jobs.push({
+              id,
+              ...values,
+              finalizadoEn:
+                values.estado === "Finalizado"
+                  ? new Date().toISOString()
+                  : null,
+              facturado: false,
+              cobrado: false,
+              archivadoEn:
+                values.estado === "Finalizado"
+                  ? new Date().toISOString()
+                  : null,
+              historial: [
+                {
+                  de: "",
+                  a: values.estado,
+                  fecha: new Date().toISOString(),
+                  responsable: values.responsable || "Sin indicar",
+                },
+              ],
+            });
+
+            if (added.length)
+              (state[VSStorage.keys.mediciones] ??= []).push(
+                ...added.map((m) => ({ ...m, trabajo: id })),
+              );
+            if (sourceNote) {
+              const note = state[NOTE_KEY]?.find((n) => n.id === sourceNote);
+              if (!note || note.parte)
+                throw Error("La nota ya no está disponible");
+              Object.assign(note, { hecha: true, parte: id });
+            }
+          }
+        });
       } catch (error) {
         VSUI.notice(
           "No se pudo confirmar el guardado. Conserva el formulario. " +
@@ -2503,9 +2514,9 @@ window.vidresAppReady = (async () => {
         );
         return;
       }
-      jobs = nextJobs;
-      measurements = nextMeasurements;
-      notes = nextNotes;
+      jobs = normalizeJobs(VSStorage.read(KEY, []));
+      measurements = VSStorage.measurements.get();
+      notes = VSStorage.read(NOTE_KEY, []);
       if (createdJobId) editing = createdJobId;
       try {
         while (pendingMeasurePhotos.length) {
@@ -2582,9 +2593,15 @@ window.vidresAppReady = (async () => {
           parte: old?.parte || "",
         };
       if (!item.texto) return;
-      await saveNotes(
-        old ? notes.map((n) => (n.id === id ? item : n)) : [...notes, item],
-      );
+      await saveNotes((list) => {
+        if (!id) list.push(item);
+        else {
+          const note = list.find((n) => n.id === id);
+          if (!note) throw Error("La nota ya no existe. Conserva el texto.");
+          const { texto, cliente, aviso, hora } = item;
+          Object.assign(note, { texto, cliente, aviso, hora });
+        }
+      });
       quickNoteDialog.close();
       if (page !== "inicio") window.vidresNavigate("inicio");
       else render();

@@ -37,7 +37,7 @@ module.exports = async (page, context, root) => {
       ancho: 120,
       alto: 50,
       cantidad: 8,
-      tipo: "Templado",
+      tipo: 'Templado "A" & <prueba>',
       espesor: "6",
       observaciones: "Canto pulido",
       croquis: {
@@ -310,6 +310,15 @@ module.exports = async (page, context, root) => {
   await submit();
   assert.equal(await dialog.locator("script").count(), 0);
   await dialog.locator('[data-op="receive"]').click();
+  assert.match(
+    await dialog.locator("#operations-title").textContent(),
+    /Fábrica <prueba>/,
+  );
+  assert.match(
+    await dialog.locator("form label").textContent(),
+    /Templado "A" & <prueba>/,
+  );
+  assert.equal(await dialog.locator("prueba").count(), 0);
   await dialog.locator('input[type="number"]').fill("6");
   await submit();
   await dialog.getByText("6 de 8 piezas recibidas", { exact: true }).waitFor();

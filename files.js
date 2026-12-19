@@ -1,7 +1,61 @@
 "use strict";
 (() => {
   let cache = [];
-  const ready = VSAuth.json("/api/files").then((r) => (cache = r.files));
+  const inventory = () => VSAuth.json("/api/files");
+  const changed = () =>
+    Error(
+      "Los datos o adjuntos han cambiado. Actualiza y repite la operación.",
+    );
+  function applyInventory(list) {
+    if (list.revision !== VSStorage.revision()) throw changed();
+    cache = list.files;
+  }
+  const ready = Promise.all([VSStorage.ready, inventory()]).then(
+    async ([, list]) => {
+      if (list.revision === VSStorage.revision()) applyInventory(list);
+      else await VSStorage.refresh();
+    },
+  );
+  async function verifiedFiles(revision) {
+    await ready;
+    const start = await inventory();
+    if (start.revision !== revision || revision !== VSStorage.revision())
+      throw changed();
+    const result = { photos: [], documents: [] };
+    for (const item of start.files) {
+      const blob = await getBlob(item).catch(() => {
+        throw changed();
+      });
+      const hash = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()),
+        ),
+        (b) => b.toString(16).padStart(2, "0"),
+      ).join("");
+      if (blob.size !== item.size || hash !== item.sha256) throw changed();
+      result[item.kind].push({ ...clean(item), blob });
+    }
+    const end = await inventory();
+    const signature = (list) =>
+      JSON.stringify(
+        list.files.map(({ id, trabajo, kind, version, size, sha256 }) => [
+          id,
+          trabajo,
+          kind,
+          version,
+          size,
+          sha256,
+        ]),
+      );
+    if (
+      revision !== VSStorage.revision() ||
+      end.revision !== revision ||
+      signature(start) !== signature(end)
+    )
+      throw changed();
+    applyInventory(end);
+    return result;
+  }
   const clean = ({
     blob,
     kind,
@@ -494,8 +548,15 @@
     clear() {
       cache = [];
     },
+    inventory,
+    applyInventory,
+    verifiedFiles,
+    retainJobs(jobs) {
+      const ids = new Set(jobs.map((j) => j.id));
+      cache = cache.filter((f) => ids.has(f.trabajo));
+    },
     async refresh() {
-      cache = (await VSAuth.json("/api/files")).files;
+      applyInventory(await inventory());
     },
   };
 })();

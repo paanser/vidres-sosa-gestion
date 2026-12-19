@@ -23,6 +23,18 @@ module.exports = async (page) => {
       fecha: "2027-01-01",
       descripcion: "Prueba de orden y filtros",
       ...(referencia ? { referencia } : {}),
+      operativa: {
+        vidriosCortados: [
+          {
+            id: "piece-" + id,
+            descripcion: "Vidrio",
+            ancho: 20,
+            alto: 30,
+            cantidad: 1,
+            matricula: "00-ÁBC-95",
+          },
+        ],
+      },
       historial: fecha ? [{ de: "", a: "Pendiente", fecha }] : [],
     });
     await VSStorage.patchValues({
@@ -44,6 +56,12 @@ module.exports = async (page) => {
           "Hotel Sol · Hab. 108",
         ),
         fixture("ORDER-4", "Sin fecha", "Pau", ""),
+        {
+          ...fixture("ARCHIVED-1", "Archivo", "Pau", ""),
+          cliente: "Otro archivo",
+          estado: "Finalizado",
+          archivadoEn: "2026-11-12T10:00:00Z",
+        },
       ],
       [VSStorage.keys.presupuestos]: [
         ...window.jobListOriginalQuotes,
@@ -60,6 +78,15 @@ module.exports = async (page) => {
     window.vidresNavigate("trabajos");
   });
   const refs = () => page.locator(".job-ref").allTextContents();
+  await page.locator("#search").fill("00abc95");
+  assert.equal(await page.locator("[data-piece-job]").count(), 4);
+  await page.locator("#job-search-archive").check();
+  await page.locator('[data-piece-job="ARCHIVED-1"]').click();
+  await page
+    .locator('#operations-dialog [data-op-section="vidrios"]:visible')
+    .waitFor();
+  await page.locator('#operations-dialog [data-op="close"]').click();
+  await page.locator("#job-search-archive").uncheck();
   await page.locator("#search").fill("OrdenFixture");
   assert.deepEqual(
     await page.locator(".job-ref-label:visible").allTextContents(),
@@ -179,6 +206,54 @@ module.exports = async (page) => {
   await page.locator("[data-jobs-clear]").click();
   await page.locator(".advanced-work-filters summary").click();
   await page.locator("#job-scope").selectOption("activos");
+  await page.evaluate(() => vidresQuoteOpenSaved("QUOTE-ORDER-2"));
+  await page.locator("#quote-status").selectOption("Aceptado");
+  await page.locator("#quote-save").click();
+  const choice = page.locator("#accepted-job");
+  await choice.locator('[value="keep"]').click();
+  await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
+  await page.evaluate(async () => {
+    await VSStorage.updateValues((v) => {
+      const q = v[VSStorage.keys.presupuestos].find(
+        (q) => q.id === "QUOTE-ORDER-2",
+      );
+      if (
+        q.status !== "Aceptado" ||
+        v[VSStorage.keys.trabajos].find((j) => j.id === "ORDER-2").estado !==
+          "Pendiente"
+      )
+        throw Error("La aceptación alteró el parte");
+      q.status = "Enviado";
+      q.seguimiento = "2020-01-01";
+    });
+    vidresNavigate("inicio");
+  });
+  await page
+    .locator('[data-followup-status="Aceptado"][data-quote-id="QUOTE-ORDER-2"]')
+    .click();
+  await choice.locator("select").selectOption("Medido");
+  await choice.locator('[value="change"]').click();
+  await page.waitForFunction(
+    () => vidresGetJobs().find((j) => j.id === "ORDER-2").estado === "Medido",
+  );
+  await page.evaluate(async () => {
+    await VSStorage.refresh();
+    vidresReloadData();
+    vidresNavigate("trabajos");
+  });
+  assert.equal(
+    await page.evaluate(
+      () =>
+        vidresGetJobs()
+          .find((j) => j.id === "ORDER-2")
+          .historial.at(-1).a,
+    ),
+    "Medido",
+  );
+  console.log(
+    "PASS aceptación desde editor e Inicio, conservar o cambiar parte, historial tras recarga",
+  );
   await page.evaluate(async (previous) => {
     for (const [key, value] of [
       ["vidres-job-order-v1:" + VSAuth.user.id, previous.order],

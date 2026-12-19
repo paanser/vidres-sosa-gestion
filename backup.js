@@ -30,9 +30,10 @@
         key,
         ["configuracion", "numeracion"].includes(name) ? {} : [],
       );
-    result.photos = await VSFiles.all("photos");
-    result.documents = await VSFiles.all("documents");
-    return result;
+    return Object.assign(
+      result,
+      await VSFiles.verifiedFiles(VSStorage.revision()),
+    );
   }
   function toValues(data) {
     const values = {};
@@ -45,16 +46,7 @@
     values[VSStorage.keys.mediciones] = data.mediciones || [];
     return values;
   }
-  async function transaction(after) {
-    const current = VSStorage.values(),
-      next = toValues(after),
-      partial = {};
-    for (const [key, value] of Object.entries(next))
-      if (JSON.stringify(current[key]) !== JSON.stringify(value))
-        partial[key] = value;
-    await VSStorage.patchValues(partial);
-    await VSFiles.refresh();
-  }
+
   async function recover() {} // Server commits are transactional; no browser recovery journal.
   const dataURL = (blob) =>
     new Promise((resolve, reject) => {
@@ -137,7 +129,7 @@
   }
   const text = (x, k) => typeof x?.[k] === "string";
   function unique(items) {
-    return new Set(items.map((x) => x.id)).size === items.length;
+    return new Set(items.map((x) => x?.id)).size === items.length;
   }
   function validate(data) {
     if (data && Object.hasOwn(data, "pedidosProveedores"))
@@ -147,7 +139,10 @@
       ![1, 2].includes(data.version) ||
       !Array.isArray(data.trabajos) ||
       data.trabajos.some(
-        (j) => !text(j, "id") || !text(j, "cliente") || !text(j, "descripcion"),
+        (j) =>
+          !text(j, "id") ||
+          !text(j, "cliente") ||
+          (j.descripcion !== undefined && !text(j, "descripcion")),
       ) ||
       !unique(data.trabajos)
     )
@@ -221,22 +216,16 @@
       throw Error("Plantillas no válidas");
     if (
       data.mediciones !== undefined &&
-      (!Array.isArray(data.mediciones) ||
-        !unique(data.mediciones) ||
-        data.mediciones.some(
-          (m) =>
-            !text(m, "id") ||
-            !ids.has(m.trabajo) ||
-            !Number.isFinite(Number(m.ancho)) ||
-            Number(m.ancho) <= 0 ||
-            !Number.isFinite(Number(m.alto)) ||
-            Number(m.alto) <= 0 ||
-            !Number.isInteger(Number(m.cantidad)) ||
-            Number(m.cantidad) < 1,
-        ))
+      (!Array.isArray(data.mediciones) || !unique(data.mediciones))
     )
       throw Error("Mediciones no válidas");
     for (const m of data.mediciones || []) {
+      const field = !text(m, "id")
+        ? "id"
+        : !ids.has(m.trabajo)
+          ? "trabajo"
+          : VSUtils.measurementError(m);
+      if (field) throw Error("Mediciones · " + m?.id + ": revisa " + field);
       if (!m.croquis) continue;
       const s = m.croquis;
       if (
@@ -283,8 +272,22 @@
             !text(q, "client") ||
             (q.job && !ids.has(q.job)) ||
             !Array.isArray(q.lines) ||
-            q.lines.some((l) => {
+            !q.lines.length ||
+            q.lines.some((l, index) => {
               if (!l) return true;
+              if (VSMapfreTariff.isLine(l)) {
+                const error = VSMapfreTariff.validationError(l);
+                if (error)
+                  throw Error(
+                    "Presupuestos · " +
+                      q.id +
+                      " · partida " +
+                      (index + 1) +
+                      ": " +
+                      error,
+                  );
+                return false;
+              }
               if (VSCalculations.isNonGlass(l)) {
                 if (!text(l, "description") || !l.description.trim())
                   return true;
@@ -302,8 +305,8 @@
                 Number(l.w) <= 0 ||
                 !Number.isFinite(Number(l.h)) ||
                 Number(l.h) <= 0 ||
-                !Number.isInteger(Number(l.qty || 1)) ||
-                Number(l.qty || 1) < 1 ||
+                !Number.isInteger(Number(l.qty ?? 1)) ||
+                Number(l.qty ?? 1) < 1 ||
                 !Number.isFinite(Number(l.price || 0)) ||
                 Number(l.price || 0) < 0
               );
@@ -368,7 +371,8 @@
           throw Error("Archivo sin trabajo asociado");
       }
     }
-    return data;
+    // v1 omitted the new collections. Keep omissions distinct from empty lists.
+    return { ...data, version: 2 };
   }
 
   async function importFile(file) {
@@ -393,7 +397,6 @@
   window.VSBackup = {
     snapshot,
     toValues,
-    transaction,
     recover,
     exportData,
     importFile,

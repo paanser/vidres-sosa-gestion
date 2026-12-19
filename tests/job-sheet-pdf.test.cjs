@@ -366,7 +366,8 @@ test("scanMeasureInk elimina fondo/sombra y conserva el trazo de tinta con alfa 
   const win = {};
   const ctx = vm.createContext({
     window: win,
-    VSAuth: { json: async () => ({ files: [] }) },
+    VSAuth: { json: async () => ({ files: [], revision: 0 }) },
+    VSStorage: { revision: () => 0 },
     VSUtils: {},
     crypto: globalThis.crypto,
   });

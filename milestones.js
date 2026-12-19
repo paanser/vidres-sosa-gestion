@@ -54,6 +54,19 @@
   }
   const jobMatriculas = (record) =>
     matriculas(record.operativa?.vidriosCortados);
+  const matriculaKey = (value) =>
+    normalize(value).replace(/[^\p{L}\p{N}]/gu, "");
+  function matchingPieces(record, query) {
+    const key = matriculaKey(query);
+    const pieces = record.operativa?.vidriosCortados;
+    return key && Array.isArray(pieces)
+      ? pieces.filter(
+          (p) =>
+            typeof p?.matricula === "string" &&
+            matriculaKey(p.matricula).includes(key),
+        )
+      : [];
+  }
   function matches(record, kind, query, key, completion) {
     const date = record.fecha || record.date || "";
     const text = [
@@ -69,7 +82,9 @@
       ...(kind === "job" ? jobMatriculas(record) : []),
     ].join(" ");
     return (
-      (!query || normalize(text).includes(normalize(query))) &&
+      (!query ||
+        normalize(text).includes(normalize(query)) ||
+        (kind === "job" && matchingPieces(record, query).length > 0)) &&
       (!enabled ||
         !key ||
         (source(record, kind).record.hitos?.[key] === true) ===
@@ -124,5 +139,13 @@
     },
     true,
   );
-  window.VSMilestones = { enabled, badges, controls, matches, jobMatriculas };
+  window.VSMilestones = {
+    enabled,
+    badges,
+    controls,
+    matches,
+    jobMatriculas,
+    matchingPieces,
+    matriculaKey,
+  };
 })();

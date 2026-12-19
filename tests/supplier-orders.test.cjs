@@ -165,7 +165,7 @@ test("copia completa y restauración local distinguen ausencia, lista vacía y d
       read: (k, fallback) => (k === key ? [order] : fallback),
       revision: () => 3,
     },
-    VSFiles: { all: async () => [] },
+    VSFiles: { verifiedFiles: async () => ({ photos: [], documents: [] }) },
     VSSupplierOrderSchema: schema,
     indexedDB: { databases: async () => [] },
     localStorage: { getItem: (k) => local.get(k) ?? null },

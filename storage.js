@@ -38,6 +38,8 @@
       );
   }
   function accept(state) {
+    if (state.revision < revision)
+      throw Error("Respuesta antigua. Repite la actualización.");
     values = state.values;
     revision = state.revision;
   }
@@ -61,6 +63,7 @@
         throw Error("Los datos superan el límite de 8 MB por guardado.");
       const result = await VSAuth.json("/api/state", "PUT", body);
       accept(result);
+      window.VSFiles?.retainJobs(values[keys.trabajos] || []);
     } catch (e) {
       if (e.status === 409) setConflict(true);
       throw e;
@@ -111,13 +114,24 @@
       // A background refresh must also yield to edits or writes begun during the request.
       const result = queue.then(async () => {
         if (canApply && (!canApply() || queue !== refreshTail)) return false;
-        const state = await VSAuth.json("/api/state");
+        const [state, inventory] = await Promise.all([
+          VSAuth.json("/api/state"),
+          window.VSFiles?.inventory(),
+        ]);
         if (
           canApply &&
           (!canApply() || queue !== refreshTail || state.revision === revision)
         )
           return false;
+        if (
+          state.revision < revision ||
+          (inventory && inventory.revision !== state.revision)
+        ) {
+          if (canApply) return false;
+          throw Error("Los adjuntos han cambiado. Repite la actualización.");
+        }
         accept(state);
+        if (inventory) window.VSFiles.applyInventory(inventory);
         setConflict(false);
         return true;
       });

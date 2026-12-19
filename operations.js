@@ -20,8 +20,20 @@
   let embedded = false;
   const button = (action, text, value = "") =>
     `<button type="button" data-op="${action}" data-value="${esc(value)}">${text}</button>`;
-  const input = (name, label, type = "text", value = "", extra = "") =>
-    `<label>${label}<input name="${name}" type="${type}" value="${esc(String(value))}" ${extra}></label>`;
+  function inputNode(name, label, type, value, attributes = {}) {
+    const wrapper = document.createElement("label");
+    wrapper.textContent = label;
+    const field = document.createElement("input");
+    field.name = name;
+    field.type = type;
+    field.defaultValue = String(value);
+    for (const [key, setting] of Object.entries(attributes))
+      field.setAttribute(key, setting);
+    wrapper.append(field);
+    return wrapper;
+  }
+  const input = (name, label, type = "text", value = "", attributes) =>
+    inputNode(name, label, type, value, attributes).outerHTML;
   const textarea = (name, label, value = "", max = 1000) =>
     `<label>${label}<textarea name="${name}" maxlength="${max}">${esc(value)}</textarea></label>`;
   const select = (name, label, values, value = "") =>
@@ -84,7 +96,14 @@
     host.innerHTML = `<div class="operations-actions">${button("drafts", "Mediciones sin cobertura")}</div><h3>Avisos de material y montaje</h3>${alertsHtml()}<h3>Agenda semanal</h3><div id="operations-agenda">${weekHtml()}</div><h3>Abrir un expediente</h3><label>Trabajo<select data-op-job data-search-select="Cliente, referencia, dirección o matrícula"><option value="">Selecciona un trabajo</option>${jobs()
       .filter((j) => !j.archivadoEn)
       .map((j) =>
-        VSSelectSearch.jobOption(j, "", VSMilestones.jobMatriculas(j)),
+        VSSelectSearch.jobOption(
+          j,
+          "",
+          VSMilestones.jobMatriculas(j).flatMap((value) => [
+            value,
+            VSMilestones.matriculaKey(value),
+          ]),
+        ),
       )
       .join("")}</select></label>`;
     VSSelectSearch.init(host);
@@ -113,8 +132,8 @@
     host.innerHTML = `<div class="operations-actions">${embedded ? "" : button("overview", "Agenda y avisos")}${button("schedule", "Planificar visita o montaje")}${button("template", "Guardar como plantilla")}</div>
       <section data-op-section="pedidos"><h3>Pedidos a proveedores</h3><p>Las medidas de corte se copian de las piezas del expediente, sin redondeo de facturación. Revisa medidas, acabados y croquis antes de enviar.</p>${(o.pedidos || []).map((p) => `<article class="operations-card"><strong>${esc(p.proveedor)} · ${esc(p.referencia || "Sin referencia")}</strong><p>Pedido: ${esc(p.fecha)} · Entrega: ${esc(p.entrega || "Sin fecha")}</p><p>${p.piezas.reduce((s, x) => s + x.recibidas, 0)} de ${p.piezas.reduce((s, x) => s + x.cantidad, 0)} piezas recibidas</p>${button("order-pdf", "Hoja de pedido PDF", p.id)}${button("receive", "Registrar recepción", p.id)}${button("edit-order", "Editar entrega y referencia", p.id)}</article>`).join("") || '<p class="muted">Sin pedidos registrados.</p>'}${button("order", "+ Pedido desde medidas")}${button("cut-sheet", "Hoja de corte taller")}</section>
       ${cutGlassSection(o.vidriosCortados)}
-      <section data-op-section="cobros"><h3>Importe y cobros</h3><p>Importes con IVA. Saldo pendiente: <strong>${money(f.balance)}</strong> · Cobrado: ${money(f.paid)}</p>${form("sale", input("venta", "Importe acordado con IVA (€)", "number", o.venta ?? "", 'min="0" max="1000000000" step="0.01" required'))}${ledger(o.pagos, "payment", "Registrar anticipo o pago")}</section>
-      <section data-op-section="costes"><h3>Costes y rentabilidad</h3><p>Registra costes sin IVA deducible. La rentabilidad usa la venta sin IVA indicada aquí.</p>${form("net-sale", input("ventaNeta", "Venta sin IVA (€)", "number", o.ventaNeta ?? "", 'min="0" max="1000000000" step="0.01" required'))}<p>Coste registrado: <strong>${money(f.costs)}</strong>${o.ventaNeta != null ? ` · Beneficio provisional: <strong>${money(f.profit)}</strong> · Margen sobre venta: ${o.ventaNeta ? f.margin.toFixed(1) : "0"} %` : " · Introduce la venta sin IVA para calcular el beneficio."}</p><p class="muted">Resultado provisional según los costes registrados; incluye horas y repeticiones para completarlo.</p>${ledger(o.costes, "cost", "Registrar coste")}</section>
+      <section data-op-section="cobros"><h3>Importe y cobros</h3><p>Importes con IVA. Saldo pendiente: <strong>${money(f.balance)}</strong> · Cobrado: ${money(f.paid)}</p>${form("sale", input("venta", "Importe acordado con IVA (€)", "number", o.venta ?? "", { min: "0", max: "1000000000", step: "0.01", required: "" }))}${ledger(o.pagos, "payment", "Registrar anticipo o pago")}</section>
+      <section data-op-section="costes"><h3>Costes y rentabilidad</h3><p>Registra costes sin IVA deducible. La rentabilidad usa la venta sin IVA indicada aquí.</p>${form("net-sale", input("ventaNeta", "Venta sin IVA (€)", "number", o.ventaNeta ?? "", { min: "0", max: "1000000000", step: "0.01", required: "" }))}<p>Coste registrado: <strong>${money(f.costs)}</strong>${o.ventaNeta != null ? ` · Beneficio provisional: <strong>${money(f.profit)}</strong> · Margen sobre venta: ${o.ventaNeta ? f.margin.toFixed(1) : "0"} %` : " · Introduce la venta sin IVA para calcular el beneficio."}</p><p class="muted">Resultado provisional según los costes registrados; incluye horas y repeticiones para completarlo.</p>${ledger(o.costes, "cost", "Registrar coste")}</section>
       <section data-op-section="montaje"><h3>Cierre de montaje</h3>${o.cierre ? `<p>${esc(o.cierre.fecha)} · ${esc(o.cierre.nombre)} · ${o.cierre.conforme ? "Conforme" : "Con incidencias"}</p><p>${esc(o.cierre.incidencias)}</p><p>Pendiente: ${esc(o.cierre.pendiente || "Nada indicado")}</p>${button("close-pdf", "Parte de montaje PDF")}` : '<p class="muted">Todavía no se ha registrado el cierre.</p>'}${button("closure", o.cierre ? "Editar cierre" : "Registrar cierre y firma")}</section>`;
     const navigation = document.createElement("nav");
     navigation.className = "operations-tabs";
@@ -258,10 +277,10 @@
         ) => `<fieldset class="cut-glass-fields"><legend>Pieza ${i + 1}</legend>
       ${piece.origen ? `<p>${esc(cutOriginLabel(piece.origen))} · Copia independiente</p>` : ""}
       <label class="cut-glass-description">Descripción<input name="descripcion" maxlength="300" required value="${esc((piece.descripcion ?? "").slice(0, 300))}" placeholder="Ej.: Espejo 4 mm"></label>
-      ${input("ancho", "Ancho (" + unit() + ")", "text", "", 'data-measure inputmode="decimal" required')}
-      ${input("alto", "Alto (" + unit() + ")", "text", "", 'data-measure inputmode="decimal" required')}
-      ${input("cantidad", "Cantidad", "number", piece.cantidad || 1, 'min="1" max="100000" step="1" required')}
-      ${input("matricula", "Matrícula (opcional)", "text", piece.matricula ?? "", 'maxlength="100"')}
+      ${input("ancho", "Ancho (" + unit() + ")", "text", "", { "data-measure": "", inputmode: "decimal", required: "" })}
+      ${input("alto", "Alto (" + unit() + ")", "text", "", { "data-measure": "", inputmode: "decimal", required: "" })}
+      ${input("cantidad", "Cantidad", "number", piece.cantidad || 1, { min: "1", max: "100000", step: "1", required: "" })}
+      ${input("matricula", "Matrícula (opcional)", "text", piece.matricula ?? "", { maxlength: "100" })}
     </fieldset>`,
       )
       .join("");
@@ -365,7 +384,10 @@
       : "";
     return (
       chooser +
-      input("proveedor", "Proveedor", "text", value, 'maxlength="150" required')
+      input("proveedor", "Proveedor", "text", value, {
+        maxlength: "150",
+        required: "",
+      })
     );
   }
   function orderForm() {
@@ -380,13 +402,9 @@
     host.innerHTML = form(
       "order",
       orderSupplier() +
-        input(
-          "referencia",
-          "Referencia del proveedor",
-          "text",
-          "",
-          'maxlength="150"',
-        ) +
+        input("referencia", "Referencia del proveedor", "text", "", {
+          maxlength: "150",
+        }) +
         input("entrega", "Entrega prevista", "date") +
         textarea("notas", "Acabados e instrucciones al proveedor") +
         `<fieldset><legend>Piezas a incluir</legend>${measures.map((m) => `<label><input type="checkbox" name="piece" value="${esc(m.id)}" checked>${esc(m.tipo)} · ${(m.ancho * 10).toFixed(2)} × ${(m.alto * 10).toFixed(2)} mm · ${m.cantidad} ud. · ${esc(m.observaciones || "")}</label>`).join("")}</fieldset><label><input name="reviewed" type="checkbox" required>He revisado las medidas de corte y los acabados de las piezas seleccionadas.</label>`,
@@ -396,17 +414,40 @@
   }
   function receiveForm(id) {
     const p = job(selected).operativa.pedidos.find((x) => x.id === id);
-    header("Recepción · " + p.proveedor).innerHTML = form(
-      "receive",
-      `<input type="hidden" name="id" value="${esc(id)}">${p.piezas.map((x) => input(x.id, `${x.tipo} · ${x.ancho * 10} × ${x.alto * 10} mm · Total recibido de ${x.cantidad}`, "number", x.recibidas, `min="0" max="${x.cantidad}" step="1" required`)).join("")}`,
-    );
+    const host = header("Recepción · " + p.proveedor);
+    host.innerHTML = form("receive", "");
+    const target = host.querySelector("form");
+    const hidden = document.createElement("input");
+    hidden.type = "hidden";
+    hidden.name = "id";
+    hidden.value = id;
+    target.prepend(hidden);
+    for (const x of p.piezas) {
+      const label =
+        x.tipo +
+        " · " +
+        x.ancho * 10 +
+        " × " +
+        x.alto * 10 +
+        " mm · Total recibido de " +
+        x.cantidad;
+      target.insertBefore(
+        inputNode(x.id, label, "number", x.recibidas, {
+          min: 0,
+          max: x.cantidad,
+          step: 1,
+          required: "",
+        }),
+        target.lastElementChild,
+      );
+    }
   }
   function ledgerForm(type) {
     header(
       type === "payment" ? "Anticipo o pago recibido" : "Coste real",
     ).innerHTML = form(
       type,
-      input("fecha", "Fecha", "date", today(), "required") +
+      input("fecha", "Fecha", "date", today(), { required: "" }) +
         input(
           "concepto",
           type === "payment"
@@ -414,7 +455,7 @@
             : "Concepto (horas × coste/hora, material…)",
           "text",
           "",
-          'maxlength="300" required',
+          { maxlength: "300", required: "" },
         ) +
         (type === "cost"
           ? select(
@@ -437,7 +478,7 @@
             : "Coste sin IVA deducible (€)",
           "number",
           "",
-          'min="0.01" max="1000000000" step="0.01" required',
+          { min: "0.01", max: "1000000000", step: "0.01", required: "" },
         ),
     );
   }
@@ -445,22 +486,18 @@
     const j = job(selected);
     header("Planificar · " + VSUtils.jobLabel(j)).innerHTML = form(
       "schedule",
-      input("fecha", "Fecha", "date", j.fecha || "", "required") +
-        input("hora", "Hora", "time", j.hora || "", "required") +
-        input(
-          "duracion",
-          "Duración (minutos)",
-          "number",
-          j.duracion || 60,
-          'min="1" max="1440" step="1" required',
-        ) +
-        input(
-          "responsable",
-          "Responsable",
-          "text",
-          j.responsable || "",
-          'maxlength="80" required',
-        ) +
+      input("fecha", "Fecha", "date", j.fecha || "", { required: "" }) +
+        input("hora", "Hora", "time", j.hora || "", { required: "" }) +
+        input("duracion", "Duración (minutos)", "number", j.duracion || 60, {
+          min: "1",
+          max: "1440",
+          step: "1",
+          required: "",
+        }) +
+        input("responsable", "Responsable", "text", j.responsable || "", {
+          maxlength: "80",
+          required: "",
+        }) +
         `<label><input name="confirmed" type="checkbox" ${j.operativa?.montajeConfirmado ? "checked" : ""}>Fecha de montaje confirmada con el cliente</label><label><input name="allowConflict" type="checkbox">Guardar aunque coincida con otro trabajo del responsable</label>`,
     );
   }
@@ -474,14 +511,11 @@
     signature = structuredClone(c.firma || []);
     header("Cierre de montaje").innerHTML = form(
       "closure",
-      input("fecha", "Fecha", "date", c.fecha || today(), "required") +
-        input(
-          "nombre",
-          "Nombre de quien firma",
-          "text",
-          c.nombre || "",
-          'maxlength="150" required',
-        ) +
+      input("fecha", "Fecha", "date", c.fecha || today(), { required: "" }) +
+        input("nombre", "Nombre de quien firma", "text", c.nombre || "", {
+          maxlength: "150",
+          required: "",
+        }) +
         textarea(
           "incidencias",
           "Incidencias del montaje",
@@ -495,6 +529,10 @@
         ) +
         `<label><input name="conforme" type="checkbox" ${c.conforme ? "checked" : ""}>El cliente confirma su conformidad con el montaje descrito</label><label>Fotos finales (hasta 20)<input name="photos" type="file" accept="image/*" multiple></label><fieldset><legend>Fotos del expediente incluidas en el parte</legend>${photos.map((p) => `<label><input name="existingPhoto" type="checkbox" value="${esc(p.id)}" ${(c.fotos || []).includes(p.id) ? "checked" : ""}>${esc(p.nombre || p.id)}</label>`).join("")}</fieldset><p>Firma de conformidad (opcional)</p><canvas id="operations-signature" width="600" height="180" aria-label="Área de firma manuscrita"></canvas>${button("clear-signature", "Borrar firma")}<p>Guardar el cierre conserva el estado del trabajo. Puedes finalizarlo desde el expediente cuando no quede nada pendiente.</p>`,
     );
+    if (c.fotos?.some((id) => !photos.some((photo) => photo.id === id)))
+      notify(
+        "Faltan fotos del cierre anterior. Revisa las fotos seleccionadas antes de guardar. Solo quedarán vinculadas las disponibles.",
+      );
     initSignature();
   }
   function paintSignature() {
@@ -797,13 +835,9 @@
           "edit-order",
           `<input type="hidden" name="id" value="${esc(value)}">` +
             orderSupplier(p.proveedor) +
-            input(
-              "referencia",
-              "Referencia",
-              "text",
-              p.referencia,
-              'maxlength="150"',
-            ) +
+            input("referencia", "Referencia", "text", p.referencia, {
+              maxlength: "150",
+            }) +
             input("entrega", "Entrega prevista", "date", p.entrega) +
             textarea("notas", "Instrucciones", p.notas),
         );
@@ -1073,47 +1107,39 @@
     host.innerHTML = form(
       "draft",
       `<input type="hidden" name="id" value="${esc(id)}">` +
-        input(
-          "nombre",
-          "Obra / referencia",
-          "text",
-          d.nombre || "",
-          'maxlength="150" required',
-        ) +
+        input("nombre", "Obra / referencia", "text", d.nombre || "", {
+          maxlength: "150",
+          required: "",
+        }) +
         input(
           "ancho",
           "Ancho de corte (metros)",
           "number",
           d.ancho ? d.ancho / 100 : "",
-          'min="0.001" max="100" step="0.001" required',
+          { min: "0.001", max: "100", step: "0.001", required: "" },
         ) +
         input(
           "alto",
           "Alto de corte (metros)",
           "number",
           d.alto ? d.alto / 100 : "",
-          'min="0.001" max="100" step="0.001" required',
+          { min: "0.001", max: "100", step: "0.001", required: "" },
         ) +
-        input(
-          "cantidad",
-          "Cantidad",
-          "number",
-          d.cantidad || 1,
-          'min="1" max="100000" step="1" required',
-        ) +
+        input("cantidad", "Cantidad", "number", d.cantidad || 1, {
+          min: "1",
+          max: "100000",
+          step: "1",
+          required: "",
+        }) +
         select(
           "tipo",
           "Tipo de vidrio",
           ["Laminado", "Templado", "Cámara", "Monolítico", "Otro"],
           d.tipo || "Laminado",
         ) +
-        input(
-          "espesor",
-          "Espesor (mm)",
-          "text",
-          d.espesor || "",
-          'maxlength="50"',
-        ) +
+        input("espesor", "Espesor (mm)", "text", d.espesor || "", {
+          maxlength: "50",
+        }) +
         textarea(
           "observaciones",
           "Acabados y observaciones",
@@ -1225,6 +1251,15 @@
       document.body.append(dialog);
       dialog.classList.remove("operations-embedded");
       embedded = false;
+    },
+    openPiece(id, pieceId) {
+      VSOperations.open(id);
+      dialog.querySelector('[data-op="panel"][data-value="vidrios"]').click();
+      const edit = Array.from(
+        dialog.querySelectorAll('[data-op="cut-glass-edit"]'),
+      ).find((el) => el.dataset.value === pieceId);
+      edit?.focus();
+      edit?.scrollIntoView({ block: "center" });
     },
     open(id = "") {
       VSOperations.unmount();

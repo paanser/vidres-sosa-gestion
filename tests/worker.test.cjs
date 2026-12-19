@@ -1794,3 +1794,471 @@ test("D1 conserva el reparto de mano de obra y rechaza escrituras con destinos b
   const saved = await call(env, "/api/state", "GET", undefined, token);
   assert.deepEqual(saved.data.values[key], [expected]);
 });
+// Exercise the browser modules against the same isolated D1 and file store as the Worker.
+async function backupSession(env, token) {
+  const vm = require("node:vm");
+  const fs = require("node:fs");
+  const log = [];
+  const context = vm.createContext({
+    structuredClone,
+    crypto,
+    Blob,
+    atob,
+    console,
+    addEventListener() {},
+    alert() {},
+    confirm: () => true,
+    location: { reload() {} },
+    document: { querySelector: () => null, addEventListener() {} },
+    localStorage: { getItem: () => true },
+    VSUtils: require("../utils.js"),
+    VSMapfreTariff: require("../mapfre-tariff.js"),
+    VSCalculations: require("../calculations.js"),
+    VSSupplierOrderSchema: require("../supplier-order-schema.js"),
+    FileReader: class {
+      async readAsDataURL(blob) {
+        this.result =
+          "data:" +
+          blob.type +
+          ";base64," +
+          Buffer.from(await blob.arrayBuffer()).toString("base64");
+        this.onload();
+      }
+    },
+    VSAuth: {
+      user: { rol: "administrador" },
+      async json(url, method = "GET", body) {
+        log.push([method, url]);
+        const r = await call(env, url, method, body, token);
+        if (r.status !== 200)
+          throw Object.assign(Error(JSON.stringify(r.data)), {
+            status: r.status,
+          });
+        return r.data;
+      },
+      async request(url, options = {}) {
+        log.push([options.method || "GET", url]);
+        const response = await worker.fetch(
+          new Request("https://worker.invalid" + url, {
+            ...options,
+            headers: {
+              Origin: "https://paanser.github.io",
+              Authorization: "Bearer " + token,
+              ...options.headers,
+            },
+          }),
+          env,
+        );
+        if (!response.ok) throw Error(await response.text());
+        return response;
+      },
+    },
+  });
+  context.window = context;
+  for (const f of ["storage", "files", "backup", "migration", "milestones"])
+    vm.runInContext(
+      fs.readFileSync(require.resolve("../" + f + ".js"), "utf8"),
+      context,
+    );
+  context.VSBackup.download = () => {};
+  await context.VSFiles.ready;
+  context.log = log;
+  return context;
+}
+const samplePhoto = (trabajo, text) => ({
+  trabajo,
+  id: crypto.randomUUID(),
+  nombre: "igual.png",
+  blob: new Blob([text], { type: "image/png" }),
+});
+test("P0.1 y P0.2 · restauración v1/v2 en D1 vacío, MAPFRE, croquis y fotos homónimas por expediente", async () => {
+  const env = setup(),
+    { token } = await admin(env);
+  const ctx = await backupSession(env, token);
+  const { VSStorage: s, VSFiles: f, VSBackup: b } = ctx,
+    k = s.keys;
+  const jobs = [job, { ...job, id: "VS-0002" }];
+  const lines = [
+    { tariff: "mapfre-2026-R1T", qty: 1, w: 51 },
+    { tariff: "mapfre-2026-ZA8", qty: 1.5 },
+    { tariff: "mapfre-2026-U1T", qty: 1 },
+    { kind: "aluminum", description: "Aluminio", amount: 25 },
+  ];
+  await s.patchValues({
+    [k.trabajos]: jobs,
+    [k.preciosMateriales]: [
+      {
+        id: "prod",
+        name: "Perfil",
+        unit: "m",
+        category: "Aluminio",
+        offers: [{ id: "offer", supplier: "Taller", price: 10 }],
+      },
+    ],
+    [k.pedidosProveedores]: [
+      {
+        id: "96c7d27a-409c-4603-adab-a5b1ff619a00",
+        supplierName: "Taller",
+        status: "draft",
+        createdAt: "2026-01-01",
+        lines: [
+          {
+            id: "linea-1",
+            description: "Perfil",
+            quantity: 1,
+            unit: "m",
+            unitPrice: 10,
+          },
+        ],
+      },
+    ],
+    [k.mediciones]: [
+      {
+        id: "M",
+        trabajo: job.id,
+        ancho: null,
+        alto: null,
+        cantidad: 1,
+        croquis: { strokes: [{ points: [[1, 2]] }] },
+      },
+    ],
+    [k.presupuestos]: [
+      { id: "P", client: "Cliente", job: job.id, status: "Borrador", lines },
+    ],
+  });
+  const ids = [];
+  for (const [id, payload] of [
+    [job.id, "A"],
+    [jobs[1].id, "B"],
+    [job.id, "C"],
+  ])
+    ids.push((await f.put("photos", samplePhoto(id, payload))).id);
+  const closure = (fotos) => ({
+    cierre: {
+      fotos,
+      fecha: "2026-12-19",
+      conforme: true,
+      nombre: "Test",
+      pendiente: "",
+      incidencias: "",
+    },
+  });
+  await assert.rejects(
+    s.updateValues((v) => {
+      v[k.trabajos][0].operativa = closure([ids[1]]);
+    }),
+    /foto/,
+  );
+  await s.updateValues((v) => {
+    v[k.trabajos][0].operativa = closure([ids[2], ids[0]]);
+    v[k.trabajos][1].operativa = closure([ids[1]]);
+  });
+  await assert.rejects(f.remove("photos", ids[0]), /cierre/);
+  const snap = await b.snapshot();
+  const full = JSON.parse(JSON.stringify(await b.encode(snap, true)));
+  for (const version of [1, 2]) {
+    const decoded = b.validate({ ...full, version });
+    assert.equal(decoded.mediciones[0].alto, null);
+    assert.deepEqual(decoded.presupuestos[0].lines, lines);
+  }
+  for (const change of [
+    (data) => (data.mediciones[0].ancho = -1),
+    (data) => (data.mediciones[0].trabajo = "otro"),
+    (data) =>
+      data.presupuestos[0].lines.push({
+        tariff: "mapfre-2026-ZB9",
+        qty: 1,
+        mapfrePrice: 100,
+        mapfreTsr: false,
+      }),
+  ]) {
+    const invalid = structuredClone(full);
+    change(invalid);
+    assert.throws(() => b.validate(invalid), /Mediciones|TSR/);
+  }
+  const clean = setup(),
+    target = await backupSession(clean, (await admin(clean)).token);
+  const bad = structuredClone(full);
+  bad.trabajos[0].operativa.cierre.fotos = [ids[1]];
+  await assert.rejects(target.VSMigration.importData(b.validate(bad)), /foto/);
+  await target.VSMigration.importData(b.validate(full));
+  await target.VSStorage.refresh();
+  const restored = await target.VSBackup.snapshot();
+  assert.deepEqual(restored.mediciones, snap.mediciones);
+  for (const key of ["pedidosProveedores", "preciosMateriales"])
+    assert.deepEqual(
+      structuredClone(restored[key]),
+      structuredClone(snap[key]),
+    );
+  assert.deepEqual(
+    structuredClone(restored.presupuestos),
+    structuredClone(snap.presupuestos),
+  );
+  const actual = [];
+  for (const j of restored.trabajos)
+    for (const id of j.operativa.cierre.fotos) {
+      assert.ok(!ids.includes(id));
+      actual.push(
+        await restored.photos
+          .find((x) => x.trabajo === j.id && x.id === id)
+          .blob.text(),
+      );
+    }
+  assert.deepEqual(actual, ["C", "A", "B"]);
+  const count = () => target.log.filter(([m]) => m === "PUT").length;
+  const uploaded = count();
+  await target.VSMigration.importData(
+    target.VSBackup.validate(await target.VSBackup.encode(restored, false)),
+  );
+  assert.equal(count(), uploaded);
+  await target.VSStorage.refresh();
+  assert.deepEqual(
+    (await target.VSBackup.snapshot()).trabajos,
+    restored.trabajos,
+  );
+});
+test("P0.3 · sincroniza el inventario y detecta altas, cambios, borrados y contenido incorrecto durante la copia", async () => {
+  const env = setup(),
+    { token } = await admin(env),
+    a = await backupSession(env, token);
+  await a.VSStorage.write(a.VSStorage.keys.trabajos, [job]);
+  const b = await backupSession(env, token);
+  const first = await b.VSFiles.put("photos", samplePhoto(job.id, "uno"));
+  await assert.rejects(a.VSBackup.snapshot(), /repite/);
+  await a.VSStorage.refresh();
+  assert.equal((await a.VSFiles.all("photos")).length, 1);
+  const original = a.VSAuth.request;
+  for (const mutate of [
+    () => b.VSFiles.put("photos", samplePhoto(job.id, "dos")),
+    () =>
+      b.VSFiles.put("photos", { ...samplePhoto(job.id, "tres"), id: first.id }),
+    () => b.VSFiles.remove("photos", first.id),
+  ]) {
+    let once = true;
+    a.VSAuth.request = async (...args) => {
+      const response = await original(...args);
+      if (once) {
+        once = false;
+        await mutate();
+      }
+      return response;
+    };
+    await assert.rejects(a.VSBackup.snapshot(), /repite/);
+    await a.VSStorage.refresh();
+  }
+  a.VSAuth.request = async () => new Response("xxx");
+  await assert.rejects(a.VSBackup.snapshot(), /repite/);
+  a.VSAuth.request = original;
+  assert.equal(
+    await (await a.VSBackup.snapshot()).photos[0].blob.text(),
+    "dos",
+  );
+});
+
+// Load just the real UI handlers in a small DOM fixture.
+function loadHandlers(ctx, file, start, end) {
+  const src = require("node:fs").readFileSync(
+    require.resolve("../" + file + ".js"),
+    "utf8",
+  );
+  const from = src.indexOf(start),
+    to = src.indexOf(end, from);
+  assert.ok(from >= 0 && to > from);
+  require("node:vm").runInContext(src.slice(from, to), ctx);
+}
+test("P0.4 · dos notas, edición, cambio de estado y borrado en cola no revierten otros registros", async () => {
+  const env = setup(),
+    ctx = await backupSession(env, (await admin(env)).token),
+    s = ctx.VSStorage,
+    k = s.keys;
+  Object.assign(ctx, {
+    jobs: [],
+    notes: [],
+    KEY: k.trabajos,
+    NOTE_KEY: k.notas,
+    normalizeJobs: (j) => j,
+    VSUI: { confirm: async () => true, notice: assert.fail },
+    vidresReloadData() {},
+  });
+  loadHandlers(
+    ctx,
+    "app",
+    "async function saveNotes",
+    "async function changeMeasures",
+  );
+  loadHandlers(
+    ctx,
+    "app",
+    "window.vidresChangeJobStatus =",
+    "window.vidresSyncMilestones =",
+  );
+  await s.patchValues({
+    [k.trabajos]: [job, { ...job, id: "keep" }],
+    [k.mediciones]: [{ id: "M", trabajo: job.id, cantidad: 1 }],
+    [k.presupuestos]: [
+      {
+        id: "Q",
+        job: job.id,
+        client: "Test",
+        lines: [{ kind: "concept", description: "Otros", amount: 5 }],
+      },
+    ],
+  });
+  await ctx.VSFiles.put("photos", samplePhoto(job.id, "A"));
+  ctx.log.length = 0;
+  const add = (id) =>
+    ctx.saveNotes((list) =>
+      list.push({
+        id,
+        texto: id,
+        hecha: false,
+        cliente: "",
+        aviso: "",
+        parte: "",
+        creada: "2026-12-19",
+      }),
+    );
+  await Promise.all([
+    add("1"),
+    add("2"),
+    ctx.vidresChangeJobStatus("keep", "Medido"),
+    ctx.vidresDeleteJob(job.id),
+    s.updateValues((v) => {
+      v[k.trabajos].find((j) => j.id === "keep").cliente = "Otra edición";
+    }),
+  ]);
+  const state = s.values();
+  assert.deepEqual(
+    state[k.notas].map((n) => n.id),
+    ["1", "2"],
+  );
+  assert.equal(state[k.trabajos].length, 1);
+  assert.equal(state[k.trabajos][0].cliente, "Otra edición");
+  assert.equal(state[k.trabajos][0].historial[0].a, "Medido");
+  assert.equal(state[k.mediciones].length, 0);
+  assert.equal(state[k.presupuestos][0].job, "");
+  assert.equal((await ctx.VSFiles.all("photos")).length, 0);
+  assert.ok(ctx.log.every(([, url]) => url === "/api/state"));
+});
+test("P0.5 · recepción conserva literalmente el texto y las propiedades del control", () => {
+  const ctx = require("node:vm").createContext({
+    document: {
+      createElement: () => ({
+        append(child) {
+          this.child = child;
+        },
+        setAttribute(key, value) {
+          this[key] = value;
+        },
+      }),
+    },
+  });
+  loadHandlers(ctx, "operations", "function inputNode", "const input =");
+  const label = 'Cristal <prueba> "A" & B';
+  const node = ctx.inputNode('pieza "1"', label, "number", 2, {
+    max: 5,
+    required: "",
+  });
+  assert.equal(node.textContent, label);
+  assert.equal(node.child.name, 'pieza "1"');
+  assert.equal(node.child.defaultValue, "2");
+  assert.equal(node.child.max, 5);
+});
+test("P1.3 · aceptación vinculada opcional, destinos vigentes, historial y error del segundo guardado", async () => {
+  const env = setup(),
+    ctx = await backupSession(env, (await admin(env)).token),
+    s = ctx.VSStorage,
+    k = s.keys;
+  const notices = [],
+    select = {
+      replaceChildren(...list) {
+        this.list = list;
+      },
+    },
+    dialog = {
+      querySelector: () => select,
+      showModal() {},
+      addEventListener(_, close) {
+        dialog.returnValue = action;
+        select.value = "Medido";
+        close();
+      },
+    };
+  let action = "keep";
+  Object.assign(ctx, {
+    KEY: k.trabajos,
+    Q: k.presupuestos,
+    statuses: ["Aceptado", "Borrador"],
+    draft: null,
+    jobs: [],
+    normalizeJobs: (j) => j,
+    VSUI: { notice: (m) => notices.push(m) },
+    Option: class {
+      constructor(label, value) {
+        this.value = value;
+      }
+    },
+  });
+  ctx.document.querySelector = () => dialog;
+  loadHandlers(
+    ctx,
+    "app",
+    "window.vidresChangeJobStatus =",
+    "window.vidresDeleteJob =",
+  );
+  loadHandlers(
+    ctx,
+    "quotes",
+    "async function offerJobStatus",
+    "async function saveDraft",
+  );
+  loadHandlers(ctx, "quotes", "window.vidresQuoteUpdateStatus =", "})();");
+  await s.patchValues({
+    [k.trabajos]: [job],
+    [k.presupuestos]: [
+      {
+        id: "Q",
+        job: job.id,
+        client: "Test",
+        status: "Borrador",
+        lines: [{ kind: "concept", description: "Otros", amount: 5 }],
+      },
+    ],
+  });
+  const accept = () => ctx.vidresQuoteUpdateStatus("Q", "Aceptado");
+  await accept();
+  assert.equal(s.values()[k.trabajos][0].estado, "Pendiente");
+  assert.ok(!select.list.some((o) => o.value === "En producción"));
+  action = "change";
+  await ctx.vidresQuoteUpdateStatus("Q", "Borrador");
+  await accept();
+  await s.refresh();
+  assert.equal(s.values()[k.trabajos][0].historial[0].a, "Medido");
+  await ctx.vidresQuoteUpdateStatus("Q", "Borrador");
+  ctx.vidresChangeJobStatus = async () => {
+    throw Error("Sin red");
+  };
+  await accept();
+  await s.refresh();
+  assert.equal(s.values()[k.presupuestos][0].status, "Aceptado");
+  assert.match(notices[0], /aceptado y guardado.*Sin red/);
+  await ctx.offerJobStatus({ status: "Aceptado" }, "Borrador");
+  assert.equal(notices.length, 1);
+});
+test("P1.5 · matrícula con ceros, acentos y separadores en trabajos activos y archivados", async () => {
+  const env = setup(),
+    { VSMilestones: m } = await backupSession(env, (await admin(env)).token);
+  for (const archivadoEn of [null, "2026-12-19"]) {
+    const record = {
+      archivadoEn,
+      operativa: {
+        vidriosCortados: [{ matricula: "00-Áb.12" }, { matricula: 1 }],
+      },
+    };
+    assert.equal(m.matches(record, "job", "00AB12"), true);
+    assert.equal(m.matchingPieces(record, "0-áB").length, 1);
+    assert.equal(m.matches(record, "job", "000ab12"), false);
+
+    assert.equal(m.matchingPieces(record, "-").length, 0);
+  }
+});

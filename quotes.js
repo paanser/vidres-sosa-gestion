@@ -2838,6 +2838,40 @@
       ))
     );
   }
+  async function offerJobStatus(quote, previous) {
+    if (quote.status !== "Aceptado" || previous === "Aceptado" || !quote.job)
+      return;
+    try {
+      const job = VSStorage.read(VSStorage.keys.trabajos, []).find(
+        (j) => j.id === quote.job,
+      );
+      if (!job) throw Error("Expediente no encontrado");
+      const dialog = document.querySelector("#accepted-job");
+      dialog.querySelector("[data-current-job]").textContent =
+        job.id + " · " + VSUtils.jobStatusLabel(job.estado);
+      const select = dialog.querySelector("select");
+      select.replaceChildren(
+        new Option("Conservar estado actual", ""),
+        ...VSUtils.jobStatuses
+          .filter((s) => s !== job.estado)
+          .map((s) => new Option(VSUtils.jobStatusLabel(s), s)),
+      );
+      dialog.returnValue = "";
+      dialog.showModal();
+      await new Promise((resolve) =>
+        dialog.addEventListener("close", resolve, { once: true }),
+      );
+      if (dialog.returnValue === "change" && select.value)
+        await window.vidresChangeJobStatus(job.id, select.value);
+    } catch (error) {
+      VSUI.notice(
+        "Presupuesto aceptado y guardado. No se pudo actualizar el parte " +
+          quote.job +
+          ": " +
+          error.message,
+      );
+    }
+  }
   async function saveDraft() {
     fromForm();
     if (glassMode()) readQuickForm();
@@ -2883,8 +2917,7 @@
           draft.seguimiento ||
           addDays(draft.enviado, Number(config().followupDays) || 4);
       }
-      const i = list.findIndex((q) => q.id === draft.id),
-        copy = structuredClone(draft);
+      const copy = structuredClone(draft);
       for (const line of copy.lines) {
         if (line.kind !== "material" || !line.materialSnapshot) continue;
         for (const key of [
@@ -2896,17 +2929,18 @@
         ])
           if (line[key] != null && line[key] !== "") line[key] = num(line[key]);
       }
-      if (old?.hitos) copy.hitos = structuredClone(old.hitos);
-      if (i < 0) list.push(copy);
-      else list[i] = copy;
-      await VSStorage.write(Q, list);
-      if (
-        copy.status === "Aceptado" &&
-        old?.status !== "Aceptado" &&
-        copy.job &&
-        (await VSUI.confirm("¿Cambiar el trabajo vinculado a En producción?"))
-      )
-        await window.vidresChangeJobStatus?.(copy.job, "En producción");
+      let previous;
+      await VSStorage.updateValues((state) => {
+        const current = (state[Q] ??= []);
+        const index = current.findIndex((q) => q.id === copy.id);
+        if (index < 0 && old) throw Error("El presupuesto ya no existe");
+        const saved = current[index];
+        previous = saved?.status;
+        if (saved?.hitos) copy.hitos = structuredClone(saved.hitos);
+        if (index < 0) current.push(copy);
+        else current[index] = copy;
+      });
+      await offerJobStatus(copy, previous);
       if (glassMode()) editorMode = "full";
       editorOpen = true;
       sync();
@@ -3913,19 +3947,15 @@
     if (draft?.id === id) draft.seguimiento = date;
   };
   window.vidresQuoteUpdateStatus = async (id, status) => {
-    const list = quotes(),
-      quote = list.find((item) => item.id === id);
-    if (!quote || !statuses.includes(status)) return;
-    await VSStorage.write(
-      Q,
-      list.map((item) => (item.id === id ? { ...item, status } : item)),
-    );
+    if (!statuses.includes(status)) return;
+    let quote, previous;
+    await VSStorage.updateValues((state) => {
+      quote = state[Q]?.find((item) => item.id === id);
+      if (!quote) throw Error("Presupuesto no encontrado");
+      previous = quote.status;
+      quote.status = status;
+    });
     if (draft?.id === id) draft.status = status;
-    if (
-      status === "Aceptado" &&
-      quote.job &&
-      (await VSUI.confirm("¿Cambiar el trabajo vinculado a En producción?"))
-    )
-      await window.vidresChangeJobStatus?.(quote.job, "En producción");
+    await offerJobStatus(quote, previous);
   };
 })();

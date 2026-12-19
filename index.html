@@ -401,6 +401,15 @@
         <footer>Acceso privado · Los datos se guardan en el servidor.</footer>
       </main>
     </div>
+    <dialog id="accepted-job" aria-labelledby="accepted-title">
+      <form method="dialog">
+        <h2 id="accepted-title">Presupuesto aceptado y guardado</h2>
+        <p data-current-job></p>
+        <label>Estado del parte<select name="destination"></select></label>
+        <button value="keep">Conservar estado actual</button>
+        <button class="primary" value="change">Aplicar cambio</button>
+      </form>
+    </dialog>
     <dialog id="editor" aria-labelledby="formtitle">
       <form id="form">
         <div class="job-editor-header">
@@ -556,18 +565,7 @@
               placeholder="Ej. Sustituir vidrio de escaparate" /></label
           ><label>Responsable<select name="responsable"></select></label
           ><label>Fecha prevista<input name="fecha" type="date" /></label
-          ><label
-            >Estado<select name="estado">
-              <option>Pendiente</option>
-              <option>Medido</option>
-              <option>Presupuesto entregado</option>
-              <option>Para instalar</option>
-              <option value="Instalado pendiente de cobro">
-                Pendiente de facturar
-              </option>
-              <option>Finalizado</option>
-            </select></label
-          >
+          ><label>Estado<select name="estado"></select></label>
           <section class="job-extra-fields">
             <h3>Más datos del trabajo</h3>
             <label
@@ -1428,8 +1426,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261219-vidrios-cortados"></script>
-    <script src="pwa.js?v=20261219-vidrios-cortados"></script>
-    <script src="loader.js?v=20261219-vidrios-cortados"></script>
+    <script src="auth.js?v=20261219-auditoria-fase1"></script>
+    <script src="pwa.js?v=20261219-auditoria-fase1"></script>
+    <script src="loader.js?v=20261219-auditoria-fase1"></script>
   </body>
 </html>

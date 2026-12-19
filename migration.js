@@ -117,6 +117,42 @@
         )
           after.configuracion[key] = before.configuracion[key];
     }
+    const keepFiles = data.photos === undefined && data.documents === undefined;
+    if (
+      !keepFiles &&
+      (!Array.isArray(data.photos) || !Array.isArray(data.documents))
+    )
+      throw Error("Falta parte del inventario de archivos.");
+    const key = (kind, job, id) => JSON.stringify([kind, job, id]);
+    const replacements = new Map();
+    const jobs = new Set(after.trabajos.map((j) => j.id));
+    for (const kind of ["photos", "documents"])
+      for (const item of after[kind]) {
+        if (!jobs.has(item.trabajo))
+          throw Error("Archivo sin expediente en la copia: " + item.nombre);
+        replacements.set(key(kind, item.trabajo, item.id), item.id);
+      }
+    function remap(job) {
+      const cierre = job.operativa?.cierre;
+      if (!cierre?.fotos) return job;
+      const fotos = cierre.fotos.map((id) => {
+        const next = replacements.get(key("photos", job.id, id));
+        if (!next)
+          throw Error(
+            "Cierre de " +
+              job.id +
+              ": no se encuentra la foto " +
+              id +
+              ". Revisa la copia antes de importar.",
+          );
+        return next;
+      });
+      return {
+        ...job,
+        operativa: { ...job.operativa, cierre: { ...cierre, fotos } },
+      };
+    }
+    after.trabajos.forEach(remap);
     const current = new Map(before.trabajos.map((j) => [j.id, j])),
       conflicts = after.trabajos
         .filter(
@@ -152,7 +188,7 @@
       });
       const manifest = [];
       const status = document.querySelector("#migration-status");
-      for (const kind of ["photos", "documents"])
+      for (const kind of keepFiles ? [] : ["photos", "documents"])
         for (const item of after[kind]) {
           if (status)
             status.textContent =
@@ -165,14 +201,17 @@
           const record = await VSFiles.upload(kind, item, imp.id);
           if (record.sha256 !== hash || record.size !== item.blob.size)
             throw Error("No se pudo verificar el archivo " + item.nombre);
+          replacements.set(key(kind, item.trabajo, item.id), record.id);
           manifest.push(record);
         }
+      after.trabajos = after.trabajos.map(remap);
       const values = VSBackup.toValues(after);
       if (data.pedidosProveedores === undefined)
         delete values[VSBackup.keys.pedidosProveedores];
       await VSAuth.json("/admin/imports/" + imp.id, "POST", {
         values,
         files: manifest,
+        keepFiles,
       });
       alert(
         "Importación verificada y completada. Los datos locales originales se han conservado.",

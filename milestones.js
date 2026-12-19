@@ -69,6 +69,8 @@
   }
   function matches(record, kind, query, key, completion) {
     const date = record.fecha || record.date || "";
+    const plates = kind === "quote" ? matriculas(record.lines) : [];
+    const plateQuery = plates.length && matriculaKey(query);
     const text = [
       record.id,
       record.cliente,
@@ -78,12 +80,14 @@
       date.slice(0, 10).split("-").reverse().join("/"),
       record.estado,
       record.status,
-      ...(kind === "quote" ? matriculas(record.lines) : []),
+      ...plates,
       ...(kind === "job" ? jobMatriculas(record) : []),
     ].join(" ");
     return (
       (!query ||
         normalize(text).includes(normalize(query)) ||
+        (plateQuery &&
+          plates.some((plate) => matriculaKey(plate).includes(plateQuery))) ||
         (kind === "job" && matchingPieces(record, query).length > 0)) &&
       (!enabled ||
         !key ||

@@ -145,7 +145,7 @@ h2 {
   margin: 0 0 15px;
 }
 .muted {
-  color: #77867d;
+  color: #52645a;
   font-size: var(--vs-font-12);
   margin: 0;
 }
@@ -228,18 +228,6 @@ th {
   padding: 5px 9px;
   white-space: nowrap;
   font-size: var(--vs-font-12);
-}
-.pill.pendiente {
-  background: #ffe9e9;
-  color: #aa3030;
-}
-.pill.finalizado {
-  background: #dff5e7;
-  color: #126c3a;
-}
-.pill.medicion {
-  background: #e6f0ff;
-  color: #255aa1;
 }
 .edit {
   border: 0;
@@ -359,7 +347,7 @@ form label {
   border-color: var(--vs-error);
 }
 footer {
-  color: #819087;
+  color: #52645a;
   font-size: var(--vs-font-12);
   margin-top: 25px;
 }
@@ -695,18 +683,6 @@ footer {
   .cal-job {
     font-size: var(--vs-font-12);
   }
-}
-
-/* Estados: pendiente naranja, instalado verde */
-.pill.pendiente {
-  background: #fff0d6;
-  color: #a65300;
-  border: 1px solid #f4ca85;
-}
-.pill.finalizado {
-  background: #dff5e7;
-  color: #126c3a;
-  border: 1px solid #a6dcb9;
 }
 
 /* Presupuestador: escritorio y móvil */
@@ -5253,7 +5229,8 @@ html {
   background: #f0f7ff;
 }
 .quote-saved-table .quote-saved-number {
-  min-height: 0;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0;
   border: 0;
   border-radius: 2px;
@@ -5402,14 +5379,32 @@ html {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.quote-saved-location {
+#content .quote-saved-location {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  user-select: text;
   display: block;
   white-space: normal;
   overflow-wrap: anywhere;
   font-weight: 600;
 }
-.quote-saved-location-inline {
-  display: inline;
+.quote-saved-location:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+#content .quote-saved-location-inline {
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
   white-space: inherit;
   font-weight: inherit;
 }
@@ -5450,7 +5445,14 @@ html {
   padding: 6px 10px;
   font-size: var(--vs-font-12);
 }
+.quote-card-actions [data-load] {
+  min-height: 44px;
+  background: var(--vs-primary, #176340);
+  color: white;
+}
+.quote-card-actions [data-delete-quote],
 .quote-saved-actions [data-delete-quote] {
+  margin-inline-start: auto;
   color: #b91c1c;
 }
 #quote-search-empty {
@@ -5461,9 +5463,7 @@ html {
     padding-top: 11px;
     padding-bottom: 11px;
   }
-  .quote-saved-table .quote-saved-number {
-    min-height: 24px;
-  }
+
   .quote-saved-detail {
     padding-right: 48px;
   }
@@ -5521,7 +5521,7 @@ html {
   .quote-saved-table .quote-saved-detail {
     display: contents;
   }
-  .quote-saved-table .quote-saved-location {
+  #content .quote-saved-table .quote-saved-location {
     grid-area: 1 / 1 / 2 / 4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -5565,7 +5565,6 @@ html {
   }
   #content .quote-saved-table .quote-saved-number {
     font-size: inherit;
-    min-height: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -6774,26 +6773,33 @@ dialog.home-personalization {
 select[name="estado"]:has(option:checked[value="Pendiente"]) {
   background: var(--vs-warning-surface);
   color: var(--vs-warning);
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
 }
+.pill.medicion,
 .pill.medido {
   background: var(--vs-info-surface);
   color: var(--vs-info);
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
 }
 .pill.presupuesto-entregado {
   background: var(--vs-status-production-surface);
   color: var(--vs-status-production);
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
 }
 .pill.para-instalar {
   background: var(--vs-status-finished-surface);
   color: var(--vs-status-finished);
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
 }
 .pill.cobro {
   background: var(--vs-status-rejected-surface);
   color: var(--vs-status-rejected);
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
 }
 .pill.finalizado {
   background: var(--vs-status-archived-surface);
   color: var(--vs-status-archived);
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
 }
 .job-status-select select {
   background: transparent;

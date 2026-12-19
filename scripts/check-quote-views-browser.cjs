@@ -33,7 +33,15 @@ module.exports = async (page, context, root) => {
               : {}),
             lines:
               i === 1
-                ? [{ tariff: "mapfre-2026-A2T", w: 60, h: 60, qty: 1 }]
+                ? [
+                    {
+                      matricula: "AB-123",
+                      tariff: "mapfre-2026-A2T",
+                      w: 60,
+                      h: 60,
+                      qty: 1,
+                    },
+                  ]
                 : i === 3
                   ? [{ w: 60, h: 60, qty: 1, price: 100 }]
                   : [
@@ -145,7 +153,24 @@ module.exports = async (page, context, root) => {
     ),
   );
   await row.locator(".quote-saved-options summary").click();
-  await row.locator(".quote-saved-location").click();
+  const location = row.locator("button.quote-saved-location");
+  assert.ok(
+    await location.evaluate((button) => {
+      const rect = button.getBoundingClientRect();
+      const menu = button
+        .closest("tr")
+        .querySelector("summary")
+        .getBoundingClientRect();
+      return rect.height >= 44 && rect.width >= 44 && rect.right <= menu.left;
+    }),
+  );
+  for (const key of ["Enter", "Space"]) {
+    await location.press(key);
+    await page.locator(".quote-editor").waitFor();
+    await page.locator("#quote-close").click();
+    await page.locator(".quote-editor").waitFor({ state: "hidden" });
+  }
+  await location.click();
   await page.locator(".quote-editor").waitFor();
   assert.equal(
     await page.locator("#quote-client").inputValue(),
@@ -255,12 +280,34 @@ module.exports = async (page, context, root) => {
     await page.locator("[data-section-view]").selectOption(view);
     await page.locator("[data-section-close]").click();
   };
+  let cardActions;
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const view of ["cards", "compact"]) {
       await choose(view);
       assert.equal(await page.locator("[data-saved-quote]:visible").count(), 4);
       const linked = page.locator('[data-saved-quote="VISTA-2"]');
+      const buttons = await linked
+        .locator(
+          "button[data-load], .quote-saved-actions button, .quote-card-actions button",
+        )
+        .evaluateAll((nodes) =>
+          nodes.map((node) => Object.keys(node.dataset)[0]),
+        );
+      assert.ok(buttons.includes("editQuote"));
+      assert.equal(
+        buttons.filter((key) => key !== "load").at(-1),
+        "deleteQuote",
+      );
+      if (view === "cards") cardActions = buttons;
+      else assert.deepEqual(buttons.sort(), cardActions.toSorted());
+      for (const plate of ["AB-123", "AB 123", "AB123"]) {
+        await page.locator("#quote-search").fill(plate);
+        assert.equal(
+          await page.locator('[data-saved-quote="VISTA-10"]:visible').count(),
+          1,
+        );
+      }
       assert.match(
         await linked.textContent(),
         /Cliente de vistas · Edificio Ámbar · Hab\. 204/,

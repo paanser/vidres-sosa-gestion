@@ -3028,14 +3028,19 @@
   window.vidresQuoteRender = sync;
   window.vidresQuoteClick = async (e) => {
     const b = e.target.closest("button");
-    if (!b) return openSavedQuoteDetail(e);
+    const detail = e.target.closest(".quote-saved-detail[data-load]");
+    if (detail && !e.target.closest("details, summary")) {
+      if (e.detail && window.getSelection()?.toString()) return;
+      return openSavedQuote(detail.dataset.load);
+    }
+    if (!b) return;
     if (b.id === "quote-cut-sheet") {
       if (glassMode()) readQuickForm();
       else fromForm();
       return VSCutSheet.openFromQuote(draft, glassName);
     }
     if (b.dataset.cutQuote) {
-      const q = quotes().find((q) => q.id === b.dataset.cutQuote);
+      const q = quotes().find((q) => String(q.id) === b.dataset.cutQuote);
       if (q) VSCutSheet.openFromQuote(q, glassName);
       return;
     }
@@ -3154,7 +3159,9 @@
         fromForm();
         if (await valid(true)) openQuoteMessage(draft);
       } else if (b.dataset.whatsapp) {
-        const quote = quotes().find((item) => item.id === b.dataset.whatsapp);
+        const quote = quotes().find(
+          (item) => String(item.id) === b.dataset.whatsapp,
+        );
         if (quote) openQuoteMessage(quote);
       } else if (b.id === "quote-add") {
         fromForm();
@@ -3264,31 +3271,25 @@
       } else if (b.id === "quote-pdf") await printQuote();
       else if (b.id === "quote-pdf-internal") await printQuote(true);
       else if (b.dataset.load || b.dataset.editQuote) {
-        if (await discard()) {
-          setEditor(
-            structuredClone(
-              quotes().find(
-                (q) => q.id === (b.dataset.editQuote || b.dataset.load),
-              ),
-            ),
-          );
-          sync();
-          if (b.dataset.editQuote)
-            document.querySelector("#quote-lines-title").focus();
-        }
+        await openSavedQuote(
+          b.dataset.editQuote || b.dataset.load,
+          Boolean(b.dataset.editQuote),
+        );
       } else if (b.dataset.deleteQuote) {
         if (await VSUI.confirm("¿Eliminar definitivamente este presupuesto?")) {
           await VSStorage.write(
             Q,
-            quotes().filter((q) => q.id !== b.dataset.deleteQuote),
+            quotes().filter((q) => String(q.id) !== b.dataset.deleteQuote),
           );
-          if (draft?.id === b.dataset.deleteQuote) setEditor(null);
+          if (String(draft?.id) === b.dataset.deleteQuote) setEditor(null);
           sync();
         }
       } else if (b.dataset.duplicate) {
         if (await discard()) {
           setEditor(
-            structuredClone(quotes().find((q) => q.id === b.dataset.duplicate)),
+            structuredClone(
+              quotes().find((q) => String(q.id) === b.dataset.duplicate),
+            ),
           );
           const c = config();
           draft.pricing = {
@@ -3309,21 +3310,13 @@
       VSUI.notice(error.message);
     }
   };
-  async function openSavedQuoteDetail(e) {
-    const detail = e.target.closest(".quote-saved-detail[data-load]");
-    if (
-      !detail ||
-      e.target.closest("details, summary") ||
-      window.getSelection()?.toString()
-    )
-      return;
-    const quote = quotes().find((item) => item.id === detail.dataset.load);
-    if (quote && (await discard())) {
-      setEditor(structuredClone(quote));
-      sync();
-    }
+  async function openSavedQuote(id, focusLines = false) {
+    const quote = quotes().find((item) => String(item.id) === id);
+    if (!quote || !(await discard())) return;
+    setEditor(structuredClone(quote));
+    sync();
+    if (focusLines) document.querySelector("#quote-lines-title")?.focus();
   }
-  window.vidresQuoteDoubleClick = openSavedQuoteDetail;
   window.vidresQuoteChange = async (e) => {
     if (e.target.matches("[data-aluminum-upload]")) {
       const input = e.target,

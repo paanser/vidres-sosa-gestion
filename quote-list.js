@@ -18,6 +18,9 @@
           q.job && window.vidresGetJobs?.().find((job) => job.id === q.job),
         );
       }
+      function savedActions(q) {
+        return `<button type="button" data-edit-quote="${esc(q.id)}">Editar partidas</button><button type="button" data-cut-quote="${esc(q.id)}">Hoja de corte</button><button type="button" data-order-quote="${esc(q.id)}">Pedir material</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button>`;
+      }
       function savedQuoteRow(q) {
         const profit = profitInfo(q),
           status = q.status || "Borrador",
@@ -66,7 +69,7 @@
           }),
           detail = [label, description].filter(Boolean).join(" / ");
         return `<tr class="quote-saved" data-saved-quote="${esc(q.id)}">
-      <td class="quote-saved-client"><div class="quote-saved-detail" data-load="${esc(q.id)}" title="${esc(detail)}"><span class="quote-saved-location${reference ? "" : " quote-saved-location-inline"}">${esc(label)}</span>${description ? `<span class="quote-saved-summary">${reference ? "" : '<span class="quote-saved-sep"> / </span>'}${esc(description)}</span>` : ""}</div><details class="quote-saved-options"><summary aria-label="Opciones del presupuesto ${esc(q.id)}" title="Opciones del presupuesto">···</summary><div class="quote-saved-actions"><div><button type="button" data-edit-quote="${esc(q.id)}">Editar partidas</button><button type="button" data-cut-quote="${esc(q.id)}">Hoja de corte</button><button type="button" data-order-quote="${esc(q.id)}">Pedir material</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></div></details></td>
+      <td class="quote-saved-client"><div class="quote-saved-detail" data-load="${esc(q.id)}" title="${esc(detail)}"><button type="button" aria-label="Abrir presupuesto ${esc(q.id)} ? ${esc(label)}" class="quote-saved-location${reference ? "" : " quote-saved-location-inline"}">${esc(label)}</button>${description ? `<span class="quote-saved-summary">${reference ? "" : '<span class="quote-saved-sep"> / </span>'}${esc(description)}</span>` : ""}</div><details class="quote-saved-options"><summary aria-label="Opciones del presupuesto ${esc(q.id)}" title="Opciones del presupuesto">···</summary><div class="quote-saved-actions"><div>${savedActions(q)}</div></div></details></td>
       <td class="quote-saved-state"><span class="quote-state-icon quote-state-${state[0]}" role="img" aria-label="${esc(state[1])}" title="${esc(state[1])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/>${state[2]}</svg></span></td>
       <td class="quote-saved-number-cell"><button type="button" class="quote-saved-number" data-load="${esc(q.id)}" aria-label="Abrir presupuesto ${esc(q.id)}">${esc(q.id)}</button></td>
       <td class="quote-saved-date">${esc(dateText)}</td>
@@ -90,7 +93,7 @@
         const sorted = [...list].sort(
           (a, b) =>
             (b.date || "").localeCompare(a.date || "") ||
-            b.id.localeCompare(a.id, "es", { numeric: true }),
+            String(b.id).localeCompare(String(a.id), "es", { numeric: true }),
         );
         const content =
           view === "cards"
@@ -101,7 +104,7 @@
                     cliente: q.client,
                     referencia: quoteReference(q),
                   });
-                  return `<article class="quote-saved-card" data-saved-quote="${esc(q.id)}"><div><span>${esc(q.id)} · ${esc(label)} · ${esc(q.status || "Borrador")} · Total: ${amount(profit.totals?.total)}</span><div>${VSQuoteDocuments.profitBadge(profit)}</div></div><div class="quote-card-actions"><button type="button" data-load="${esc(q.id)}">Abrir</button><button type="button" data-cut-quote="${esc(q.id)}">Hoja de corte</button><button type="button" data-order-quote="${esc(q.id)}">Pedir material</button><button type="button" data-whatsapp="${esc(q.id)}">WhatsApp</button>${window.VSFacturaDirecta?.button(q.id) || ""}<button type="button" data-duplicate="${esc(q.id)}">Duplicar</button><button type="button" data-delete-quote="${esc(q.id)}">Eliminar</button></div></article>`;
+                  return `<article class="quote-saved-card" data-saved-quote="${esc(q.id)}"><div><span>${esc(q.id)} · ${esc(label)} · ${esc(q.status || "Borrador")} · Total: ${amount(profit.totals?.total)}</span><div>${VSQuoteDocuments.profitBadge(profit)}</div></div><div class="quote-card-actions"><button type="button" data-load="${esc(q.id)}">Abrir</button>${savedActions(q)}</div></article>`;
                 })
                 .join("")}</div>`
             : savedQuotesTable(sorted);
@@ -114,18 +117,22 @@
         filterSavedQuotes();
       }
       function filterSavedQuotes() {
-        const list = quotes();
+        const byId = new Map();
+        for (const q of quotes()) {
+          const id = String(q.id);
+          if (!byId.has(id)) byId.set(id, q);
+        }
+        const query = quoteSearch.replace(
+          /^(\d{2})-(\d{2})-(\d{4})$/,
+          "$3-$2-$1",
+        );
         let visible = 0;
         document.querySelectorAll("[data-saved-quote]").forEach((article) => {
-          const q = list.find((q) => q.id === article.dataset.savedQuote);
+          const q = byId.get(article.dataset.savedQuote);
           article.hidden =
             !q ||
             (awaitingReply && !isAwaitingReply(q)) ||
-            !VSMilestones.matches(
-              q,
-              "quote",
-              quoteSearch.replace(/^(\d{2})-(\d{2})-(\d{4})$/, "$3-$2-$1"),
-            );
+            !VSMilestones.matches(q, "quote", query);
           if (!article.hidden) visible++;
         });
         const empty = document.querySelector("#quote-search-empty");

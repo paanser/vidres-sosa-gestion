@@ -1557,6 +1557,19 @@ textarea:focus {
   margin: 0;
   color: #183a27;
 }
+.job-location {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--vs-space-4);
+  margin-top: calc(-1 * var(--vs-space-4));
+  color: var(--vs-muted);
+  font-size: calc(var(--vs-font-14) * var(--vs-reading-scale));
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.job-location > .vs-icon {
+  margin-top: 0.1em;
+}
 .job-ref-label,
 .exp-subtitle {
   color: var(--vs-muted);

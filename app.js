@@ -273,8 +273,12 @@ window.vidresAppReady = (async () => {
     return (
       '<div class="job-cards">' +
       items
-        .map(
-          (j) =>
+        .map((j) => {
+          const location = [j.direccion, j.poblacion]
+            .map((value) => String(value || "").trim())
+            .filter(Boolean)
+            .join(" · ");
+          return (
             '<article class="job-card"><div class="job-card-top"><span class="job-ref">' +
             esc(j.id) +
             "</span>" +
@@ -282,6 +286,9 @@ window.vidresAppReady = (async () => {
             "</div><h3>" +
             esc(j.cliente) +
             "</h3>" +
+            (location
+              ? `<div class="job-location">${VSUtils.icon("ubicacion")}<span>${esc(location)}</span></div>`
+              : "") +
             (VSUtils.jobReference(j)
               ? `<div class="job-ref-label">${esc(VSUtils.jobReference(j))}</div>`
               : "") +
@@ -333,8 +340,9 @@ window.vidresAppReady = (async () => {
                 esc(j.id) +
                 '">Reabrir expediente</button>'
               : "") +
-            "</article>",
-        )
+            "</article>"
+          );
+        })
         .join("") +
       "</div>"
     );

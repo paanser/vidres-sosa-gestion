@@ -1,19 +1,23 @@
 "use strict";
 (() => {
-  const keys = {
-    trabajos: "vidres-sosa-demo-v01",
-    clientes: "vidres-clientes-v1",
-    proveedores: "vidres-proveedores-v1",
-    pedidosProveedores: "vs-supplier-orders-v1",
-    presupuestos: "vs-quote-prototype-v1",
-    tarifas: "vs-tariffs-prototype-v1",
-    preciosMateriales: "vs-material-prices-v1",
-    configuracion: "vs-config-v1",
-    numeracion: "vs-quote-sequence-v1",
-    notas: "vidres-notas-v1",
-    plantillas: "vidres-plantillas-v1",
-    catalogo: "vs-pdf-catalog-v1",
-  };
+  // Lista cerrada. Las mediciones se leen mediante su API específica.
+  const exported = [
+    "trabajos",
+    "clientes",
+    "proveedores",
+    "pedidosProveedores",
+    "presupuestos",
+    "tarifas",
+    "preciosMateriales",
+    "configuracion",
+    "numeracion",
+    "notas",
+    "plantillas",
+    "catalogo",
+  ];
+  const keys = Object.freeze(
+    Object.fromEntries(exported.map((name) => [name, VSStorage.keys[name]])),
+  );
   const stamp = "vidres-last-backup-v1",
     start = "vidres-backup-start-v1";
   if (!VSStorage.local.getItem(start))

@@ -71,7 +71,9 @@ function loadAsset(element, start, label) {
   // Download public assets together while the session is being checked.
   // Execution and private data requests still wait for authentication.
   const assetsReady = (async () => {
-    let version = "local";
+    const startup = document.currentScript?.src;
+    let version =
+      (startup && new URL(startup).searchParams.get("v")) || "local";
     const controller = new AbortController();
     try {
       const release = fetch("version.json", {

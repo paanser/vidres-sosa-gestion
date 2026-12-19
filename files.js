@@ -256,27 +256,13 @@
     });
   }
   function scanMeasureInk(rgba, width, height) {
-    const stride = width + 1;
-    const sat = new Float64Array(stride * (height + 1));
-    const effs = new Float64Array(width * height);
     const chromas = new Float64Array(width * height);
-    for (let y = 0; y < height; y++) {
-      let rowSum = 0;
-      for (let x = 0; x < width; x++) {
-        const p = y * width + x;
-        const i = p * 4;
-        const r = rgba[i],
-          g = rgba[i + 1],
-          b = rgba[i + 2];
-        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-        const eff = Math.max(0, lum - chroma * 0.35);
-        chromas[p] = chroma;
-        effs[p] = eff;
-        rowSum += eff;
-        sat[(y + 1) * stride + (x + 1)] = sat[y * stride + (x + 1)] + rowSum;
-      }
-    }
+    const { stride, effs, sat } = VSUtils.inkSamples(
+      rgba,
+      width,
+      height,
+      chromas,
+    );
     const radius = Math.max(12, Math.round(Math.min(width, height) / 32));
     for (let y = 0; y < height; y++) {
       const y0 = Math.max(0, y - radius);

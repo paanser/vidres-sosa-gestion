@@ -2772,6 +2772,7 @@ async function checkManualNotice(page, context, full) {
   assert.equal(await page.locator(".ai-usage").isVisible(), false);
   await page.locator("[data-tool-go=herramientas]").click();
   await page.locator("[data-tool-go=usuarios]").click();
+  await page.locator(".users-panel").waitFor();
   await page
     .getByRole("button", { name: "← Volver a Herramientas", exact: true })
     .click();
@@ -2781,6 +2782,7 @@ async function checkManualNotice(page, context, full) {
       .getAttribute("aria-current"),
     "page",
   );
+  assert.equal(await page.locator("#title").textContent(), "Herramientas");
   await page.locator('[data-tool-go="consultor"]').click();
   await page
     .getByRole("button", { name: "Tarifa · Todas las tarifas" })

@@ -2291,13 +2291,17 @@
     }
     if (e.target.hasAttribute("data-exp-measure-photo")) {
       const files = [...e.target.files];
+      if (!files.length) return;
       if (files.length > 12) {
         VSUI.notice("Añade un máximo de 12 fotos por operación.");
         return;
       }
       for (const file of files) {
-        if (!file.type.startsWith("image/") || file.size > 20_000_000) {
-          VSUI.notice("Archivo no admitido: " + file.name);
+        const reason = VSUtils.photoRejection(file);
+        if (reason) {
+          VSUI.notice(
+            "Archivo no admitido: " + file.name + " (" + reason + ")",
+          );
           continue;
         }
         try {
@@ -2347,13 +2351,15 @@
     if (e.target.id !== "exp-files") return;
     const photoJobId = current;
     const files = [...e.target.files];
+    if (!files.length) return;
     if (files.length > 12) {
       VSUI.notice("Añade un máximo de 12 fotos por operación.");
       return;
     }
     for (const file of files) {
-      if (!file.type.startsWith("image/") || file.size > 20_000_000) {
-        VSUI.notice("Archivo no admitido: " + file.name);
+      const reason = VSUtils.photoRejection(file);
+      if (reason) {
+        VSUI.notice("Archivo no admitido: " + file.name + " (" + reason + ")");
         continue;
       }
       try {

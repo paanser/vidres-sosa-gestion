@@ -10,7 +10,7 @@
     returnToJob = null,
     uploadingDrawing = false;
   const glassMode = () => editorMode === "glass",
-    compactMode = () => editorMode === "aluminum";
+    aluminumEditorActive = () => editorMode === "aluminum";
   let compactLine,
     compactPanels = {},
     compactOptions = new WeakSet(),
@@ -895,7 +895,7 @@
   function modeSwitchHtml() {
     return `<div class="quote-mode-switch" role="group" aria-label="Modo de edición del presupuesto">
       <button type="button" id="quote-mode-quick" aria-pressed="${glassMode()}">Vidrio</button>
-      <button type="button" id="quote-mode-aluminum" aria-pressed="${compactMode()}">Aluminio + Vidrio</button>
+      <button type="button" id="quote-mode-aluminum" aria-pressed="${aluminumEditorActive()}">Aluminio + Vidrio</button>
       <button type="button" id="quote-mode-full" aria-pressed="${editorMode === "full"}">Completo</button>
     </div>`;
   }
@@ -1093,17 +1093,17 @@
       field.setSelectionRange(focus.start, focus.end);
   }
   let pricingOpen = true;
+  function mountSavedList() {
+    document.querySelector("#content").innerHTML = toolbar() + savedPanel();
+    initSavedFilters(quotes());
+  }
   function sync() {
     if (window.vidresQuotePage !== "presupuestos") return;
     if (glassMode()) {
       quickSync();
       return;
     }
-    if (!editorOpen) {
-      document.querySelector("#content").innerHTML = toolbar() + savedPanel();
-      initSavedFilters(quotes());
-      return;
-    }
+    if (!editorOpen) return mountSavedList();
     if (!draft) draft = fresh();
     draft.lines.forEach(fillThickness);
     const list = quotes(),
@@ -1111,12 +1111,12 @@
       breakdown = details(draft),
       firstGlass = draft.lines.findIndex((line) => !isNonGlass(line)),
       measures = measurePanel(jobs.find((job) => job.id === draft.job));
-    const compactFocus = compactMode() ? rememberCompactFocus() : null;
+    const compactFocus = aluminumEditorActive() ? rememberCompactFocus() : null;
     rememberCompactPanels();
     const previousMeasures = document.querySelector("#quote-measures");
     const previousPricing = document.querySelector("#quote-pricing-panel");
     if (previousPricing) pricingOpen = previousPricing.open;
-    if (compactMode())
+    if (aluminumEditorActive())
       document.querySelector("#content").innerHTML =
         toolbar() + compactEditor(jobs, breakdown, measures);
     else
@@ -1137,9 +1137,9 @@
         pricingOpen = pricingPanel.open;
       });
     }
-    if (!compactMode()) initSavedFilters(list);
+    if (!aluminumEditorActive()) initSavedFilters(list);
     initMeasures();
-    if (compactMode()) {
+    if (aluminumEditorActive()) {
       for (const panel of document.querySelectorAll("[data-compact-options]")) {
         const line = draft.lines[Number(panel.dataset.compactOptions)];
         panel.open = compactOptions.has(line);
@@ -2064,9 +2064,9 @@
         : [],
     );
     return `<div class="quote-aluminum-links">
-      <button type="button" data-add-aluminum-glass="${index}">${compactMode() ? "+ Otro vidrio" : "Añadir vidrio a esta partida"}</button>
+      <button type="button" data-add-aluminum-glass="${index}">${aluminumEditorActive() ? "+ Otro vidrio" : "Añadir vidrio a esta partida"}</button>
       ${candidates.length ? `<div class="quote-aluminum-link-picker"><label>Vidrio existente<select data-aluminum-glass-picker><option value="">Selecciona un vidrio</option>${candidates.join("")}</select></label><button type="button" data-link-aluminum-glass="${index}">Vincular vidrio</button></div>` : ""}
-      ${compactMode() ? "" : `<small>${esc(aluminumMapfreWarning)}</small>${group ? `<strong data-aluminum-total>Total integrado sin IVA: ${money(group.customerSale)}</strong><small>El precio del grupo incluye los conceptos adicionales y el recargo energético de sus vidrios.</small>` : ""}`}
+      ${aluminumEditorActive() ? "" : `<small>${esc(aluminumMapfreWarning)}</small>${group ? `<strong data-aluminum-total>Total integrado sin IVA: ${money(group.customerSale)}</strong><small>El precio del grupo incluye los conceptos adicionales y el recargo energético de sus vidrios.</small>` : ""}`}
     </div>`;
   }
   function chooseAluminumRemoval(count) {
@@ -2096,7 +2096,7 @@
     });
   }
   function editLinkedGlass(line) {
-    if (compactMode())
+    if (aluminumEditorActive())
       compactLine =
         draft.lines.find(
           (item) =>
@@ -2222,7 +2222,7 @@
   }
   function row(l, i, a, measuresPanel, group, projection) {
     if (l.kind === "aluminum") {
-      const compact = compactMode();
+      const compact = aluminumEditorActive();
       const sale = `<div class="quote-aluminum-result">${aluminumSaleText(a.sale)}</div>`;
       return `<div class="quote-line quote-aluminum" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · Aluminio con dibujo</strong><button type="button" data-remove="${i}">Eliminar</button></div>
       ${compact ? "" : "<p>El dibujo recortado se muestra en el PDF del cliente. Sube el dibujo sin precios ni datos de fábrica.</p>"}
@@ -2248,7 +2248,7 @@
       return `<div class="quote-line" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · MAPFRE</strong><button type="button" data-remove="${i}">Eliminar</button></div>${measuresPanel}${mapfreFields(l)}<div class="quote-result">${mapfreLineResult(a.mapfre)}</div></div>`;
     }
     const result = `<div class="quote-result">${lineResult(a, l)}</div>`;
-    const options = compactMode()
+    const options = aluminumEditorActive()
       ? glassTariffFields(l, provider) +
         `<details data-compact-options="${i}" class="quote-measures"><summary>Más opciones</summary><div class="quote-measures-body">${glassOptions(l, i, provider)}${result}</div></details>`
       : doubleFields(l, provider) +
@@ -2259,8 +2259,9 @@
   }
   function aluminumSaleText(sale) {
     return (
-      (compactMode() ? "Venta sin IVA: " : "Venta del aluminio sin IVA: ") +
-      money(sale)
+      (aluminumEditorActive()
+        ? "Venta sin IVA: "
+        : "Venta del aluminio sin IVA: ") + money(sale)
     );
   }
   function lineResult(c, line) {
@@ -2338,7 +2339,7 @@
       draft.pricing.vat = num(vat.value);
     document.querySelectorAll(".quote-line").forEach((el) => {
       if (
-        compactMode() &&
+        aluminumEditorActive() &&
         el.closest("[data-compact-advanced], .quote-compact-card-body[hidden]")
       )
         return;
@@ -2408,7 +2409,11 @@
         (x) => x.dataset.edge,
       );
     });
-    if (!compactMode() && !keepMargin && JSON.stringify(draft) !== previous) {
+    if (
+      !aluminumEditorActive() &&
+      !keepMargin &&
+      JSON.stringify(draft) !== previous
+    ) {
       draft.pricing.marginMode = "cost";
       draft.pricing.marginScope = "glass";
     }
@@ -2770,7 +2775,7 @@
       const fields = [
         ...root.querySelectorAll("input, textarea, select, h3"),
       ].filter((field) => errors.has(field));
-      if (compactMode()) {
+      if (aluminumEditorActive()) {
         const first = fields[0];
         if (first.closest("[data-compact-advanced]")) {
           switchEditorMode("full");
@@ -3166,7 +3171,7 @@
         fromForm();
         const line = emptyLine();
         draft.lines.push(line);
-        if (compactMode()) editLinkedGlass(line);
+        if (aluminumEditorActive()) editLinkedGlass(line);
         else sync();
       } else if (b.id === "quote-add-aluminum") {
         fromForm();
@@ -3179,9 +3184,9 @@
         };
         draft.lines.push(line);
         dropEmptyGlass();
-        if (compactMode()) compactLine = line;
+        if (aluminumEditorActive()) compactLine = line;
         sync();
-        if (compactMode())
+        if (aluminumEditorActive())
           document
             .querySelector(
               `.quote-line[data-line="${draft.lines.indexOf(line)}"] [data-field="description"]`,
@@ -3238,10 +3243,10 @@
           laborInputMode: "amount",
         });
         dropEmptyGlass();
-        if (compactMode())
+        if (aluminumEditorActive())
           document.querySelector("#quote-compact-labor").open = true;
         sync();
-        if (compactMode())
+        if (aluminumEditorActive())
           document
             .querySelector(
               "#quote-compact-labor .quote-concept:last-of-type [data-field=description]",
@@ -3612,7 +3617,7 @@
         if (l.edgeMode === "tariff") l.edgePrice = edgeTariff(l)?.edge ?? "";
       }
       if (
-        compactMode() &&
+        aluminumEditorActive() &&
         e.target.dataset.field === "glass" &&
         !wasTariff &&
         !t
@@ -3737,7 +3742,7 @@
         );
     });
     const host = document.querySelector(".quote-total-breakdown");
-    if (compactMode()) {
+    if (aluminumEditorActive()) {
       document.querySelector("[data-compact-client-summary]").innerHTML =
         compactClientSummary();
       document.querySelector("[data-compact-labor-summary]").textContent =
@@ -3749,7 +3754,7 @@
       }
     }
     if (host)
-      host.innerHTML = compactMode()
+      host.innerHTML = aluminumEditorActive()
         ? compactTotals(breakdown)
         : totalResult(breakdown);
   };

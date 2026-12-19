@@ -292,7 +292,45 @@
       ? ""
       : "cantidad";
   }
+  function photoRejection(file) {
+    if (!file?.type?.startsWith("image/")) return "no es una imagen";
+    if (file.size > 20_000_000) return "supera los 20 MB";
+    return null;
+  }
+  // Solo la luminosidad corregida y la suma integral son comunes.
+  // El escáner conserva el color y la vectorización usa su propio radio y umbrales.
+  function inkSamples(rgba, width, height, chromas) {
+    const total = width * height;
+    const effs = new Float64Array(total);
+    const stride = width + 1;
+    const sat = new Float64Array(stride * (height + 1));
+
+    for (let y = 0; y < height; y++) {
+      let rowSum = 0;
+      const rowOffset = y * width;
+      const satRow = (y + 1) * stride;
+      const prevSatRow = y * stride;
+      for (let x = 0; x < width; x++) {
+        const p = rowOffset + x;
+        const i = p * 4;
+        const r = rgba[i];
+        const g = rgba[i + 1];
+        const b = rgba[i + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+        const eff = Math.max(0, lum - chroma * 0.35);
+        if (chromas) chromas[p] = chroma;
+        effs[p] = eff;
+        rowSum += eff;
+        sat[satRow + x + 1] = sat[prevSatRow + x + 1] + rowSum;
+      }
+    }
+
+    return { stride, effs, sat };
+  }
   const api = {
+    photoRejection,
+    inkSamples,
     measurementError,
     jobStatuses: Object.freeze([
       "Pendiente",

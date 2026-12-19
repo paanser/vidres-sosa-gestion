@@ -730,7 +730,7 @@ window.vidresAppReady = (async () => {
     },
   };
   function customizeSection(mountView) {
-    const layout = layouts[page];
+    const layout = routes[page]?.layout;
     if (!layout || !VSAuth.user) return;
     const host = $("#content");
     const results = host.querySelector(layout.results);
@@ -848,287 +848,152 @@ window.vidresAppReady = (async () => {
     };
     apply();
   }
-  window.vidresCustomizeQuotes = customizeSection;
-  function render() {
-    window.vidresQuotePage = page;
-    const advancedFiltersOpen = $(".advanced-work-filters")?.open ?? false;
-    if (usagePanel) {
-      document.querySelector("main").appendChild(usagePanel);
-      usagePanel.hidden = true;
-    }
-    const mainPage =
-      isSettingsPage(page) ||
-      ["herramientas", "consultor", "mediciones", "hoja-corte"].includes(page)
-        ? "ajustes"
-        : page;
-    document
-      .querySelectorAll("#nav [data-page], .header-actions [data-page]")
-      .forEach((b) => {
-        b.classList.toggle("active", b.dataset.page === mainPage);
-        if (b.dataset.page === mainPage) b.setAttribute("aria-current", "page");
-        else b.removeAttribute("aria-current");
-      });
-    const names = {
-      inicio: "Inicio",
-      trabajos:
-        jobScope === "todos"
-          ? "Todos los trabajos"
-          : jobScope === "archivo"
-            ? "Archivo de trabajos"
+
+  function homeHtml() {
+    return (
+      '<div class="home-switch" role="group" aria-label="Vista de Inicio">' +
+      '<button type="button" data-home-view="dashboard" class="' +
+      (homeView === "dashboard" ? "chosen" : "") +
+      '" aria-pressed="' +
+      (homeView === "dashboard") +
+      '">Panel de gestión</button>' +
+      '<button type="button" data-home-view="calendar" class="' +
+      (homeView === "calendar" ? "chosen" : "") +
+      '" aria-pressed="' +
+      (homeView === "calendar") +
+      '">Calendario</button></div>' +
+      (homeView === "calendar"
+        ? calendarHtml(shownMonth, jobs, calendarMode)
+        : dashboardHtml({
+            jobs,
+            notes,
+            homePreferences,
+            today: localToday(),
+            isClosed,
+            isArchived,
+            pendingInvoice,
+            status,
+          })) +
+      homeSettingsHtml(homeView, homePreferences, homeNotice)
+    );
+  }
+  function jobsHtml() {
+    const q =
+      !/\d{4}-\d{2}|\d{2}\/\d{2}/.test(search) && /^[+\d\s()-]+$/.test(search)
+        ? search.replace(/\D/g, "")
+        : search.toLocaleLowerCase("es");
+    const filtered = jobs.filter(
+      (j) =>
+        (jobFocus !== "late" || (j.fecha && j.fecha < localToday())) &&
+        (jobFocus !== "today" || j.fecha === localToday()) &&
+        (jobFocus !== "undated" || !j.fecha) &&
+        (jobScope === "todos" ||
+          (searchArchive && search.trim() && isArchived(j)) ||
+          (jobScope === "archivo"
+            ? isArchived(j)
             : jobScope === "finalizados"
-              ? "Trabajos finalizados"
+              ? j.estado === "Finalizado" && !isArchived(j)
               : jobScope === "cobros"
-                ? "Pendiente de facturar"
-                : "Trabajos activos",
-      criticos: "Trabajos críticos",
-      clientes: "Clientes",
-      proveedores: "Proveedores",
-      mediciones: "Mediciones",
-      presupuestos: "Presupuestos",
-      herramientas: "Herramientas",
-      "hoja-corte": "Hoja de corte para taller",
-      consultor: "Consultor de tarifas",
-      ajustes: "Ajustes",
-      "ajustes-general": "Configuración general",
-      "ajustes-tarifas": "Tarifas de vidrio",
-      "ajustes-plantillas": "Plantillas de trabajo",
-      "ajustes-copias": "Copias de seguridad",
-      "ajustes-cuenta": "Mi cuenta y sesión",
-      "ajustes-flotantes": "Botones flotantes",
-      "ajustes-notificaciones": "Notificaciones",
-      "ajustes-avisos": "Avisos",
-      "ajustes-ia": "Dictado e inteligencia artificial",
-      usuarios: "Gestión de usuarios",
-      produccion: "Producción",
-      avisos: "Avisos",
-      calendario: "Calendario",
-    };
-    renderFloatingActions();
-    const clientsPage = page === "clientes";
-    $(".layout").classList.toggle("home-page", page === "inicio");
-    $(".layout").classList.toggle("clients-page", clientsPage);
-    $(".layout").classList.toggle("jobs-page", page === "trabajos");
-    $("#client-count").hidden = !clientsPage;
-    $("#client-add").hidden = !clientsPage;
-    $("#quick-note-add").hidden = page !== "inicio";
-    $("#title").textContent = names[page];
-    $("#title").classList.toggle("critical-heading", page === "criticos");
-    let html = "";
-    if (page === "inicio") {
-      html =
-        '<div class="home-switch" role="group" aria-label="Vista de Inicio">' +
-        '<button type="button" data-home-view="dashboard" class="' +
-        (homeView === "dashboard" ? "chosen" : "") +
-        '" aria-pressed="' +
-        (homeView === "dashboard") +
-        '">Panel de gestión</button>' +
-        '<button type="button" data-home-view="calendar" class="' +
-        (homeView === "calendar" ? "chosen" : "") +
-        '" aria-pressed="' +
-        (homeView === "calendar") +
-        '">Calendario</button></div>' +
-        (homeView === "calendar"
-          ? calendarHtml(shownMonth, jobs, calendarMode)
-          : dashboardHtml({
-              jobs,
-              notes,
-              homePreferences,
-              today: localToday(),
-              isClosed,
-              isArchived,
-              pendingInvoice,
-              status,
-            })) +
-        homeSettingsHtml(homeView, homePreferences, homeNotice);
-    } else if (page === "trabajos") {
-      const q =
-        !/\d{4}-\d{2}|\d{2}\/\d{2}/.test(search) && /^[+\d\s()-]+$/.test(search)
-          ? search.replace(/\D/g, "")
-          : search.toLocaleLowerCase("es");
-      const filtered = jobs.filter(
-        (j) =>
-          (jobFocus !== "late" || (j.fecha && j.fecha < localToday())) &&
-          (jobFocus !== "today" || j.fecha === localToday()) &&
-          (jobFocus !== "undated" || !j.fecha) &&
-          (jobScope === "todos" ||
-            (searchArchive && search.trim() && isArchived(j)) ||
-            (jobScope === "archivo"
-              ? isArchived(j)
-              : jobScope === "finalizados"
-                ? j.estado === "Finalizado" && !isArchived(j)
-                : jobScope === "cobros"
-                  ? pendingInvoice(j)
-                  : !isClosed(j) && !isArchived(j))) &&
-          VSMilestones.matches(
-            j,
-            "job",
-            "",
-            milestoneFilter,
-            milestoneCompletion,
-          ) &&
-          VSUtils.jobMatchesCreation(
-            j,
-            filters.createdFrom,
-            filters.createdTo,
-          ) &&
-          (!filters.estado ||
-            (legacyStatuses[j.estado] || j.estado) === filters.estado) &&
-          (!filters.responsable || j.responsable === filters.responsable) &&
-          (!filters.tipoCliente ||
-            (j.tipoCliente || "Particular") === filters.tipoCliente) &&
-          (VSMilestones.matchingPieces(j, search).length > 0 ||
-            [
-              j.id,
-              j.fecha,
-              (j.fecha || "").split("-").reverse().join("/"),
-              j.cliente,
-              j.referencia,
-              j.descripcion,
-              j.direccion,
-              j.poblacion,
-              j.telefono,
-              String(j.telefono || "").replace(/\D/g, ""),
-              j.responsable,
-              j.notas,
+                ? pendingInvoice(j)
+                : !isClosed(j) && !isArchived(j))) &&
+        VSMilestones.matches(
+          j,
+          "job",
+          "",
+          milestoneFilter,
+          milestoneCompletion,
+        ) &&
+        VSUtils.jobMatchesCreation(j, filters.createdFrom, filters.createdTo) &&
+        (!filters.estado ||
+          (legacyStatuses[j.estado] || j.estado) === filters.estado) &&
+        (!filters.responsable || j.responsable === filters.responsable) &&
+        (!filters.tipoCliente ||
+          (j.tipoCliente || "Particular") === filters.tipoCliente) &&
+        (VSMilestones.matchingPieces(j, search).length > 0 ||
+          [
+            j.id,
+            j.fecha,
+            (j.fecha || "").split("-").reverse().join("/"),
+            j.cliente,
+            j.referencia,
+            j.descripcion,
+            j.direccion,
+            j.poblacion,
+            j.telefono,
+            String(j.telefono || "").replace(/\D/g, ""),
+            j.responsable,
+            j.notas,
+            clients.find((c) => normName(c.nombre) === normName(j.cliente))
+              ?.telefono,
+            String(
               clients.find((c) => normName(c.nombre) === normName(j.cliente))
-                ?.telefono,
-              String(
-                clients.find((c) => normName(c.nombre) === normName(j.cliente))
-                  ?.telefono || "",
-              ).replace(/\D/g, ""),
-            ].some((v) =>
-              String(v || "")
-                .toLocaleLowerCase("es")
-                .includes(q),
-            )),
-      );
-      html =
-        (jobFocus
-          ? '<button type="button" data-clear-focus>Quitar filtro: ' +
-            { late: "Atrasados", today: "Para hoy", undated: "Sin fecha" }[
-              jobFocus
-            ] +
-            "</button>"
-          : "") +
-        workFilters() +
-        '<div class="work-results"><p role="status" class="muted">' +
-        filtered.length +
-        " expedientes encontrados</p></div>" +
-        jobCards(VSUtils.sortJobs(filtered, jobOrder), true);
-    } else if (page === "criticos") {
-      const criticalJobs = jobs.filter((j) => j.estado === "Crítico");
-      html =
-        '<section class="panel critical-panel"><h2>Críticos</h2><p class="muted">Trabajos marcados manualmente como críticos desde el selector de estado.</p></section>' +
-        (criticalJobs.length
-          ? jobCards(criticalJobs)
-          : '<div class="empty-state"><strong>No hay trabajos críticos</strong><p>Para incluir un trabajo aquí, selecciona Crítico en su estado y guarda los cambios.</p></div>');
-    } else if (page === "clientes") {
-      html = clientsHtml();
-    } else if (page === "calendario") {
-      html = calendarHtml(shownMonth, jobs, calendarMode);
-    } else if (page === "mediciones") {
-      html = VSMeasurementsView.measurementsHtml(measurements, jobs);
-    } else if (page === "usuarios") {
-      const backLabel =
-        usersBackPage === "herramientas" ? "Herramientas" : "Ajustes";
-      $("#content").innerHTML = window.vidresSettingsBack(
-        backLabel,
-        usersBackPage,
-      );
-      window.VSUsers.renderUsers();
-      return;
-    } else if (page === "ajustes-notificaciones") {
-      $("#content").innerHTML = window.vidresSettingsBack();
-      window.vidresPushSettings($("#content"));
-      return;
-    } else if (page === "ajustes-avisos") {
-      $("#content").innerHTML = window.vidresSettingsBack();
-      window.vidresManualNoticeSettings($("#content"));
-      return;
-    } else if (page === "ajustes-cuenta") {
-      $("#content").innerHTML = window.vidresSettingsBack();
-      window.VSUsers.renderAccount();
-      return;
-    } else if (page === "ajustes-ia") {
-      $("#content").innerHTML = window.vidresSettingsBack();
-      if (usagePanel) {
-        $("#content").appendChild(usagePanel);
-        usagePanel.hidden = false;
-      }
-      return;
-    } else if (page === "ajustes-flotantes") {
-      $("#content").innerHTML = floatingSettingsHtml();
-      return;
-    } else if (page === "ajustes-copias") {
-      window.vidresToolsRender?.(page);
-      const host = $("#content");
-      if (host)
-        host.insertAdjacentHTML(
-          "beforeend",
-          panel(
-            "Copia de seguridad de trabajos",
-            '<p class="muted">Exporta una copia privada de los datos del servidor. Incluye trabajos, clientes, mediciones con croquis, presupuestos, tarifas, proveedores, materiales y configuración. La copia con archivos incluye además fotos y documentos.</p><div class="backup-actions"><button type="button" id="backup-export">Descargar datos JSON</button><button type="button" id="backup-export-full">Copia completa con fotos y documentos</button><label>Importar copia JSON<input id="backup-import" type="file" accept=".json,application/json"></label></div>',
-          ),
-        );
+                ?.telefono || "",
+            ).replace(/\D/g, ""),
+          ].some((v) =>
+            String(v || "")
+              .toLocaleLowerCase("es")
+              .includes(q),
+          )),
+    );
+    return (
+      (jobFocus
+        ? '<button type="button" data-clear-focus>Quitar filtro: ' +
+          { late: "Atrasados", today: "Para hoy", undated: "Sin fecha" }[
+            jobFocus
+          ] +
+          "</button>"
+        : "") +
+      workFilters() +
+      '<div class="work-results"><p role="status" class="muted">' +
+      filtered.length +
+      " expedientes encontrados</p></div>" +
+      jobCards(VSUtils.sortJobs(filtered, jobOrder), true)
+    );
+  }
+  function criticalHtml() {
+    const criticalJobs = jobs.filter((j) => j.estado === "Crítico");
+    return (
+      '<section class="panel critical-panel"><h2>Críticos</h2><p class="muted">Trabajos marcados manualmente como críticos desde el selector de estado.</p></section>' +
+      (criticalJobs.length
+        ? jobCards(criticalJobs)
+        : '<div class="empty-state"><strong>No hay trabajos críticos</strong><p>Para incluir un trabajo aquí, selecciona Crítico en su estado y guarda los cambios.</p></div>')
+    );
+  }
+  function mountBackup() {
+    window.vidresToolsRender?.(page);
+    const host = $("#content");
+    if (host)
       host.insertAdjacentHTML(
         "beforeend",
-        "<p>Última copia exportada: " +
-          esc(
-            VSBackup.last()
-              ? new Date(VSBackup.last()).toLocaleString("es-ES")
-              : "Ninguna",
-          ) +
-          "</p>",
-      );
-      if (VSAuth.user.rol !== "administrador")
-        host.querySelector("#backup-import")?.closest("label")?.remove();
-      window.VSUsers.renderMigration();
-      return;
-    } else if (
-      page === "proveedores" ||
-      page === "herramientas" ||
-      page === "hoja-corte" ||
-      page === "consultor" ||
-      isSettingsPage(page)
-    ) {
-      window.vidresToolsRender?.(page);
-      return;
-    } else if (page === "presupuestos") {
-      window.vidresQuoteJobs = () =>
-        jobs.map((j) => ({
-          id: j.id,
-          cliente: j.cliente,
-          referencia: VSUtils.jobReference(j),
-        }));
-      window.vidresQuoteRender?.();
-      return;
-    } else {
-      const filtered =
-        page === "mediciones"
-          ? jobs.filter((j) => j.estado === "En medición")
-          : page === "produccion"
-            ? jobs.filter((j) =>
-                ["En producción", "Para instalar"].includes(j.estado),
-              )
-            : page === "avisos"
-              ? jobs.filter((j) => j.estado === "Pendiente")
-              : jobs;
-      html = panel(
-        names[page],
-        table(
-          page === "calendario"
-            ? [...filtered].sort((a, b) =>
-                (a.fecha || "9999").localeCompare(b.fecha || "9999"),
-              )
-            : filtered,
+        panel(
+          "Copia de seguridad de trabajos",
+          '<p class="muted">Exporta una copia privada de los datos del servidor. Incluye trabajos, clientes, mediciones con croquis, presupuestos, tarifas, proveedores, materiales y configuración. La copia con archivos incluye además fotos y documentos.</p><div class="backup-actions"><button type="button" id="backup-export">Descargar datos JSON</button><button type="button" id="backup-export-full">Copia completa con fotos y documentos</button><label>Importar copia JSON<input id="backup-import" type="file" accept=".json,application/json"></label></div>',
         ),
       );
-    }
-    $("#content").innerHTML = html;
-    window.VSOperations?.decorate(
-      page === "inicio" && homeView === "calendar" ? "calendario" : page,
+    host.insertAdjacentHTML(
+      "beforeend",
+      "<p>Última copia exportada: " +
+        esc(
+          VSBackup.last()
+            ? new Date(VSBackup.last()).toLocaleString("es-ES")
+            : "Ninguna",
+        ) +
+        "</p>",
     );
-    customizeSection();
+    if (VSAuth.user.rol !== "administrador")
+      host.querySelector("#backup-import")?.closest("label")?.remove();
+    window.VSUsers.renderMigration();
+  }
+  function mountQuotes() {
+    window.vidresQuoteJobs = () =>
+      jobs.map((j) => ({
+        id: j.id,
+        cliente: j.cliente,
+        referencia: VSUtils.jobReference(j),
+      }));
+    window.vidresQuoteRender?.();
+  }
+  function bindWorkFilters(advancedFiltersOpen) {
     const advanced = $(".advanced-work-filters");
     if (advanced) advanced.open = advancedFiltersOpen;
     const includeArchive = $("#job-search-archive");
@@ -1206,6 +1071,179 @@ window.vidresAppReady = (async () => {
         $("#search").setSelectionRange(search.length, search.length);
       });
   }
+  function mountTools() {
+    window.vidresToolsRender?.(page);
+  }
+  function settings(title, setup, back = () => "ajustes") {
+    return {
+      title,
+      active: "ajustes",
+      back,
+      mount(host) {
+        const target = back();
+        host.innerHTML = window.vidresSettingsBack(
+          routes[target].title,
+          target,
+        );
+        setup(host);
+      },
+    };
+  }
+  const routes = {
+    inicio: { title: "Inicio", html: homeHtml },
+    trabajos: {
+      title: () =>
+        jobScope === "todos"
+          ? "Todos los trabajos"
+          : jobScope === "archivo"
+            ? "Archivo de trabajos"
+            : jobScope === "finalizados"
+              ? "Trabajos finalizados"
+              : jobScope === "cobros"
+                ? "Pendiente de facturar"
+                : "Trabajos activos",
+      html: jobsHtml,
+      layout: layouts.trabajos,
+      bind: bindWorkFilters,
+    },
+    criticos: {
+      title: "Trabajos críticos",
+      html: criticalHtml,
+      layout: layouts.criticos,
+    },
+    clientes: {
+      title: "Clientes",
+      html: clientsHtml,
+      layout: layouts.clientes,
+    },
+    proveedores: { title: "Proveedores", mount: mountTools },
+    mediciones: {
+      title: "Mediciones",
+      active: "ajustes",
+      html: () => VSMeasurementsView.measurementsHtml(measurements, jobs),
+      layout: layouts.mediciones,
+    },
+    presupuestos: {
+      title: "Presupuestos",
+      mount: mountQuotes,
+      layout: layouts.presupuestos,
+    },
+    herramientas: {
+      title: "Herramientas",
+      active: "ajustes",
+      mount: mountTools,
+    },
+    "hoja-corte": {
+      title: "Hoja de corte para taller",
+      active: "ajustes",
+      mount: mountTools,
+    },
+    consultor: {
+      title: "Consultor de tarifas",
+      active: "ajustes",
+      mount: mountTools,
+    },
+    ajustes: { title: "Ajustes", mount: mountTools },
+    "ajustes-general": {
+      title: "Configuración general",
+      active: "ajustes",
+      mount: mountTools,
+    },
+    "ajustes-tarifas": {
+      title: "Tarifas de vidrio",
+      active: "ajustes",
+      mount: mountTools,
+    },
+    "ajustes-copias": {
+      title: "Copias de seguridad",
+      active: "ajustes",
+      mount: mountBackup,
+    },
+    "ajustes-cuenta": settings("Mi cuenta y sesión", () =>
+      window.VSUsers.renderAccount(),
+    ),
+    "ajustes-flotantes": {
+      title: "Botones flotantes",
+      active: "ajustes",
+      html: floatingSettingsHtml,
+    },
+    "ajustes-notificaciones": settings("Notificaciones", (host) =>
+      window.vidresPushSettings(host),
+    ),
+    "ajustes-avisos": settings("Avisos", (host) =>
+      window.vidresManualNoticeSettings(host),
+    ),
+    "ajustes-ia": settings("Dictado e inteligencia artificial", (host) => {
+      if (usagePanel) {
+        host.appendChild(usagePanel);
+        usagePanel.hidden = false;
+      }
+    }),
+    usuarios: settings(
+      "Gestión de usuarios",
+      () => window.VSUsers.renderUsers(),
+      () => usersBackPage,
+    ),
+    produccion: {
+      title: "Producción",
+      html: () =>
+        panel(
+          routes.produccion.title,
+          table(
+            jobs.filter((j) =>
+              ["En producción", "Para instalar"].includes(j.estado),
+            ),
+          ),
+        ),
+    },
+    avisos: {
+      title: "Avisos",
+      html: () =>
+        panel(
+          routes.avisos.title,
+          table(jobs.filter((j) => j.estado === "Pendiente")),
+        ),
+    },
+  };
+
+  window.vidresCustomizeQuotes = customizeSection;
+  function render() {
+    window.vidresQuotePage = page;
+    const advancedFiltersOpen = $(".advanced-work-filters")?.open ?? false;
+    if (usagePanel) {
+      document.querySelector("main").appendChild(usagePanel);
+      usagePanel.hidden = true;
+    }
+    const route = routes[page];
+    const mainPage = route.active || page;
+    document
+      .querySelectorAll("#nav [data-page], .header-actions [data-page]")
+      .forEach((b) => {
+        b.classList.toggle("active", b.dataset.page === mainPage);
+        if (b.dataset.page === mainPage) b.setAttribute("aria-current", "page");
+        else b.removeAttribute("aria-current");
+      });
+    renderFloatingActions();
+    const clientsPage = page === "clientes";
+    $(".layout").classList.toggle("home-page", page === "inicio");
+    $(".layout").classList.toggle("clients-page", clientsPage);
+    $(".layout").classList.toggle("jobs-page", page === "trabajos");
+    $("#client-count").hidden = !clientsPage;
+    $("#client-add").hidden = !clientsPage;
+    $("#quick-note-add").hidden = page !== "inicio";
+    $("#title").textContent =
+      typeof route.title === "function" ? route.title() : route.title;
+    $("#title").classList.toggle("critical-heading", page === "criticos");
+
+    const host = $("#content");
+    if (route.mount) return route.mount(host);
+    host.innerHTML = route.html();
+    window.VSOperations?.decorate(
+      page === "inicio" && homeView === "calendar" ? "calendario" : page,
+    );
+    if (route.layout) customizeSection();
+    route.bind?.(advancedFiltersOpen);
+  }
   const navigationStack = [];
   window.vidresNavigate = (p, { back = false } = {}) => {
     if (p === "calendario") {
@@ -1213,7 +1251,8 @@ window.vidresAppReady = (async () => {
       p = "inicio";
     }
     if (p === "ajustes-plantillas") p = "ajustes";
-    if (p === "usuarios")
+    if (!Object.hasOwn(routes, p)) return;
+    if (p === "usuarios" && page !== p)
       usersBackPage = page === "herramientas" ? "herramientas" : "ajustes";
     if (p !== page) {
       if (back && navigationStack.at(-1) === p) navigationStack.pop();
@@ -1889,14 +1928,16 @@ window.vidresAppReady = (async () => {
   form.addEventListener("change", async (e) => {
     if (!e.target.classList.contains("job-measure-photo")) return;
     const files = [...e.target.files];
+    if (!files.length) return;
     if (files.length > 12) {
       VSUI.notice("Añade un máximo de 12 fotos por operación.");
       e.target.value = "";
       return;
     }
     for (const file of files) {
-      if (!file.type.startsWith("image/") || file.size > 20_000_000) {
-        VSUI.notice("Archivo no admitido: " + file.name);
+      const reason = VSUtils.photoRejection(file);
+      if (reason) {
+        VSUI.notice("Archivo no admitido: " + file.name + " (" + reason + ")");
         continue;
       }
       try {
@@ -2147,7 +2188,12 @@ window.vidresAppReady = (async () => {
         downloadBackup();
         return;
       }
-      await window.vidresToolsClick?.(e, window.vidresNavigate);
+      const returning = Boolean(
+        e.target.closest(".settings-subpage-head [data-tool-go]"),
+      );
+      await window.vidresToolsClick?.(e, (target) =>
+        window.vidresNavigate(target, { back: returning }),
+      );
       return;
     }
     if (page === "presupuestos") {

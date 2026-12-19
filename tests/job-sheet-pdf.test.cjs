@@ -368,7 +368,7 @@ test("scanMeasureInk elimina fondo/sombra y conserva el trazo de tinta con alfa 
     window: win,
     VSAuth: { json: async () => ({ files: [], revision: 0 }) },
     VSStorage: { revision: () => 0 },
-    VSUtils: {},
+    VSUtils: require("../utils.js"),
     crypto: globalThis.crypto,
   });
   vm.runInContext(fs.readFileSync(require.resolve("../files.js"), "utf8"), ctx);

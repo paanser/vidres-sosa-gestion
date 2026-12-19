@@ -157,9 +157,17 @@ test("copia completa y restauración local distinguen ausencia, lista vacía y d
   const local = new Map(),
     confirmations = [],
     commits = [];
+  const storage = {
+    window: { addEventListener() {} },
+    VSAuth: { json: async () => ({ revision: 0, values: {} }) },
+  };
+  vm.runInNewContext(
+    fs.readFileSync(require.resolve("../storage.js"), "utf8"),
+    storage,
+  );
   const ctx = vm.createContext({
     VSStorage: {
-      keys: { mediciones: "mediciones" },
+      keys: storage.window.VSStorage.keys,
       local: { getItem: () => true },
       measurements: { get: () => [] },
       read: (k, fallback) => (k === key ? [order] : fallback),

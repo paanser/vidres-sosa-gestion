@@ -1,5 +1,9 @@
 "use strict";
 (() => {
+  const { inkSamples } =
+    typeof module !== "undefined" && module.exports
+      ? require("./utils.js")
+      : window.VSUtils;
   const MAX_VERTICES_DEFAULT = 28000;
   const MAX_PATHS_DEFAULT = 3500;
 
@@ -21,30 +25,7 @@
       throw Error("Imagen no válida para vectorizar.");
     }
     const total = width * height;
-    const effs = new Float64Array(total);
-    const stride = width + 1;
-    const sat = new Float64Array(stride * (height + 1));
-
-    for (let y = 0; y < height; y++) {
-      let rowSum = 0;
-      const rowOffset = y * width;
-      const satRow = (y + 1) * stride;
-      const prevSatRow = y * stride;
-      for (let x = 0; x < width; x++) {
-        const p = rowOffset + x;
-        const i = p * 4;
-        const r = rgba[i];
-        const g = rgba[i + 1];
-        const b = rgba[i + 2];
-        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-        const eff = Math.max(0, lum - chroma * 0.35);
-        effs[p] = eff;
-        rowSum += eff;
-        sat[satRow + x + 1] = sat[prevSatRow + x + 1] + rowSum;
-      }
-    }
-
+    const { stride, effs, sat } = inkSamples(rgba, width, height);
     const radius = Math.max(10, Math.round(Math.min(width, height) / 36));
     const rawInk = new Uint8Array(total);
     for (let y = 0; y < height; y++) {

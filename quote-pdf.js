@@ -169,25 +169,60 @@
     const items = host.querySelector(".quote-doc-items");
     const headers = [...items.querySelectorAll("thead th")].map(textOf);
     const rows = [...items.querySelectorAll("tbody tr")];
-    const pictures = new Map();
+    // Each drawing follows its emitted concept, including integrated glass.
+    const pictures = new Map(),
+      body = [],
+      sourceRows = [];
     rows.forEach((row, index) => {
+      const cells = [...row.cells].map(textOf);
       const figure = row.querySelector(
         ".quote-vector-drawing[data-vector-spec]",
       );
+      const ref = "Croquis " + (index + 1);
+      if (figure) cells[0] = ref + " · " + cells[0];
+      sourceRows.push(row);
+      body.push(cells);
       if (figure) {
         const scene = VSQuoteVector.compile(
           JSON.parse(figure.dataset.vectorSpec),
+          { dimensions: figure.dataset.dimensions !== "false" },
         );
-        const [, , w, h] = scene.view,
-          scale = Math.min(64 / w, 48 / h);
-        pictures.set(index, { scene, w: w * scale, h: h * scale });
+        const [, , w, h] = scene.view;
+        const scale = Math.min(118 / w, 76 / h, 0.54 / scene.u);
+        const legend = [...scene.legend];
+        doc.setFont("helvetica", "bold").setFontSize(8);
+        for (const d of scene.dims) {
+          if (!d.text) continue;
+          if (doc.getTextWidth(d.text) + 0.6 > (d.end - d.start) * scale) {
+            legend.push((d.vertical ? "Alto " : "Ancho ") + d.text);
+            d.text = "";
+          }
+        }
+        const picture = { scene, w: w * scale, h: h * scale };
+        const caption = [ref, ...legend].join("\n");
+        const graphic = [
+          {
+            content: caption,
+            colSpan: headers.length,
+            styles: {
+              halign: "center",
+              fontStyle: "normal",
+              fontSize: 9,
+              textColor: darkGreen,
+              cellPadding: { top: picture.h + 6, bottom: 3, left: 5, right: 5 },
+            },
+          },
+        ];
+        pictures.set(graphic, picture);
+        body.push(graphic);
+        sourceRows.push(row);
         return;
       }
       const img = row.querySelector(".quote-aluminum-drawing");
       if (img) {
         const p = doc.getImageProperties(img.src);
         const scale = Math.min(52 / p.width, 40 / p.height);
-        pictures.set(index, {
+        pictures.set(cells, {
           src: img.src,
           w: p.width * scale,
           h: p.height * scale,
@@ -196,7 +231,7 @@
     });
     table({
       head: [headers],
-      body: rows.map((row) => [...row.cells].map(textOf)),
+      body,
       rowPageBreak: "avoid",
       styles: internal ? { cellPadding: 2.5 } : undefined,
       columnStyles: { 0: { cellWidth: headers.length === 2 ? 140 : "auto" } },
@@ -207,13 +242,14 @@
           data.cell.styles.fontStyle = "bold";
         }
         if (internal && data.section === "body") {
-          const classes = rows[data.row.index].classList;
+          const classes = sourceRows[data.row.index].classList;
           if (classes.contains("quote-doc-aluminum-subtotal")) {
             data.cell.styles.fillColor = rule;
             data.cell.styles.fontStyle = "bold";
           }
           if (
             data.column.index === 0 &&
+            !pictures.get(data.row.raw)?.scene &&
             classes.contains("quote-doc-linked-glass")
           )
             data.cell.styles.cellPadding = {
@@ -226,10 +262,10 @@
         if (
           data.section === "body" &&
           data.column.index === 0 &&
-          pictures.has(data.row.index)
+          pictures.has(data.row.raw)
         ) {
-          const img = pictures.get(data.row.index);
-          if (img.scene) data.cell.styles.minCellWidth = 48;
+          const img = pictures.get(data.row.raw);
+          if (img.scene) return;
           data.cell.styles.cellPadding = {
             top: img.h + 6,
             bottom: 3,
@@ -242,12 +278,14 @@
         if (
           data.section === "body" &&
           data.column.index === 0 &&
-          pictures.has(data.row.index)
+          pictures.has(data.row.raw)
         ) {
-          const img = pictures.get(data.row.index);
+          const img = pictures.get(data.row.raw);
+          // AutoTable reuses the same raw row when a long concept spans pages.
+          pictures.delete(data.row.raw);
           if (img.scene) {
             VSQuoteVector.drawPdf(doc, img.scene, {
-              x: data.cell.x + 3,
+              x: data.cell.x + (data.cell.width - img.w) / 2,
               y: data.cell.y + 3,
               w: Math.min(data.cell.width - 6, img.w),
               h: img.h,

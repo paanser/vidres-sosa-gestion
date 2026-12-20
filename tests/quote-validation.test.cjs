@@ -335,6 +335,26 @@ test("servidor: croquis por tipo, compatibilidad JPEG y límites", async () => {
   );
   const jpeg = { ...aluminum, drawing: "data:image/jpeg;base64,AAAA" };
   assert.doesNotThrow(() => validate(glass, door, jpeg));
+  const padded = { ...vectorSpec, x: "" };
+  const n = 8000 - Buffer.byteLength(JSON.stringify(padded));
+  for (const [size, status] of [
+    [n, 400],
+    [n + 1, 413],
+  ])
+    assert.throws(
+      () =>
+        validate({ ...glass, vectorSpec: { ...padded, x: "x".repeat(size) } }),
+      (e) => e.status === status,
+    );
+  assert.doesNotThrow(() => validate(...Array(200).fill(glass)));
+  assert.throws(
+    () => validate(...Array(201).fill(glass)),
+    (e) => e.status === 400,
+  );
+  assert.throws(
+    () => validate({ ...glass, vectorSpec: { ...vectorSpec, v: 2 } }),
+    (e) => e.status === 400,
+  );
   for (const line of [
     { ...glass, w: 60 },
     { ...door, drawing: jpeg.drawing },

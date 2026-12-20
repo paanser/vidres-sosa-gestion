@@ -1207,6 +1207,12 @@ textarea:focus {
     padding: 5px 3px;
   }
 }
+@media screen and (max-width: 480px) {
+  .quote-glass-cost :is(caption, th, td) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 .quote-grand-total {
   font-size: 25px;
   letter-spacing: -0.6px;
@@ -7840,6 +7846,9 @@ select[name="estado"]:has(option:nth-child(6):checked) {
 
 .quote-mode-switch button {
   min-height: 44px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-inline: 4px;
   font-weight: 700;
   border-radius: 8px;
   border: 1px solid transparent;
@@ -8657,15 +8666,6 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
   padding-inline: 6px;
 }
 
-#quote-draw-aluminum {
-  width: 100%;
-  min-height: 50px;
-  white-space: normal;
-  line-height: 1.35;
-  background: #134e3b;
-  color: white;
-  scroll-margin-block: 100px;
-}
 .qv-colors i,
 .qv-swatch {
   display: inline-block;
@@ -8679,4 +8679,265 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
 }
 #quote-vector-dialog .qv-colors button {
   flex: 1 1 124px;
+}
+/* Accesos de croquis y selección de partida */
+.qv-hub {
+  margin: 12px 0;
+  padding: 12px;
+  background: #edf7f2;
+  border: 1px solid #c7dfd1;
+  border-radius: 12px;
+  color: #134e3b;
+  scroll-margin-block: 100px;
+}
+.qv-hub > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.qv-families,
+.qv-gallery > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.qv-families button,
+.qv-gallery button,
+.qv-picker button,
+.qv-conflict button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 48px;
+  line-height: 1.25;
+  color: #134e3b;
+  background: white;
+  font-weight: 650;
+  border: 1px solid #8ab4a1;
+  border-radius: 9px;
+  padding: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.qv-families button {
+  background: #134e3b;
+  color: white;
+  border-color: #134e3b;
+}
+.qv-families button:hover {
+  background: #0b382a;
+}
+.qv-families .vs-icon {
+  width: 24px;
+  height: 24px;
+}
+.qv-gallery summary,
+.qv-fields summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 12px 0 6px;
+  font-weight: 650;
+}
+.qv-gallery button {
+  flex-direction: column;
+  text-align: center;
+}
+.qv-gallery button strong,
+.qv-saved {
+  text-decoration: underline;
+}
+.qv-gallery .quote-vector-drawing {
+  width: 100%;
+  margin: 0;
+}
+.qv-gallery svg {
+  height: 94px;
+}
+.qv-picker {
+  width: min(440px, 92vw);
+  max-height: 85dvh;
+  border: 0;
+  border-radius: 16px;
+  padding: 20px;
+}
+.qv-picker::backdrop {
+  background: #08231a80;
+}
+.qv-picker h2 {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.qv-picker form,
+.qv-conflict:not([hidden]) {
+  display: grid;
+  gap: 10px;
+}
+.qv-conflict:not([hidden]) {
+  background: #fff5da;
+  padding: 12px;
+  border-radius: 10px;
+}
+.qv-warning:not(:empty),
+.qv-advice:not(:empty),
+.qv-preview.stale:before {
+  display: block;
+  color: #9e2929;
+  font-weight: 650;
+  flex: 1 0 100%;
+}
+.qv-preview.stale:before {
+  content: "Sin actualizar";
+}
+.qv-preview.stale svg {
+  opacity: 0.55;
+}
+.qv-preview [data-zoom] {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+}
+.qv-preview.expanded svg {
+  height: 52dvh;
+}
+.qv-actions button,
+.qv-gallery button,
+.qv-group input,
+.qv-group button,
+.qv-group select {
+  scroll-margin-bottom: 110px;
+}
+.qv-hub :focus-visible,
+.qv-picker :focus-visible,
+.qv-saved:focus-visible {
+  outline: 3px solid #00aa72;
+  outline-offset: 2px;
+}
+.qv-saved {
+  color: #134e3b;
+  background: #edf7f2;
+  border: 0;
+  border-radius: 8px;
+  min-height: 44px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.qv-group {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.qv-fields details {
+  min-width: 0;
+  border-top: 1px solid var(--vs-border);
+}
+.qv-legend,
+.qv-sum {
+  color: #134e3b;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.5;
+}
+#quote-vector-dialog button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+#quote-vector-dialog [aria-invalid="true"] {
+  border: 2px solid #9e2929;
+}
+@media (max-width: 480px) {
+  .quote-toolbar.quote-navigation:has(#quote-close) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .quote-navigation:has(#quote-close) button,
+  #content .quote-mode-switch button {
+    font-size: clamp(14px, calc(13px * var(--vs-reading-scale)), 18px);
+    padding: 6px 2px;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 360px) {
+  .quote-navigation:has(#quote-close) .vs-icon {
+    display: none;
+  }
+  .quote-mode-switch,
+  .qv-families {
+    gap: 3px;
+  }
+  .qv-hub .qv-families {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+  .quote-mode-switch {
+    margin-block: 10px;
+    grid-template-columns: 0.8fr 1.1fr 1.1fr;
+  }
+  #content .quote-mode-switch button,
+  #content .qv-hub .qv-families button {
+    font-size: clamp(13px, calc(13px * var(--vs-reading-scale)), 15px);
+  }
+}
+@media (max-width: 720px) {
+  .quote-saved-table .qv-saved {
+    grid-area: 5/1/6/-1;
+    justify-self: start;
+    margin-top: 4px;
+  }
+  .qv-hub {
+    padding: 9px;
+  }
+  #content .qv-families button {
+    flex-direction: column;
+    font-size: clamp(14px, calc(13px * var(--vs-reading-scale)), 17px);
+    padding: 6px 1px;
+  }
+  .qv-gallery > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qv-preview svg {
+    height: clamp(92px, 21dvh, 180px);
+  }
+  .qv-preview [data-zoom] {
+    position: static;
+    min-height: 44px;
+  }
+  .qv-preview.expanded {
+    position: relative;
+  }
+  .qv-main:focus-within
+    .qv-preview:not(.expanded):has(+ .qv-controls input:focus)
+    svg {
+    height: 11dvh;
+  }
+}
+@media (max-height: 550px) {
+  .qv-preview {
+    position: relative;
+  }
+}
+@media print {
+  .qv-hub,
+  .qv-picker,
+  .qv-saved {
+    display: none !important;
+  }
+  #quote-print .quote-vector-drawing {
+    width: 100%;
+    break-inside: avoid;
+  }
+  #quote-print .quote-vector-drawing svg {
+    max-height: 76mm;
+  }
+  #quote-print .quote-vector-drawing figcaption {
+    font-size: 9pt;
+    line-height: 1.3;
+    text-align: center;
+    white-space: normal;
+  }
 }

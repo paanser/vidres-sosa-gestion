@@ -47,16 +47,31 @@
       pdfOptions,
       addDays,
     }) {
-      const drawingHtml = (l) =>
-        l.vectorSpec
-          ? `<figure class="quote-vector-drawing" data-vector-spec="${esc(JSON.stringify(l.vectorSpec))}">${VSQuoteVector.toSvg(VSQuoteVector.compile(l.vectorSpec))}</figure>`
-          : typeof l.drawing === "string" &&
-              l.drawing.length <= 60000 &&
-              /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(l.drawing)
-            ? `<img class="quote-aluminum-drawing" src="${esc(l.drawing)}" alt="Dibujo de aluminio">`
-            : "";
-      const aluminumDescription = (l, glass = []) =>
-        `${drawingHtml(l)}<div class="quote-aluminum-description">${esc(l.description)}</div>${glass.map((line) => `<div>${esc(line)}</div>`).join("")}`;
+      const drawingHtml = (l, profile = "thumbnail") => {
+        if (l.vectorSpec) {
+          try {
+            const dimensions = profile !== false,
+              thumbnail = profile === "thumbnail";
+            const scene = VSQuoteVector.compile(l.vectorSpec, {
+              dimensions,
+              thumbnail,
+            });
+            const title = VSQuoteVector.TEMPLATES[l.vectorSpec.template][1];
+            return `<figure class="quote-vector-drawing" data-vector-spec="${esc(JSON.stringify(l.vectorSpec))}" data-dimensions="${dimensions}">${VSQuoteVector.toSvg(scene, { title })}${scene.legend.length ? `<figcaption>${scene.legend.map(esc).join("<br>")}</figcaption>` : ""}</figure>`;
+          } catch (error) {
+            if (profile === "thumbnail")
+              return "<span>Croquis no válido</span>";
+            throw error;
+          }
+        }
+        return typeof l.drawing === "string" &&
+          l.drawing.length <= 60000 &&
+          /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(l.drawing)
+          ? `<img class="quote-aluminum-drawing" src="${esc(l.drawing)}" alt="Dibujo de aluminio">`
+          : "";
+      };
+      const aluminumDescription = (l, glass = [], dimensions = true) =>
+        `${drawingHtml(l, dimensions)}<div class="quote-aluminum-description">${esc(l.description)}</div>${glass.map((line) => `<div>${esc(line)}</div>`).join("")}`;
       function integratedGlass(quote, breakdown, group, options) {
         return group.glass.map((index) =>
           VSCalculations.integratedGlassDescription(
@@ -97,7 +112,7 @@
             const amount = breakdown.lines[glassIndex];
             return row(
               "quote-doc-linked-glass",
-              `${drawingHtml(quote.lines[glassIndex])}${esc(description)}${internalMatricula(quote.lines[glassIndex])}<br>${esc(glassPricing)}${amount.additionalAmount ? `<br>Adicional incluido en la venta sin margen: ${money(amount.additionalAmount)}` : ""}`,
+              `${drawingHtml(quote.lines[glassIndex], true)}${esc(description)}${internalMatricula(quote.lines[glassIndex])}<br>${esc(glassPricing)}${amount.additionalAmount ? `<br>Adicional incluido en la venta sin margen: ${money(amount.additionalAmount)}` : ""}`,
               amount,
             );
           },
@@ -346,7 +361,8 @@
                         ? esc(line.description)
                         : `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
                 if (!isNonGlass(line))
-                  label = drawingHtml(line) + label + internalMatricula(line);
+                  label =
+                    drawingHtml(line, true) + label + internalMatricula(line);
                 if (line.kind === "concept" && line.laborInputMode === "hours")
                   label += `<br>${esc(line.laborHours)} h × ${money(Number(String(line.laborHourlyRate).replace(",", ".")))}/h`;
                 if (allocations.has(i)) {
@@ -399,6 +415,7 @@
                   const label = aluminumDescription(
                     line,
                     integratedGlass(quote, breakdown, group, options),
+                    options.dimensions,
                   );
                   return (
                     `<tr><td>${label}</td>${emptyCells}<td>${money(sale(i))}</td></tr>` +
@@ -406,7 +423,7 @@
                       .filter((index) => quote.lines[index].vectorSpec)
                       .map(
                         (index) =>
-                          `<tr class="quote-doc-linked-glass"><td>${drawingHtml(quote.lines[index])}${esc(glassName(quote.lines[index]) || "Vidrio vinculado")}</td>${emptyCells}<td></td></tr>`,
+                          `<tr class="quote-doc-linked-glass"><td>${drawingHtml(quote.lines[index], options.dimensions)}${esc(glassName(quote.lines[index]) || "Vidrio vinculado")}</td>${emptyCells}<td></td></tr>`,
                       )
                       .join("")
                   );
@@ -416,7 +433,7 @@
                 if (a.mapfre)
                   return `<tr><td>${lines(mapfreDescription(a.mapfre))}</td>${emptyCells}<td>${money(a.sale)}</td></tr>`;
                 if (isNonGlass(line))
-                  return `<tr><td>${line.kind === "aluminum" ? aluminumDescription(line) : esc(nonGlassDescription(line))}</td>${emptyCells}<td>${money(sale(i))}</td></tr>`;
+                  return `<tr><td>${line.kind === "aluminum" ? aluminumDescription(line, [], options.dimensions) : esc(nonGlassDescription(line))}</td>${emptyCells}<td>${money(sale(i))}</td></tr>`;
                 const values = {
                   dimensions: `${number(a.h * 10, 1)} × ${number(a.w * 10, 1)}`,
                   quantity: a.qty,
@@ -426,7 +443,7 @@
                     : money(a.glassSale / (a.area * a.qty)),
                 };
                 const extra = VSCalculations.customerExtra(line, a);
-                return `<tr><td>${drawingHtml(line)}${esc(glassName(line) || "Vidrio")}</td>${columns.map(([key]) => `<td>${esc(values[key])}</td>`).join("")}<td>${money(sale(i))}</td></tr>${extra ? `<tr class="quote-doc-extra"><td>${esc(extra.description)}</td>${emptyCells}<td>${extra.amount == null ? "" : money(extra.amount)}</td></tr>` : ""}${a.energySale ? `<tr class="quote-doc-energy"><td>Recargo energético</td>${emptyCells}<td>${money(a.energySale)}</td></tr>` : ""}`;
+                return `<tr><td>${drawingHtml(line, options.dimensions)}${esc(glassName(line) || "Vidrio")}</td>${columns.map(([key]) => `<td>${esc(values[key])}</td>`).join("")}<td>${money(sale(i))}</td></tr>${extra ? `<tr class="quote-doc-extra"><td>${esc(extra.description)}</td>${emptyCells}<td>${extra.amount == null ? "" : money(extra.amount)}</td></tr>` : ""}${a.energySale ? `<tr class="quote-doc-energy"><td>Recargo energético</td>${emptyCells}<td>${money(a.energySale)}</td></tr>` : ""}`;
               })
               .join("") +
             (adjustment

@@ -84,7 +84,7 @@ test("Croquis: arcos rebajados, hojas, aperturas y fijos", () => {
   const arch = V.compile(
     spec("arch", { archMode: "segmental", springHeightMm: 1000 }),
   );
-  assert.match(V.toSvg(arch), /R500/);
+  assert.match(arch.legend.join(" "), /R500/);
   for (const leaves of [1, 2, 3])
     for (const mode of [
       "fixed",
@@ -104,7 +104,7 @@ test("Croquis: arcos rebajados, hojas, aperturas y fijos", () => {
           leafOpenings: Array(leaves).fill(mode),
         }),
       );
-      assert.match(V.toSvg(scene), /Vista interior/);
+      assert.match(scene.legend.join(" "), /Vista interior/);
       assert.ok(scene.dims.length >= 7);
     }
 });
@@ -124,7 +124,8 @@ test("Cajón opcional, cotas separadas en SVG y PDF y altura total", () => {
         : [1200]) {
         const text = String(n).replace(".", ",") + " mm";
         assert.ok(
-          svg.includes(">" + text + "<") && pdf.includes("(" + text + ")"),
+          (svg.includes(">" + text + "<") && pdf.includes("(" + text + ")")) ||
+            scene.legend.includes("Cajón " + text),
         );
       }
       assert.equal(
@@ -157,12 +158,18 @@ test("Puerta lisa, panel opcional y cajón antiguo ignorado", () => {
       topTransom: { heightMm: 0, opening: "fixed" },
     }),
   );
-  assert.ok(scene.dims.some((d) => d.vertical && d.text === "300"));
+  const panel = scene.rects.find((r) => r.height === 900);
+  assert.ok(
+    scene.dims.some(
+      (d) =>
+        d.vertical && d.start === panel.y && d.end === panel.y + panel.height,
+    ),
+  );
   assert.ok(scene.dims.some((d) => d.vertical && d.text === "900"));
-  assert.match(V.toSvg(scene), /Panel sándwich/);
+  assert.equal(scene.legend.filter((s) => s === "Panel sándwich").length, 1);
   const doc = new jsPDF();
   V.drawPdf(doc, scene, { x: 10, y: 15, w: 70, h: 60 });
-  assert.match(doc.output(), /Panel sándwich/);
+  assert.doesNotMatch(doc.output(), /Panel sándwich/);
   assert.throws(() => V.validate(spec("alu_door", { doorPanelMm: 1050 })));
 });
 test("Carta de aluminio y acabado en SVG y PDF", () => {
@@ -181,7 +188,57 @@ test("Carta de aluminio y acabado en SVG y PDF", () => {
     };
     V.drawPdf(doc, scene, { x: 10, y: 15, w: 70, h: 60 });
     assert.ok(colors.includes(c.hex));
-    assert.match(doc.output(), /Texturado/);
+    assert.match(scene.legend.join(" "), /Texturado/);
+    assert.doesNotMatch(doc.output(), /Vista interior/);
   }
   assert.match(V.toSvg(V.compile(spec("alu_door"))), /#F1F0EA/);
+});
+
+test("Privacidad y miniaturas de todas las plantillas", () => {
+  for (const t of Object.keys(params)) {
+    const s = spec(t),
+      clean = V.compile(s, { dimensions: false }),
+      thumb = V.compile(s, { thumbnail: true });
+    assert.equal(clean.dims.length, 0);
+    assert.equal(thumb.legend.length, 0);
+    assert.doesNotMatch(V.toSvg(clean), /<text/);
+    assert.doesNotMatch(clean.legend.join(" "), /mm|Inicio|R30|Corte|Altos/);
+    assert.deepEqual(clean.rects, V.compile(s).rects);
+    assert.deepEqual(clean.paths, V.compile(s).paths);
+  }
+});
+test("Reparto, cotas cortas, contraste, cuatro orientaciones", () => {
+  const wide = V.compile({
+    ...spec("alu_sliding", {
+      leftFixedMm: 0,
+      rightFixedMm: 0,
+      shutterBoxMm: 180,
+      frameColor: "ral_9005",
+    }),
+    widthMm: 3000,
+    heightMm: 350,
+  });
+  assert.ok(wide.legend.includes("Marco 350 mm"));
+  assert.ok(wide.rects.some((r) => r.stroke === "#ffffff"));
+  const three = V.compile({
+    ...spec("alu_fixed", {
+      leaves: 3,
+      leafOpenings: Array(3).fill("fixed"),
+      leftFixedMm: 0,
+      rightFixedMm: 0,
+    }),
+    widthMm: 1000,
+  });
+  assert.ok(three.legend.includes("3 iguales sobre 1000 mm"));
+  for (const corner of ["TL", "TR", "BL", "BR"])
+    for (const t of ["l_cut", "chamfer"])
+      assert.match(
+        V.compile(spec(t, { corner })).legend.join(" "),
+        /Esquina .*X .*Y/,
+      );
+  for (const edge of ["left", "right", "bottom", "top"])
+    assert.doesNotMatch(
+      V.toSvg(V.compile(spec("notch", { edge, offsetMm: 0 }))),
+      /NaN/,
+    );
 });

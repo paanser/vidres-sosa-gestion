@@ -287,7 +287,7 @@
     };
   }
   const fmt = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
-  function compile(s) {
+  function compile(s, { dimensions = true, thumbnail = false } = {}) {
     validate(s);
     const { template: t, params: p, widthMm: w, heightMm: h } = s;
     // El marco conserva el origen. El cajón ocupa las ordenadas negativas.
@@ -331,7 +331,21 @@
       }
     }
     const pi = Math.PI;
-    const notes = [];
+    const notes = [],
+      legend = [];
+    const sides = {
+      left: "izquierda",
+      right: "derecha",
+      center: "centrada",
+      top: "superior",
+      bottom: "inferior",
+    };
+    const cornersText = {
+      TL: "superior izquierda",
+      TR: "superior derecha",
+      BL: "inferior izquierda",
+      BR: "inferior derecha",
+    };
     // Put small partial dimensions in the legend when there is no space between ticks.
     function partial(vertical, start, end, value = end - start) {
       if (end - start < 0.001) return;
@@ -361,11 +375,11 @@
         notes.push(
           p.uniform
             ? "4 × R" + fmt(a)
-            : "R sup. " +
+            : "Radios sup. izq./der. " +
                 fmt(a) +
                 " / " +
                 fmt(b) +
-                " · inf. " +
+                " · inf. izq./der. " +
                 fmt(d) +
                 " / " +
                 fmt(c),
@@ -392,8 +406,13 @@
       ]);
       notes.push(
         p.slopeMode === "roof"
-          ? "Izq. " + fmt(p.leftHeightMm) + " · Der. " + fmt(p.rightHeightMm)
-          : "Base superior " + fmt(p.topWidthMm),
+          ? "Alto máximo " +
+              fmt(h) +
+              " · Izq. " +
+              fmt(p.leftHeightMm) +
+              " · Der. " +
+              fmt(p.rightHeightMm)
+          : "Base superior " + fmt(p.topWidthMm) + " · " + sides[p.align],
       );
     } else if (t === "notch") {
       const { edge, offsetMm: a, notchWidthMm: b, notchDepthMm: d } = p;
@@ -402,12 +421,16 @@
         H = side ? w : h;
       polygon(
         [
-          [0, 0],
-          [a, 0],
+          ...(a ? [[0, 0]] : []),
+          ...(a ? [[a, 0]] : []),
           [a, d],
           [a + b, d],
-          [a + b, 0],
-          [W, 0],
+          ...(a + b < W
+            ? [
+                [a + b, 0],
+                [W, 0],
+              ]
+            : []),
           [W, H],
           [0, H],
         ].map(([x, y]) =>
@@ -420,7 +443,16 @@
       partial(side, a, a + b);
       const far = edge === "bottom" || edge === "right";
       partial(!side, far ? H - d : 0, far ? H : d);
-      notes.push("Inicio " + fmt(a) + " · Boca " + fmt(b) + " × " + fmt(d));
+      notes.push(
+        "Borde " +
+          sides[edge] +
+          " · Inicio " +
+          fmt(a) +
+          " · Boca " +
+          fmt(b) +
+          " × " +
+          fmt(d),
+      );
     } else if (t === "chamfer" || t === "l_cut") {
       const x = p.cutXMm ?? p.cutWidthMm,
         y = p.cutYMm ?? p.cutHeightMm;
@@ -443,7 +475,14 @@
       partial(false, dx, w);
       partial(true, 0, dy);
       partial(true, dy, h);
-      notes.push("Corte " + fmt(x) + " × " + fmt(y));
+      notes.push(
+        "Esquina " +
+          cornersText[p.corner] +
+          " · X " +
+          fmt(x) +
+          " · Y " +
+          fmt(y),
+      );
       if (t === "l_cut") notes.push("Resto " + fmt(w - x) + " × " + fmt(h - y));
     } else {
       const {
@@ -468,10 +507,6 @@
             end: 0,
             offset: -7 * u,
             text: fmt(box) + " mm",
-            anchor: Math.max(
-              -box / 2,
-              (fmt(box).length * 2 + 8) * u - box - 10 * u,
-            ),
           },
           {
             vertical: true,
@@ -483,11 +518,18 @@
         );
       }
       const color = frameColor(p);
+      const channels = color.hex
+        .match(/[\dA-F]{2}/gi)
+        .map((v) => parseInt(v, 16));
+      const innerStroke =
+        channels.reduce((n, v) => n + v, 0) < 410 ? "#ffffff" : "#1e293b";
+      const panelSpans = [];
       rect(0, 0, w, h, color.hex);
       function pane(x, y, a, b, opening, panel = 0) {
         if (!a || !b) return;
         const m = Math.min(1.6 * u, a / 10, (b - panel) / 10);
         rect(x + m, y + m, a - 2 * m, b - 2 * m, color.hex);
+        rects.at(-1).stroke = innerStroke;
         const inset = opening === "fixed" ? m : 2 * m;
         x += inset;
         y += inset;
@@ -502,12 +544,7 @@
             Math.round(191 + parseInt(pair, 16) / 4).toString(16),
           );
           rect(x, y + b - panel, a, panel, tint);
-          labels.push({
-            text: "Panel sándwich",
-            x: x + a / 2,
-            y: y + b - panel / 2,
-            size: Math.min(5 * u, a / 8.5, panel / 2),
-          });
+          panelSpans.push([y, y + b - panel - bar, y + b - panel, y + b]);
           b -= panel + bar;
         }
         const X = x + a,
@@ -524,7 +561,9 @@
             handle = left ? X : x;
           line(hinge, y, handle, cy, true);
           line(hinge, Y, handle, cy, true);
-          line(handle, cy - m, handle, cy + m, false, 1.25);
+          const grip = handle + (left ? -1 : 1) * m * 1.6;
+          line(handle, cy, grip, cy, false, 0.9);
+          line(grip, cy - m, grip, cy + m, false, 1.15);
         }
         if (opening.startsWith("tilt")) {
           line(x, Y, cx, y, true);
@@ -539,7 +578,13 @@
               cx + dx,
               cy,
               cx + dx * 0.5,
-              cy + sign * Math.min(b * 0.18, Math.abs(dx) * 0.4),
+              cy +
+                sign *
+                  Math.min(
+                    b * 0.25,
+                    Math.abs(dx),
+                    Math.max(u, Math.min(b * 0.18, Math.abs(dx) * 0.4)),
+                  ),
             );
         }
       }
@@ -578,9 +623,42 @@
             (vertical ? "Altos " : "Anchos ") + parts.map(fmt).join(" + "),
           );
       }
-      divisions([L, ...widths, R], false);
-      divisions([T, H - D, D, B], true);
-      notes.push(
+      if (
+        !p.leafWidthsMm &&
+        p.leaves > 1 &&
+        Math.abs(Math.round((W * 10) / p.leaves) * p.leaves - W * 10) > 1e-6
+      ) {
+        notes.push(p.leaves + " iguales sobre " + fmt(W) + " mm");
+        divisions([L, W, R], false);
+      } else divisions([L, ...widths, R], false);
+      if (D) {
+        const [a, b, c, d] = panelSpans[0];
+        legend.push("Panel sándwich");
+        for (const [start, end] of [
+          [0, T],
+          [a, b],
+          [c, d],
+        ])
+          partial(true, start, end);
+        notes.push(
+          "Vidrio visible " + fmt(b - a) + " mm · Panel " + fmt(D) + " mm",
+        );
+      } else divisions([T, H, B], true);
+      const names = {
+        fixed: "fija",
+        turn_left: "practicable izq.",
+        turn_right: "practicable der.",
+        tilt_turn_left: "oscilobatiente izq.",
+        tilt_turn_right: "oscilobatiente der.",
+        tilt: "abatible",
+        slide_left: "corredera izq.",
+        slide_right: "corredera der.",
+      };
+      legend.push(
+        "Hojas de izquierda a derecha: " +
+          p.leafOpenings.map((v) => names[v]).join(" / "),
+      );
+      legend.unshift(
         "Vista interior · " +
           color.code +
           " " +
@@ -598,35 +676,62 @@
       offset: -box - 7 * u,
       text: (t === "circle" ? "Ø " : "") + fmt(w) + " mm",
     });
-    if (t !== "circle")
+    if (t === "trapezoid" && p.slopeMode === "roof") {
+      dims.push({
+        vertical: true,
+        start: h - p.leftHeightMm,
+        end: h,
+        offset: -7 * u,
+        text: fmt(p.leftHeightMm) + " mm",
+      });
+      partial(true, h - p.rightHeightMm, h);
+    } else if (t !== "circle")
       dims.push({
         vertical: true,
         start: 0,
         end: h,
         offset: -7 * u,
         text: fmt(h) + " mm",
-        ...(box
-          ? {
-              anchor: Math.max(
-                h / 2,
-                ((fmt(box).length + fmt(h).length) * 4 + 26) * u - box,
-              ),
-            }
-          : {}),
       });
+    // Las cotas cortas se leen en la leyenda, nunca fuera de su tramo.
+    for (const d of dims) {
+      if (!d.text) continue;
+      if (!d.vertical && d.offset < 0 && w < (d.text.length * 4 + 2) * u) {
+        notes.push("Ancho " + d.text);
+        d.text = "";
+      } else if (
+        d.vertical &&
+        d.offset < 0 &&
+        box &&
+        d.offset === -7 * u &&
+        d.end - d.start < (d.text.length * 4 + 2) * u
+      ) {
+        notes.push((d.start < 0 ? "Cajón " : "Marco ") + d.text);
+        d.text = "";
+      } else if (
+        d.vertical &&
+        d.offset < 0 &&
+        d.end - d.start < (d.text.length * 4 + 2) * u
+      ) {
+        notes.push((box ? "Total " : "Alto ") + d.text);
+        d.text = "";
+      }
+    }
+    if (!dimensions || thumbnail) dims.length = 0;
+    else legend.push(...notes);
+    if (thumbnail) legend.length = 0;
     const lower = dims.some((d) => !d.vertical && d.offset > 0) ? 20 : 9;
-    notes.forEach((text, i) =>
-      labels.push({
-        text,
-        x: w / 2,
-        y: h + lower * u + i * 8 * u,
-      }),
-    );
-    // Espacio para las tres cotas incluso en marcos muy apaisados.
-    const extra = box
-      ? Math.max(0, ((fmt(box).length + fmt(h).length) * 4 + 42) * u - total)
-      : 0;
+    const view = dims.length
+      ? [
+          -(box ? 29 : 18) * u,
+          -box - 18 * u,
+          w + (box ? 47 : 36) * u,
+          total + (lower + 20) * u,
+        ]
+      : [-2 * u, -box - 2 * u, w + 4 * u, total + 4 * u];
     return {
+      legend,
+      view,
       stroke: s.family === "aluminum" ? frameColor(p).strokeHex : ink,
       paths,
       lines,
@@ -634,16 +739,6 @@
       dims,
       labels,
       u,
-      view: [
-        -(box ? 29 : 18) * u - Math.max(95 * u - w, 0) / 2,
-        -box - extra - 19 * u - Math.max(30 * u - h, 0) / 2,
-        Math.max(95 * u, w) + (box ? 47 : 36) * u,
-        box +
-          2 * extra +
-          Math.max(30 * u, h) +
-          (lower + 17) * u +
-          notes.length * 8 * u,
-      ],
     };
   }
 
@@ -707,7 +802,7 @@
         ),
       rect: (r) =>
         svg.push(
-          `<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="${r.fill}"/>`,
+          `<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="${r.fill}" stroke="${r.stroke || scene.stroke}"/>`,
         ),
       line: (x, y, X, Y, size, dash) =>
         svg.push(
@@ -748,9 +843,11 @@
             .fillStroke(),
         rect: (r) =>
           doc
+            .setDrawColor(r.stroke || scene.stroke)
             .setFillColor(r.fill)
             .rect(X(r.x), Y(r.y), k * r.width, k * r.height, "FD"),
         line: (a, b, c, d, width, dash) => {
+          doc.setDrawColor(scene.stroke);
           if (dash) doc.setLineDashPattern([2 * scene.u * k, scene.u * k], 0);
           doc.setLineWidth(width * k).line(X(a), Y(b), X(c), Y(d));
           if (dash) doc.setLineDashPattern([], 0);

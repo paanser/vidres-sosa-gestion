@@ -26,12 +26,13 @@
     alu_window: "M2 3H22V21H2ZM12 3V21M2 3L12 12L2 21",
     alu_door: "M5 22V2H19V22ZM5 17H19M15 12H18",
   };
-  function open(line) {
+  function open(line, options = {}) {
     const alu = line.kind === "aluminum",
       old = line.vectorSpec;
     const unit = VSMeasureInput.unit(),
       factor = { m: 1000, cm: 10, mm: 1 }[unit];
-    let t = old?.template || (alu ? "alu_window" : "rounded");
+    let t =
+      old?.template || options.template || (alu ? "alu_window" : "rounded");
     let width =
         old?.widthMm ||
         Math.round(Number(line.w) * 100) / 10 ||
@@ -44,14 +45,24 @@
  <header><h2 id="qv-title">Croquis técnico</h2><button type="button" data-cancel>Cerrar</button></header>
  <div class="qv-main"><div class="qv-preview"></div><div class="qv-controls">
  ${alu ? "<strong>Aluminio · vista interior</strong>" : '<div class="qv-chips"><button type="button" data-family="mirror">Espejo con forma</button><button type="button" data-family="glass">Cristal especial</button></div>'}
- <div class="qv-chips qv-templates"></div><div class="qv-fields"></div>
+ <div class="qv-conflict" hidden></div><div class="qv-chips qv-templates"></div>
+<strong>Medidas · ${unit}</strong><div class="qv-fields"></div><p class="qv-advice"></p><div class="qv-legend"></div>
+${options.modeHint ? `<p>${options.modeHint}</p>` : ""}
  ${!alu && !Number(line.shape) ? '<p class="muted">Recuerda revisar el recargo por forma o puntas romas en la partida.</p>' : ""}
- </div></div><div role="alert"></div>
+ </div></div><div id="qv-error" role="alert"></div>
  <footer><button type="button" data-cancel>Cancelar</button>${old ? '<button type="button" data-remove-vector>Quitar croquis</button>' : ""}<button class="primary" type="submit">Aplicar a la partida</button></footer></form>`;
     const $ = (sel) => dialog.querySelector(sel);
     const fields = $(".qv-fields"),
       preview = $(".qv-preview"),
       error = $("[role=alert]");
+    const submit = $('[type="submit"]'),
+      conflict = $(".qv-conflict");
+    const drafts = new Map();
+    const fmt = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
+    if (options.conflict) {
+      conflict.hidden = false;
+      conflict.innerHTML = `<strong>Las medidas no coinciden · ancho × alto</strong><button type="button" data-size="line">Usar medidas de la partida · ${fmt(line.w * 10)} × ${fmt(line.h * 10)} mm</button><button type="button" data-size="saved">Restaurar las del croquis · ${fmt(width)} × ${fmt(height)} mm</button>`;
+    }
     const num = (key, label, value) =>
       `<label>${label} (${unit})<input data-qv="${key}" inputmode="decimal" value="${Number((value / factor).toFixed(5))}"></label>`;
     const choice = (key, label, values, current) =>
@@ -69,7 +80,7 @@
       )
         .map(
           ([v, name]) =>
-            `<button type="button" data-option="${key}" value="${v}" aria-pressed="${v === String(current)}">${name}</button>`,
+            `<button type="button" ${key === "corner" ? 'aria-label="' + { TL: "Superior izquierda", TR: "Superior derecha", BL: "Inferior izquierda", BR: "Inferior derecha" }[v] + '"' : ""} data-option="${key}" value="${v}" aria-pressed="${v === String(current)}">${name}</button>`,
         )
         .join("")}</div></div>`;
     const option = (key) =>
@@ -86,7 +97,7 @@
         ? Math.round(n * 10) / 10
         : NaN;
     }
-    function render(p = {}) {
+    function render(p = {}, saved = null) {
       const family = V.TEMPLATES[t][0];
       dialog
         .querySelectorAll("[data-family]")
@@ -253,6 +264,8 @@
               .join("") +
             "</div></div>";
         html +=
+          '<details class="qv-wide qv-palette" open><summary>Color y acabado</summary><div class="qv-group">';
+        html +=
           '<div class="qv-wide"><strong>Color del marco · Cortizo / Exlabesa</strong><div class="qv-chips qv-colors">' +
           ["ral_9016", "ral_7016", "ral_9005", "ral_9006", "madera_roble"]
             .map((id) => {
@@ -284,6 +297,8 @@
             p.frameFinish,
           );
         html +=
+          '</div></details><details class="qv-wide qv-leaves" open><summary>Hojas y fijos</summary><div class="qv-group">';
+        html +=
           segments(
             "leaves",
             fixed ? "Paños fijos" : "Hojas",
@@ -313,7 +328,13 @@
             html += choice(
               "open" + i,
               "Hoja " + (i + 1),
-              modes,
+              sliding
+                ? {
+                    slide_right: modes.slide_right,
+                    slide_left: modes.slide_left,
+                    ...modes,
+                  }
+                : modes,
               p.leafOpenings?.[i] ||
                 (sliding
                   ? i % 2
@@ -329,7 +350,17 @@
             html += num("leaf" + i, "Ancho " + (i + 1), p.leafWidthsMm[i]);
         }
       }
-      fields.innerHTML = html;
+      fields.innerHTML =
+        html +
+        (alu ? '<small class="qv-wide qv-sum"></small></div></details>' : "");
+      if (alu) fields.append($(".qv-palette"));
+      if (saved) {
+        fields.replaceChildren(...saved);
+        if (alu) {
+          $('[data-option="color"]').value = p.frameColor;
+          $('[data-option="finish"]').value = p.frameFinish || "";
+        }
+      }
       update();
     }
     function spec() {
@@ -430,10 +461,78 @@
       if (s.widthMm > 0 && Number.isFinite(s.widthMm)) width = s.widthMm;
       if (s.heightMm > 0 && Number.isFinite(s.heightMm) && t !== "circle")
         height = s.heightMm;
+      const active = dialog.ownerDocument.activeElement;
+      const p = s.params;
+      const warning = $(".qv-advice");
+      warning.textContent = "";
+      if (alu) {
+        $(".qv-leaves summary").textContent =
+          "Hojas y fijos · " +
+          p.leaves +
+          " " +
+          (p.leaves === 1 ? "hoja" : "hojas");
+        $(".qv-palette summary").textContent =
+          "Color y acabado · " +
+          V.frameColor(p).code +
+          " " +
+          V.frameColor(p).name +
+          (p.frameFinish ? " · " + V.FINISHES[p.frameFinish] : "");
+        const room = s.widthMm - p.leftFixedMm - p.rightFixedMm;
+        const sum = p.leafWidthsMm?.reduce((a, b) => a + b, 0);
+        $(".qv-sum").textContent = p.leafWidthsMm
+          ? "Anchos manuales · Hueco " +
+            fmt(room) +
+            " · Suma " +
+            fmt(sum) +
+            " · Diferencia " +
+            fmt(room - sum) +
+            " mm. Revisa el reparto al cambiar el número de hojas."
+          : "";
+        if (
+          t === "alu_sliding" &&
+          p.leafOpenings.every((v) => !v.startsWith("slide"))
+        )
+          warning.textContent =
+            "Corredera sin hojas deslizantes. Revisa las aperturas.";
+      }
+      if (
+        t === "notch" &&
+        (!p.offsetMm ||
+          p.offsetMm + p.notchWidthMm >=
+            (["left", "right"].includes(p.edge) ? s.heightMm : s.widthMm))
+      )
+        warning.textContent =
+          "El cajeado alcanza una esquina. Reduce la boca o utiliza la escuadra L.";
+      fields.querySelectorAll("[aria-invalid]").forEach((el) => {
+        el.removeAttribute("aria-invalid");
+        el.removeAttribute("aria-describedby");
+      });
+      submit.disabled = true;
       try {
+        if (
+          t === "arch" &&
+          p.archMode === "semicircle" &&
+          Math.round(s.widthMm * 10) % 2
+        )
+          throw Error(
+            "Para medio punto usa " +
+              fmt(s.widthMm - 0.1) +
+              " o " +
+              fmt(s.widthMm + 0.1) +
+              " mm de ancho, o elige Rebajado.",
+          );
+        const scene = V.compile(s);
+        const title =
+          V.TEMPLATES[t][1] +
+          " · ancho × alto " +
+          fmt(s.widthMm) +
+          " × " +
+          fmt(s.heightMm) +
+          " mm";
+        $(".qv-legend").textContent = scene.legend.join(" · ");
         preview.innerHTML =
-          V.toSvg(V.compile(s)) +
-          "<strong>" +
+          V.toSvg(scene, { title }) +
+          "<strong>Ancho × alto · " +
           s.widthMm +
           " × " +
           s.heightMm +
@@ -447,17 +546,55 @@
               Math.round((s.heightMm + s.params.shutterBoxMm) * 10) / 10 +
               " mm en total"
             : "") +
-          "</strong>";
-        error.textContent = "";
-        return s;
+          `</strong>${p.doorPanelMm ? "<small>Panel sándwich</small>" : ""}<button type="button" data-zoom aria-pressed="${preview.classList.contains("expanded")}">${preview.classList.contains("expanded") ? "Reducir" : "Ampliar"}</button>`;
+        preview.classList.remove("stale");
+        options.checkSize?.(s);
+        error.textContent = conflict.hidden
+          ? ""
+          : "Elige las medidas que deseas aplicar.";
+        submit.disabled = !conflict.hidden;
+        return conflict.hidden ? s : null;
       } catch (e) {
         error.textContent = e.message;
-        preview.textContent = "Revisa las medidas";
+        preview.classList.add("stale");
+        const invalid =
+          [...fields.querySelectorAll("input")].find(
+            (el) =>
+              !el.closest("[hidden]") && !Number.isFinite(read(el.dataset.qv)),
+          ) || (active?.matches("[data-qv]") ? active : $('[data-qv="w"]'));
+        invalid?.setAttribute("aria-invalid", "true");
+        invalid?.setAttribute("aria-describedby", "qv-error");
         return null;
       }
     }
     function change(key) {
       const p = spec().params;
+      const previous = new Map(
+        [...fields.querySelectorAll("[data-qv]")].map((el) => [
+          el.dataset.qv,
+          el.value,
+        ]),
+      );
+      function rebuild() {
+        const closed = [...fields.querySelectorAll("details:not([open])")].map(
+          (el) => el.classList[1],
+        );
+        render(p);
+        for (const el of fields.querySelectorAll("[data-qv]"))
+          if (previous.has(el.dataset.qv))
+            el.value = previous.get(el.dataset.qv);
+        closed.forEach((cls) => ($("." + cls).open = false));
+        update();
+        fields
+          .querySelector(
+            'select[data-option="' +
+              key +
+              '"],button[data-option="' +
+              key +
+              '"][aria-pressed=true]',
+          )
+          ?.focus({ preventScroll: true });
+      }
       if (key === "sandwich")
         $(".qv-panel").hidden = option("sandwich") === "off";
       if (key === "shutter") $(".qv-box").hidden = option("shutter") === "off";
@@ -474,13 +611,13 @@
               10,
           );
         }
-        render(p);
+        rebuild();
       } else if (["archMode", "slopeMode", "uniform"].includes(key)) {
         delete p.springHeightMm;
         delete p.topWidthMm;
         delete p.leftHeightMm;
         delete p.rightHeightMm;
-        render(p);
+        rebuild();
       } else update();
     }
     return new Promise((resolve) => {
@@ -492,11 +629,42 @@
       dialog.onclick = (e) => {
         const b = e.target.closest("button");
         if (!b) return;
+        if (b.hasAttribute("data-zoom")) {
+          const on = preview.classList.toggle("expanded");
+          b.textContent = on ? "Reducir" : "Ampliar";
+          b.setAttribute("aria-pressed", on);
+          return;
+        }
+        if (b.dataset.size) {
+          conflict.hidden = true;
+          fields.inert = false;
+          if (b.dataset.size === "line") {
+            width = Math.round(Number(line.w) * 100) / 10;
+            height = Math.round(Number(line.h) * 100) / 10;
+            const params = { ...old.params };
+            if (t === "trapezoid" && params.slopeMode === "roof") {
+              if (params.leftHeightMm > params.rightHeightMm)
+                params.leftHeightMm = height;
+              else params.rightHeightMm = height;
+            }
+            render(params);
+            if (t === "circle" && width !== height) {
+              const field = $('[data-qv="w"]');
+              field.value = "";
+              field.focus();
+              update();
+              error.textContent =
+                "El círculo necesita un único diámetro. Indícalo para ambas medidas.";
+            }
+          } else render(old.params);
+          return;
+        }
         if (b.hasAttribute("data-cancel")) dialog.close();
         if (b.hasAttribute("data-remove-vector")) {
           result = { vectorSpec: null };
           dialog.close();
         }
+        if (!conflict.hidden) return;
         if (b.dataset.family === V.TEMPLATES[t][0]) return;
         if (b.dataset.template || b.dataset.family) {
           const next =
@@ -504,8 +672,10 @@
             (b.dataset.family === "glass" ? "l_cut" : "rounded");
           if (next !== t) {
             const { shutterBoxMm, frameColor, frameFinish } = spec().params;
+            drafts.set(t, [...fields.children]);
             t = next;
-            render({ shutterBoxMm, frameColor, frameFinish });
+            render({ shutterBoxMm, frameColor, frameFinish }, drafts.get(t));
+            $('[data-template="' + t + '"]').focus({ preventScroll: true });
           }
         }
         if (b.dataset.color) {
@@ -540,6 +710,7 @@
       };
       document.body.append(dialog);
       render(old?.params);
+      if (!conflict.hidden) fields.inert = true;
       dialog.showModal();
     });
   }

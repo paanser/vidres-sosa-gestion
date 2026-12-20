@@ -97,7 +97,7 @@
   window.vidresQuoteProfitInfo = profitInfo;
   const statuses = ["Borrador", "Enviado", "Aceptado", "Rechazado"];
   const pdfFields = [
-    ["dimensions", "Medidas"],
+    ["dimensions", "Medidas y cotas de los croquis"],
     ["quantity", "Unidades"],
     ["area", "m² y superficie total"],
     ["unitPrice", "Precio por m²"],
@@ -256,7 +256,7 @@
   }
   function documentFields() {
     const options = pdfOptions(draft);
-    return `<details class="quote-document-options"><summary>Datos visibles en el PDF para cliente</summary><div class="quote-document-body"><p>Marca los datos que quieres mostrar. Ocultarlos no cambia el cálculo ni el total. El precio por m² incluye los conceptos integrados en el vidrio.</p><div class="quote-document-checks">${pdfFields.map(([key, label]) => `<label><input type="checkbox" data-pdf-option="${key}" ${options[key] ? "checked" : ""}>${label}</label>`).join("")}</div><label>Observaciones del presupuesto<textarea id="quote-observations" maxlength="3000" rows="3">${esc(draft.observations || "")}</textarea></label></div></details>`;
+    return `<details class="quote-document-options"><summary>Datos visibles en el PDF para cliente</summary><div class="quote-document-body"><p>Las fotos, los textos manuales y la superficie se muestran por separado. Ocultarlos no cambia el cálculo ni el total. El precio por m² incluye los conceptos integrados en el vidrio.</p><div class="quote-document-checks">${pdfFields.map(([key, label]) => `<label><input type="checkbox" data-pdf-option="${key}" ${options[key] ? "checked" : ""}>${label}</label>`).join("")}</div><label>Observaciones del presupuesto<textarea id="quote-observations" maxlength="3000" rows="3">${esc(draft.observations || "")}</textarea></label></div></details>`;
   }
   function readDocumentFields() {
     draft.pdfOptions = pdfOptions(draft);
@@ -831,11 +831,11 @@
   const isAwaitingReply = (quote) => quote.status === "Enviado";
   window.vidresQuotesAwaitingReply = () =>
     quotes().filter(isAwaitingReply).length;
-  function toolbar() {
+  function toolbar(list = false) {
     return `<div class="quote-toolbar quote-navigation">
       <button type="button" class="quick-quote-button" id="quote-quick">${VSUtils.icon("rayo")}<span>Presupuesto rápido</span></button>
       <button type="button" class="primary" id="quote-new">${VSUtils.icon("anadir")}<span>Nuevo presupuesto</span></button>
-      <button type="button" id="quote-settings">${VSUtils.icon("documento")}<span>Tarifas de vidrio</span></button>
+${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<span>Nuevo con croquis</span></button>` : ""}<button type="button" id="quote-settings">${VSUtils.icon("documento")}<span>Tarifas de vidrio</span></button>
       ${editorOpen ? `<button type="button" id="quote-close">${VSUtils.icon("volver")}<span>${returnToJob ? "Volver al expediente" : "Volver a presupuestos"}</span></button>` : ""}
     </div>`;
   }
@@ -892,12 +892,165 @@
   function editorPricingFields(compact = false) {
     return `<div class="quote-margin"><label>Modo de precio del vidrio<select id="quote-price-mode" data-search-select="Margen, recargo o tarifa"><option value="markup" ${pricing(draft).priceMode !== "fixed" ? "selected" : ""}>Margen sobre coste del vidrio</option><option value="fixed" ${pricing(draft).priceMode === "fixed" ? "selected" : ""}>Tarifa de venta por m²</option></select></label><label>Tarifa de venta del vidrio (€/m²)<input id="quote-fixed-price" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).fixedPrice ?? "")}"></label>${compact ? "" : "<p>Perfil copiado del cliente al seleccionarlo; editable solo para esta oferta. La tarifa fija sustituye el precio de venta del vidrio, con cantos, extras y, si está activado, recargo energético aparte.</p>"}<label>Margen sobre coste del vidrio (%)<input id="quote-margin" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).margin ?? "")}"></label>${compact ? "" : "<p>Este porcentaje se aplica sobre el coste del cristal, del canto pulido y de los recargos del vidrio. También se usa en los materiales configurados con el margen general. El aluminio tiene su propio margen por partida. La mano de obra y los conceptos libres se cobran por el importe indicado. Los márgenes se muestran en la copia interna.</p>"}${pricing(draft).marginScope !== "glass" && num(pricing(draft).margin) ? "<p>Al editar este presupuesto anterior, el porcentaje se calculará sobre el coste del cristal, del canto pulido y de los recargos.</p>" : ""}</div>${minimumAreaFields()}${energyFields()}`;
   }
+  const families = {
+    mirror: ["Espejo", "rounded", "M4 10a8 8 0 0 1 16 0v12H4Z"],
+    glass: ["Cristal", "l_cut", "M2 22V10H11V2H22V22Z"],
+    aluminum: [
+      "Aluminio",
+      "alu_window",
+      "M2 3H22V21H2ZM12 3V21M2 3L12 12L2 21",
+    ],
+  };
+  function familyButtons() {
+    return (
+      '<div class="qv-families">' +
+      Object.entries(families)
+        .map(
+          ([id, [label, , path]]) =>
+            `<button type="button" data-draw="${id}"><svg class="vs-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg><span>+ ${label}</span></button>`,
+        )
+        .join("") +
+      "</div>"
+    );
+  }
+  let selectedVectorLine;
+  function preferredLine() {
+    return draft.lines.includes(selectedVectorLine)
+      ? selectedVectorLine
+      : glassMode()
+        ? draft.lines[quickGlassIndex()]
+        : aluminumEditorActive()
+          ? compactLine
+          : null;
+  }
+  function vectorBar() {
+    const count = draft.lines.filter((l) => l.vectorSpec).length;
+    return `<section class="qv-hub"><div><strong>Croquis vectorial rápido</strong><small data-vector-target></small></div>${familyButtons()}${count ? `<details class="qv-gallery"><summary>Ver mis croquis (${count})</summary><div></div></details>` : ""}</section>`;
+  }
+  function compatible(l, alu) {
+    return alu ? l.kind === "aluminum" : !isNonGlass(l) && !mapfre.isLine(l);
+  }
+  function targetSummary() {
+    const line = preferredLine() || draft.lines.find(isEmptyGlass);
+    document.querySelector("[data-vector-target]").textContent =
+      line && (compatible(line, false) || compatible(line, true))
+        ? "Partida " +
+          (draft.lines.indexOf(line) + 1) +
+          " · " +
+          (line.kind ? "Aluminio" : "Vidrio")
+        : draft.lines.some((l) => compatible(l, true) || compatible(l, false))
+          ? "Elegir partida"
+          : "Nueva partida";
+  }
+  function vectorTitle(l, i) {
+    const title = (
+      l.description ||
+      l.glass ||
+      (l.kind ? "Aluminio" : "Vidrio")
+    ).split("\n")[0];
+    return (
+      "Partida " +
+      (i + 1) +
+      " · " +
+      (title.length > 65 ? title.slice(0, 64).trimEnd() + "…" : title) +
+      " · " +
+      (l.vectorSpec
+        ? "Ancho × alto: " +
+          l.vectorSpec.widthMm +
+          " × " +
+          l.vectorSpec.heightMm +
+          " mm"
+        : l.w && l.h
+          ? measures(l.w, l.h)
+          : "Sin medidas")
+    );
+  }
+  function showGallery() {
+    const gallery = document.querySelector(".qv-gallery");
+    if (!gallery) return;
+    gallery.open = true;
+    gallery.querySelector("div").innerHTML = draft.lines
+      .map((l, i) =>
+        l.vectorSpec
+          ? `<button type="button" data-gallery-edit="${i}" aria-label="Editar croquis de la partida ${i + 1}">${drawingHtml(l, "thumbnail")}<span>${esc(vectorTitle(l, i))}</span><strong>Editar croquis</strong></button>`
+          : "",
+      )
+      .join("");
+  }
+  function chooseVector(title, options) {
+    return new Promise((resolve) => {
+      const dlg = document.createElement("dialog");
+      dlg.className = "qv-picker";
+      dlg.setAttribute("aria-label", title);
+      dlg.innerHTML = `<h2>${esc(title)}</h2><form method="dialog">${options.map(([id, text]) => `<button value="${esc(String(id))}">${esc(text)}</button>`).join("")}<button value="">Cancelar</button></form>`;
+      dlg.onclose = () => {
+        dlg.remove();
+        resolve(dlg.returnValue);
+      };
+      document.body.append(dlg);
+      dlg.showModal();
+    });
+  }
+  function brokenVector(l) {
+    if (!l.vectorSpec) return false;
+    try {
+      VSQuoteVector.validate(l.vectorSpec);
+      return false;
+    } catch {
+      return true;
+    }
+  }
+  function conflict(l) {
+    const s = l?.vectorSpec;
+    return (
+      !!s &&
+      !l.kind &&
+      ["w", "h"].some(
+        (k) =>
+          Math.abs(Number(l[k]) * 10 - s[k === "w" ? "widthMm" : "heightMm"]) >
+          1e-6,
+      )
+    );
+  }
+  function warnVector(l) {
+    if (!l?.vectorSpec) return;
+    const i = draft.lines.indexOf(l);
+    const area = glassMode()
+      ? document.querySelector(".quick-quote-editor")
+      : document.querySelector('.quote-line[data-line="' + i + '"]');
+    const output = area?.querySelector(".qv-warning");
+    if (output)
+      output.textContent = brokenVector(l)
+        ? "Croquis no válido. Corrígelo o retíralo."
+        : conflict(l)
+          ? "Las medidas de la partida y del croquis no coinciden. Elige cuáles usar en Editar croquis."
+          : "";
+  }
+  function revealVector(line) {
+    const i = draft.lines.indexOf(line);
+    if (glassMode() && i !== quickGlassIndex())
+      editorMode = line.kind === "aluminum" ? "aluminum" : "full";
+    if (aluminumEditorActive())
+      compactLine =
+        draft.lines.find(
+          (l) =>
+            l.kind === "aluminum" && l.id && l.id === line.parentAluminumId,
+        ) || line;
+    selectedVectorLine = line;
+    sync();
+    const area = glassMode()
+      ? document.querySelector(".quick-quote-editor")
+      : document.querySelector('.quote-line[data-line="' + i + '"]');
+    const button = area?.querySelector("[data-vector-edit]");
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "center" });
+  }
   function modeSwitchHtml() {
     return `<div class="quote-mode-switch" role="group" aria-label="Modo de edición del presupuesto">
       <button type="button" id="quote-mode-quick" aria-pressed="${glassMode()}">Vidrio</button>
       <button type="button" id="quote-mode-aluminum" aria-pressed="${aluminumEditorActive()}">Aluminio + Vidrio</button>
       <button type="button" id="quote-mode-full" aria-pressed="${editorMode === "full"}">Completo</button>
-    </div>`;
+    </div>${vectorBar()}`;
   }
   function editorValues() {
     return JSON.stringify(
@@ -918,11 +1071,10 @@
     }
     rememberCompactPanels();
     editorMode = mode;
+    selectedVectorLine = null;
     sync();
     if (aluminumEditorActive())
-      document
-        .querySelector("#quote-draw-aluminum")
-        ?.scrollIntoView({ block: "nearest" });
+      document.querySelector(".qv-hub")?.scrollIntoView({ block: "nearest" });
     (
       document.getElementById(button?.id) ||
       document.querySelector('.quote-mode-switch [aria-pressed="true"]')
@@ -976,7 +1128,7 @@
             projection,
           );
         return `<section class="quote-compact-card" data-compact-card="${index}">
-        <div class="quote-compact-card-head">${drawingHtml(line)}<div class="quote-compact-card-summary">${compactSummary(line, index, projection, breakdown)}</div><button type="button" data-compact-edit="${index}" aria-expanded="${open}" aria-controls="quote-compact-part-${index}" aria-label="Editar partida ${index + 1}">Editar</button></div>
+        <div class="quote-compact-card-head">${drawingHtml(line, "thumbnail")}<div class="quote-compact-card-summary">${compactSummary(line, index, projection, breakdown)}</div><button type="button" data-compact-edit="${index}" aria-expanded="${open}" aria-controls="quote-compact-part-${index}" aria-label="Editar partida ${index + 1}">Editar</button></div>
         <div id="quote-compact-part-${index}" class="quote-compact-card-body" ${open ? "" : "hidden"}>${render(index)}${group?.glass.map(render).join("") || ""}</div>
       </section>`;
       })
@@ -1000,7 +1152,7 @@
         undefined,
         projection,
       );
-    return `<section class="panel quote-editor quote-compact-editor"><h2>Presupuesto · ${esc(draft.id || "Sin guardar")}</h2>${modeSwitchHtml()}<button type="button" id="quote-draw-aluminum" class="primary">+ Dibujar ventana / puerta de aluminio (vectorial)</button>
+    return `<section class="panel quote-editor quote-compact-editor"><h2>Presupuesto · ${esc(draft.id || "Sin guardar")}</h2>${modeSwitchHtml()}
       <details class="quote-compact-panel" id="quote-compact-client" ${compactPanels.client ? "open" : ""}>
         <summary><strong>Cliente + Márgenes/IVA</strong><span data-compact-client-summary>${compactClientSummary()}</span></summary>
         <div class="quote-compact-panel-body">${editorClientFields(jobs)}<div class="quote-pricing-body">${editorPricingFields(true)}<label>IVA (%)<input id="quote-compact-vat" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).vat ?? 21)}"></label></div>${measures}</div>
@@ -1050,6 +1202,8 @@
   }
   function showCompactLine(line) {
     compactLine = line;
+    selectedVectorLine = line;
+    targetSummary();
     document.querySelectorAll("[data-compact-edit]").forEach((button) => {
       const open = draft.lines[Number(button.dataset.compactEdit)] === line;
       button.setAttribute("aria-expanded", String(open));
@@ -1101,7 +1255,7 @@
   }
   let pricingOpen = true;
   function mountSavedList() {
-    document.querySelector("#content").innerHTML = toolbar() + savedPanel();
+    document.querySelector("#content").innerHTML = toolbar(true) + savedPanel();
     initSavedFilters(quotes());
   }
   function sync() {
@@ -1165,12 +1319,29 @@
     for (const name of ["input", "change"])
       editor.addEventListener(name, (event) => clearQuoteError(event.target));
     VSMeasureInput.init(content);
-    document.querySelectorAll(".quote-line [data-measure]").forEach((input) => {
+    const setDimension = (el, cm, vector) => {
+      el.toggleAttribute("data-vector-precision", Boolean(vector));
+      const exact =
+        vector &&
+        unit() === "m" &&
+        cm !== "" &&
+        Number.isFinite(Number(cm)) &&
+        Math.abs(cm * 10 - Math.round(cm * 10)) > 1e-6;
       VSMeasureInput.set(
+        el,
+        cm,
+        unit(),
+        exact ? (cm / 100).toFixed(4) : undefined,
+      );
+    };
+    document.querySelectorAll(".quote-line [data-measure]").forEach((input) => {
+      setDimension(
         input,
         draft.lines[Number(input.closest(".quote-line").dataset.line)][
           input.dataset.mapfreField || input.dataset.field
         ],
+        draft.lines[Number(input.closest(".quote-line").dataset.line)]
+          .vectorSpec,
       );
     });
     if (glassMode()) {
@@ -1179,9 +1350,22 @@
         const input = editor.querySelector(
           `#quick-${key}, [data-mapfre-field="${key}"]`,
         );
-        if (input) VSMeasureInput.set(input, quickLine[key]);
+        if (input) setDimension(input, quickLine[key], quickLine.vectorSpec);
       }
     }
+    targetSummary();
+    editor.querySelector(".qv-gallery")?.addEventListener("toggle", (e) => {
+      if (e.target.open && !e.target.querySelector("button")) showGallery();
+    });
+    editor.addEventListener("focusin", (e) => {
+      const row = e.target.closest(".quote-line");
+      if (row) {
+        selectedVectorLine = draft.lines[Number(row.dataset.line)];
+        targetSummary();
+      }
+    });
+    if (glassMode()) warnVector(quickGlassLine());
+    else draft.lines.forEach(warnVector);
     editorSnapshot = editorValues();
   }
   function quickGlassIndex() {
@@ -1406,6 +1590,7 @@
   }
   function updateQuickResult() {
     readQuickForm();
+    warnVector(quickGlassLine());
     const host = document.querySelector("#quick-result");
     if (host) host.innerHTML = quickResultHtml();
   }
@@ -2211,27 +2396,50 @@
     ];
   }
   function vectorControls(line) {
-    return `<div class="qv-actions">${line.vectorSpec ? drawingHtml(line) : ""}<button type="button" data-vector-edit>${line.vectorSpec ? "Editar croquis" : line.kind === "aluminum" ? "Dibujar ventana / puerta aluminio" : "Dibujar croquis vidrio / espejo"}</button>${line.vectorSpec ? '<button type="button" data-vector-remove>Quitar croquis</button>' : ""}</div>`;
+    return `<div class="qv-actions"><small class="qv-warning" role="status"></small>${line.vectorSpec ? drawingHtml(line) : ""}<button type="button" data-vector-edit>${line.vectorSpec ? "Editar croquis" : line.kind === "aluminum" ? "Dibujar ventana / puerta aluminio" : "Dibujar croquis vidrio / espejo"}</button>${line.vectorSpec ? '<button type="button" data-vector-remove>Quitar croquis</button>' : ""}</div>`;
+  }
+  function frameNote(params) {
+    const color = VSQuoteVector.frameColor(params);
+    return (
+      "Color marco: " +
+      color.name +
+      " (" +
+      color.code +
+      ")" +
+      (params.frameFinish
+        ? " · " + VSQuoteVector.FINISHES[params.frameFinish]
+        : "")
+    );
+  }
+  function previousNote(line) {
+    return line.vectorSpec && !brokenVector(line)
+      ? frameNote(line.vectorSpec.params)
+      : "";
   }
   function aluminumDescription(line, params) {
-    const color = VSQuoteVector.frameColor(params);
-    const finish = params.frameFinish
-      ? " · " + VSQuoteVector.FINISHES[params.frameFinish]
-      : "";
-    const note =
-      "Color marco: " + color.name + " (" + color.code + ")" + finish;
-    const previous = line.vectorSpec?.params.frameColor;
-    const old = previous
-      ? VSQuoteVector.frameColor(line.vectorSpec.params).code
-      : "";
-    const lines = (line.description || "")
-      .split(/\r?\n/)
-      .filter(
-        (text) =>
-          !/^\s*Color marco:/i.test(text) &&
-          !(old.startsWith("RAL ") && text.trim() === old),
-      );
-    return [lines.join("\n").trimEnd(), note].filter(Boolean).join("\n");
+    const note = frameNote(params),
+      previous = previousNote(line);
+    const lines = (line.description || "").split("\n");
+    const i = lines.lastIndexOf(previous);
+    if (previous && i >= 0) lines.splice(i, 1);
+    if (!lines.includes(note)) lines.push(note);
+    return lines.filter((s, i) => s || i !== 0).join("\n");
+  }
+  async function removeColor(line) {
+    if (line.kind !== "aluminum") return true;
+    const note = previousNote(line),
+      lines = (line.description || "").split("\n");
+    const i = lines.lastIndexOf(note);
+    if (!note || i < 0) return true;
+    const action = await chooseVector(note, [
+      ["keep", "Conservar en la descripción"],
+      ["remove", "Retirar esta nota"],
+    ]);
+    if (action === "remove") {
+      lines.splice(i, 1);
+      line.description = lines.join("\n");
+    }
+    return !!action;
   }
   function emptyAluminum() {
     return {
@@ -2245,61 +2453,179 @@
   async function editVector(button) {
     if (uploadingDrawing)
       return VSUI.notice("Espera a que termine de cargar la imagen.");
-    if (glassMode()) readQuickForm();
-    else fromForm();
-    const creating = button.id === "quote-draw-aluminum";
-    let index = creating
-      ? -1
-      : glassMode()
-        ? quickGlassIndex()
-        : Number(button.closest(".quote-line").dataset.line);
-    const line = creating
-      ? emptyAluminum()
-      : index < 0
-        ? emptyLine()
-        : draft.lines[index];
-    if (!line || mapfre.isLine(line)) return;
+    const original = draft,
+      listing = !editorOpen;
+    let family = button.dataset.draw;
+    if (listing) {
+      family = await chooseVector(
+        "Nuevo con croquis",
+        Object.entries(families).map(([id, [label]]) => [id, label]),
+      );
+      if (!family || draft !== original) return;
+    } else if (editorValues() !== editorSnapshot) {
+      if (glassMode()) readQuickForm();
+      else fromForm(true);
+    }
+    const alu = family === "aluminum";
+    const lines = listing ? [] : draft.lines;
+    let line;
+    if (family) {
+      const choices = lines.filter((l) => compatible(l, alu));
+      const preferred = listing ? null : preferredLine();
+      line = choices.includes(preferred)
+        ? preferred
+        : choices.find((l) => isEmptyGlass(l, lines.indexOf(l)));
+      if (!line && choices.length === 1 && !choices[0].vectorSpec)
+        line = choices[0];
+      if (!line && choices.length) {
+        const target = await chooseVector("Destino del croquis", [
+          ...choices.map((l) => [
+            lines.indexOf(l),
+            vectorTitle(l, lines.indexOf(l)),
+          ]),
+          ["new", "Nueva partida"],
+        ]);
+        if (!target) return;
+        if (target !== "new") line = lines[Number(target)];
+      }
+    } else
+      line =
+        lines[
+          button.dataset.galleryEdit ??
+            (glassMode()
+              ? quickGlassIndex()
+              : button.closest(".quote-line")?.dataset.line)
+        ];
+    const freshLine = !line;
+    if (!line) line = alu ? emptyAluminum() : emptyLine();
+    if (mapfre.isLine(line) || (isNonGlass(line) && line.kind !== "aluminum"))
+      return;
+    let replace = false;
+    if (family && line.vectorSpec && line.vectorSpec.family !== family) {
+      const decision = await chooseVector(
+        "Esta partida ya tiene otro croquis",
+        [
+          ["new", "Crear otra partida"],
+          ["replace", "Sustituir el croquis de esta partida"],
+        ],
+      );
+      if (!decision) return;
+      if (decision === "new") line = emptyLine();
+      else replace = true;
+    }
+    const adding = freshLine || !lines.includes(line);
+    const stillActive = () =>
+      draft === original &&
+      listing === !editorOpen &&
+      window.vidresQuotePage === "presupuestos" &&
+      (adding || draft.lines.includes(line));
+    if (!stillActive()) return;
+    const copy = structuredClone(line);
+    if (replace || brokenVector(line)) delete copy.vectorSpec;
+    const checkSize = (spec) => {
+      const bytes = (s) => new TextEncoder().encode(JSON.stringify(s)).length;
+      if (
+        bytes(spec) > 8000 ||
+        lines.reduce(
+          (n, l) =>
+            n +
+            (l === line
+              ? 0
+              : l.vectorSpec
+                ? bytes(l.vectorSpec)
+                : l.drawing?.length || 0),
+          bytes(spec),
+        ) > 350000
+      )
+        throw Error(
+          "Demasiados dibujos. Divide el presupuesto o reduce las imágenes.",
+        );
+      if (adding && lines.filter((l) => l.kind !== "material").length >= 200)
+        throw Error("Se ha alcanzado el límite de partidas.");
+      if (
+        line.kind === "aluminum" &&
+        aluminumDescription(line, spec.params).length > 3000
+      )
+        throw Error(
+          "La descripción con el color supera 3000 caracteres. Acorta el texto o cambia el acabado.",
+        );
+    };
     const result = button.hasAttribute("data-vector-remove")
       ? { vectorSpec: null }
-      : await VSQuoteVectorUI.open(line);
-    if (!result) return;
+      : await VSQuoteVectorUI.open(copy, {
+          template: families[family]?.[1],
+          conflict: copy.vectorSpec && conflict(line),
+          checkSize,
+          modeHint:
+            !listing && glassMode()
+              ? line.kind
+                ? "Al aplicar pasarás a Aluminio + Vidrio."
+                : (!adding && line !== quickGlassLine()) ||
+                    (adding && quickGlassIndex() >= 0)
+                  ? "Al aplicar pasarás a Completo."
+                  : ""
+              : "",
+        });
+    if (!result || !stillActive()) return;
     if (result.vectorSpec) {
       if (
         line.drawing &&
         !(await VSUI.confirm("¿Sustituir la imagen por el croquis?"))
       )
         return;
+      if (!stillActive()) return;
       if (line.kind === "aluminum") {
-        const description = aluminumDescription(line, result.vectorSpec.params);
-        if (description.length > 3000)
-          return VSUI.notice(
-            "Acorta la descripción para añadir el color del marco.",
+        const note = frameNote(result.vectorSpec.params);
+        const custom = (line.description || "")
+          .split("\n")
+          .find(
+            (t) =>
+              /^\s*Color marco:/i.test(t) &&
+              t !== previousNote(line) &&
+              t !== note,
           );
-        line.description = description;
-        if (creating) {
-          draft.lines.push(line);
-          dropEmptyGlass();
-          compactLine = line;
-          index = draft.lines.indexOf(line);
-        }
-      }
-      delete line.drawing;
-      line.vectorSpec = result.vectorSpec;
-      if (!line.kind) {
+        if (custom) {
+          const action = await chooseVector(custom, [
+            ["both", "Conservar y añadir " + note],
+            ["keep", "Conservar solo el texto manual"],
+          ]);
+          if (!action || !stillActive()) return;
+          if (action === "both")
+            line.description = aluminumDescription(
+              line,
+              result.vectorSpec.params,
+            );
+        } else
+          line.description = aluminumDescription(
+            line,
+            result.vectorSpec.params,
+          );
+      } else {
         line.w = result.wCm;
         line.h = result.hCm;
       }
-      if (index < 0) {
-        lineProviders.set(line, quickEmptyProvider);
-        draft.lines.unshift(line);
+      delete line.drawing;
+      line.vectorSpec = result.vectorSpec;
+      if (listing) {
+        setEditor({ ...fresh(), lines: [line] });
+        if (alu) editorMode = "aluminum";
+      } else if (adding) {
+        if (glassMode() && !line.kind)
+          lineProviders.set(line, quickEmptyProvider);
+        draft.lines.push(line);
+        if (
+          line.kind === "aluminum" &&
+          lines.length === 2 &&
+          isEmptyGlass(lines[0], 0)
+        )
+          dropEmptyGlass();
       }
-    } else delete line.vectorSpec;
+    } else {
+      if (!(await removeColor(line)) || !stillActive()) return;
+      delete line.vectorSpec;
+    }
     VSQuotePDF.invalidate();
-    sync();
-    const target = glassMode()
-      ? document.querySelector(".quick-quote-editor")
-      : document.querySelector('.quote-line[data-line="' + index + '"]');
-    target?.querySelector("[data-vector-edit]")?.focus({ preventScroll: true });
+    revealVector(line);
   }
   function glassMeasureFields(l) {
     return `<fieldset class="quote-measure-inputs"><legend>Medidas y cantidad · datos para calcular</legend><p class="quote-field-hint">Introduce las medidas reales en ${unit()} y revisa la cantidad de piezas.</p><div class="quote-fields quote-dimensions">${[
@@ -2630,17 +2956,13 @@
       VSUI.notice("Espera a que termine de cargar el dibujo.");
       return false;
     }
-    if (
-      draft.lines.some(
-        (l) =>
-          l.vectorSpec &&
-          !l.kind &&
-          (Math.abs(Number(l.w) * 10 - l.vectorSpec.widthMm) > 1e-6 ||
-            Math.abs(Number(l.h) * 10 - l.vectorSpec.heightMm) > 1e-6),
-      )
-    ) {
+    const invalid = draft.lines.find((l) => brokenVector(l) || conflict(l));
+    if (invalid) {
+      revealVector(invalid);
       VSUI.notice(
-        "Las medidas han cambiado. Edita o quita el croquis para que coincidan.",
+        "Partida " +
+          (draft.lines.indexOf(invalid) + 1) +
+          ": corrige o retira el croquis antes de continuar.",
       );
       return false;
     }
@@ -3093,6 +3415,7 @@
   }
   function setEditor(quote, onBack = null) {
     draft = quote;
+    selectedVectorLine = null;
     editorOpen = Boolean(quote);
     editorMode = "full";
     compactLine = undefined;
@@ -3147,6 +3470,18 @@
   window.vidresQuoteRender = sync;
   window.vidresQuoteClick = async (e) => {
     const b = e.target.closest("button");
+    if (b?.dataset.savedVectors) {
+      if (await openSavedQuote(b.dataset.savedVectors)) {
+        showGallery();
+        document
+          .querySelector(".qv-gallery summary")
+          ?.focus({ preventScroll: true });
+        document
+          .querySelector(".qv-gallery")
+          ?.scrollIntoView({ block: "center" });
+      }
+      return;
+    }
     const detail = e.target.closest(".quote-saved-detail[data-load]");
     if (detail && !e.target.closest("details, summary")) {
       if (e.detail && window.getSelection()?.toString()) return;
@@ -3154,7 +3489,9 @@
     }
     if (!b) return;
     if (
-      b.matches("#quote-draw-aluminum,[data-vector-edit],[data-vector-remove]")
+      b.matches(
+        "#quote-new-vector,[data-draw],[data-gallery-edit],[data-vector-edit],[data-vector-remove]",
+      )
     )
       return editVector(b);
     if (b.id === "quote-cut-sheet") {
@@ -3433,6 +3770,9 @@
     setEditor(structuredClone(quote));
     sync();
     if (focusLines) document.querySelector("#quote-lines-title")?.focus();
+    else
+      document.querySelector(".qv-hub")?.scrollIntoView({ block: "nearest" });
+    return true;
   }
   window.vidresQuoteChange = async (e) => {
     if (e.target.matches("[data-aluminum-upload]")) {
@@ -3493,6 +3833,7 @@
           !(await VSUI.confirm("¿Sustituir el croquis por la imagen?"))
         )
           return;
+        if (!(await removeColor(line)) || !draft?.lines.includes(line)) return;
         delete line.vectorSpec;
         VSQuotePDF.invalidate();
         line.drawing = drawing;
@@ -3825,6 +4166,8 @@
           )
         : undefined,
     );
+    const editedRow = event?.target?.closest(".quote-line");
+    if (editedRow) warnVector(draft.lines[Number(editedRow.dataset.line)]);
     if (event?.target?.id === "quote-client") {
       showClientMatches();
       document.querySelector(".quote-customer").outerHTML = customerFields();

@@ -511,6 +511,24 @@ if (typeof window !== "undefined") {
           paste: input.dataset.measureAmbiguous === "true",
         })
       : input.value;
+    // Solo los croquis vectoriales admiten décimas de milímetro en metros.
+    if (
+      selected === "m" &&
+      input.hasAttribute("data-vector-precision") &&
+      /^\d+[.,]\d{4}$/.test(value.trim())
+    ) {
+      const tenths = Number(value.trim().replace(/[.,]/, ""));
+      if (Number.isSafeInteger(tenths) && tenths > 0) {
+        const cm = tenths / 100;
+        return {
+          ok: true,
+          cm,
+          mm: tenths / 10,
+          error: "",
+          confirmation: cm > 600 ? "¿Seguro? " + cm / 100 + " m" : "",
+        };
+      }
+    }
     const parsed =
       selected === "m" ? U.parseMeters(value) : U.parseDimension(value);
     const cm =

@@ -3,6 +3,9 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 module.exports = async function checkQuoteVector(page, root) {
   const previous = page.viewportSize();
+  // El escenario anterior puede dejar abierto un editor con cambios.
+  await page.reload();
+  await page.locator("#title").filter({ hasText: "Inicio" }).waitFor();
   const results = path.join(root, "test-results");
   await fs.mkdir(results, { recursive: true });
   const original = await page.evaluate(() =>
@@ -20,12 +23,74 @@ module.exports = async function checkQuoteVector(page, root) {
           ),
       ),
     );
+  async function visibleBar() {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await fits();
+    const buttons = page.locator(".qv-families button");
+    assert.equal(await buttons.count(), 3);
+    assert.ok(
+      await buttons.evaluateAll(
+        (list) =>
+          !scrollY &&
+          list.every((b) => {
+            const r = b.getBoundingClientRect();
+            return (
+              r.height >= 48 &&
+              r.top >= 0 &&
+              r.bottom <= innerHeight &&
+              b.contains(
+                document.elementFromPoint(
+                  r.x + r.width / 2,
+                  r.y + r.height / 2,
+                ),
+              )
+            );
+          }),
+      ),
+    );
+  }
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => vidresNavigate("presupuestos"));
+    await click("#quote-new-vector");
+    await click('.qv-picker button[value="glass"]');
+    await modal.waitFor({ timeout: 3000 });
+    assert.equal(
+      await modal.locator("[data-template=l_cut][aria-pressed=true]").count(),
+      1,
+    );
+    await page.keyboard.press("Escape");
+    await modal.waitFor({ state: "detached" });
     await click("#quote-new");
+    await visibleBar();
+    if (width === 390) {
+      await page.setViewportSize({ width: 320, height: 844 });
+      const before = await page.evaluate(() => {
+        const style = document.documentElement.style;
+        const old = style.getPropertyValue("--vs-text-scale");
+        style.setProperty("--vs-text-scale", "1.5");
+        return old;
+      });
+      await visibleBar();
+      await page.evaluate(
+        (value) =>
+          document.documentElement.style.setProperty("--vs-text-scale", value),
+        before,
+      );
+      await page.setViewportSize({ width, height: 844 });
+    }
     await click("#quote-mode-quick");
-    await click("[data-vector-edit]");
+    await visibleBar();
+    await click('[data-draw="mirror"]');
+    const radius = modal.locator('[data-qv="rTL"]');
+    const value = await page.evaluate(() =>
+      String(85 / { mm: 1, cm: 10, m: 1000 }[VSMeasureInput.unit()]),
+    );
+    await radius.fill(value);
+    await selectTemplate("capsule");
+    await selectTemplate("rounded");
+    assert.equal(await radius.inputValue(), value);
+
     async function selectTemplate(id) {
       await click('[data-template="' + id + '"]');
       assert.equal(await modal.locator(".qv-preview svg").count(), 1, id);
@@ -48,6 +113,47 @@ module.exports = async function checkQuoteVector(page, root) {
           .evaluate((el) => VSMeasureInput.read(el).cm),
         90,
       );
+    await click("[data-vector-edit]");
+    const scale = await page.evaluate(
+      () => ({ mm: 1, cm: 10, m: 1000 })[VSMeasureInput.unit()],
+    );
+    await modal
+      .locator('[data-qv="w"]')
+      .fill(String(800.1 / scale).replace(".", ","));
+    await click("#quote-vector-dialog [type=submit]");
+    await modal.waitFor({ state: "detached" });
+    assert.equal(
+      Number(await page.locator("#quick-w").inputValue()),
+      800.1 / scale,
+    );
+    assert.equal(
+      await page
+        .locator("#quick-w")
+        .evaluate((el) => VSMeasureInput.read(el).cm),
+      80.01,
+    );
+    await page.locator("#quick-w").fill(String(950 / scale));
+    assert.match(
+      await page.locator(".quick-quote-editor .qv-warning").innerText(),
+      /no coinciden/,
+    );
+    await click("[data-vector-edit]");
+    assert.ok(await modal.locator("[type=submit]").isDisabled());
+    await click('[data-size="line"]');
+    assert.equal(await modal.locator('[data-qv="w"]').inputValue(), "");
+    await modal.locator('[data-qv="w"]').fill(String(950 / scale));
+    await click("#quote-vector-dialog [type=submit]");
+    await modal.waitFor({ state: "detached" });
+    assert.equal(
+      await page
+        .locator("#quick-w")
+        .evaluate((el) => VSMeasureInput.read(el).cm),
+      95,
+    );
+    await click("[data-vector-edit]");
+    await modal.locator('[data-qv="w"]').fill(measure);
+    await click("#quote-vector-dialog [type=submit]");
+    await modal.waitFor({ state: "detached" });
     await click("#quote-mode-full");
     await page.locator("#quote-client").fill("Cliente croquis " + width);
     await page.locator('[data-field="glass"]').fill("Espejo plata");
@@ -65,7 +171,8 @@ module.exports = async function checkQuoteVector(page, root) {
       timeout: 2000,
     });
     await click("#quote-mode-aluminum");
-    const direct = page.locator("#quote-draw-aluminum");
+    await visibleBar();
+    const direct = page.locator("[data-draw=aluminum]");
     assert.ok(
       await direct.evaluate((b) => {
         const r = b.getBoundingClientRect();
@@ -174,6 +281,9 @@ module.exports = async function checkQuoteVector(page, root) {
     await box.fill(
       await page.evaluate((n) => VSMeasureInput.display(n / 10), mm),
     );
+    await selectTemplate("alu_door");
+    await selectTemplate("alu_window");
+    assert.equal(Number(await box.inputValue()), mm / scale);
     await modal.locator('[data-option="open0"]').selectOption("tilt_turn_left");
     await modal
       .locator('[data-qv="transom"]')
@@ -201,7 +311,25 @@ module.exports = async function checkQuoteVector(page, root) {
     await fits();
     await prominent();
     assert.equal(await launch.textContent(), "Editar croquis");
-    for (const button of ["quote-pdf", "quote-pdf-internal"]) {
+    await click(".qv-gallery summary");
+    await click("[data-gallery-edit='1']");
+    assert.equal(
+      await modal
+        .locator('[data-template="alu_window"][aria-pressed="true"]')
+        .count(),
+      1,
+    );
+    await page.keyboard.press("Escape");
+    await modal.waitFor({ state: "detached" });
+    for (const [button, hide] of [
+      ["quote-pdf", false],
+      ["quote-pdf", true],
+      ["quote-pdf-internal", false],
+    ]) {
+      if (hide) {
+        await click(".quote-document-options summary");
+        await page.locator('[data-pdf-option="dimensions"]').uncheck();
+      }
       await page.evaluate(() => {
         window.vectorPdf = new Promise((resolve) =>
           window.addEventListener(
@@ -236,15 +364,24 @@ module.exports = async function checkQuoteVector(page, root) {
             .toString("latin1");
         },
       ).join("\n");
-      for (const dim of [mm, 1200, 1200 + mm])
+      if (hide) {
+        assert.doesNotMatch(commands, /900 mm|1200 mm|Cajón |1350 mm|1500 mm/);
         assert.equal(
-          commands.split("(" + dim + " mm)").length - 1,
-          dim === 1200 ? 2 : 1,
+          await page.locator("#quote-print figure svg text").count(),
+          0,
         );
+      } else {
+        assert.ok(commands.includes(mm + " mm"));
+        assert.ok(commands.includes(1200 + mm + " mm"));
+        assert.equal(commands.split("Ø 900 mm").length - 1, 1);
+      }
       assert.equal(commands.split("Vista interior").length - 1, 1);
-      assert.equal(commands.split("Ø 900 mm").length - 1, 1);
+      assert.ok(commands.includes("RAL 7016"));
       await fs.writeFile(
-        path.join(results, button + "-vector-" + width + ".pdf"),
+        path.join(
+          results,
+          button + (hide ? "-sin-cotas" : "") + "-vector-" + width + ".pdf",
+        ),
         pdf,
       );
     }
@@ -262,6 +399,7 @@ module.exports = async function checkQuoteVector(page, root) {
         buffer: Buffer.from(base64, "base64"),
       });
       await click("[data-question-accept]");
+      await click('.qv-picker button[value="remove"]');
       const row = page.locator("#quote-lines .quote-aluminum");
       await row
         .locator("img.quote-aluminum-drawing")
@@ -286,6 +424,18 @@ module.exports = async function checkQuoteVector(page, root) {
       null,
       { timeout: 5000 },
     );
+    await page.reload();
+    await page.locator("#title").filter({ hasText: "Inicio" }).waitFor();
+    await page.evaluate(() => vidresNavigate("presupuestos"));
+    await page.locator("[data-saved-vectors]").first().click({ timeout: 4000 });
+    await page.locator(".qv-gallery[open]").waitFor({ timeout: 4000 });
+    await page.screenshot({
+      path: path.join(results, "galeria-" + width + ".png"),
+    });
+    for (const mode of ["full", "quick", "aluminum"]) {
+      await click("#quote-mode-" + mode);
+      await visibleBar();
+    }
     await page.evaluate(async (list) => {
       await VSStorage.write(VSStorage.keys.presupuestos, list);
     }, original);

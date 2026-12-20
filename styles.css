@@ -4916,6 +4916,44 @@ html {
 .operations-card button {
   margin: var(--vs-space-8) var(--vs-space-8) 0 0;
 }
+.cut-glass-heading,
+.cut-glass-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--vs-space-8);
+}
+.cut-glass-heading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: var(--vs-space-12);
+}
+.cut-glass-heading h3 {
+  margin: 0;
+}
+.cut-glass-number,
+.cut-glass-count,
+.cut-glass-plate {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 1em;
+  padding: 0.25em 0.7em;
+  font-size: var(--vs-font-13);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  color: #144d35;
+  background: var(--vs-surface-accent);
+  border: 1px solid var(--vs-border-strong);
+}
+.cut-glass-number {
+  flex: none;
+  background: #144d35;
+  color: white;
+  border: none;
+}
+.cut-glass-plate span {
+  font-weight: 500;
+  margin-right: 0.3em;
+}
 .operations-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

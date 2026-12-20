@@ -125,6 +125,8 @@ module.exports = async (page, context, root) => {
   await dialog
     .getByRole("button", { name: "+ Añadir vidrio / espejo", exact: true })
     .click();
+  const count = dialog.locator(".cut-glass-count");
+  assert.equal(await count.count(), 0);
   const cutEditor = dialog.locator('[data-op-form="cut-glass-save"]');
   await cutEditor.locator('[name="descripcion"]').fill("Espejo 4 mm");
   const unit = await page.evaluate(() => VSMeasureInput.unit());
@@ -154,7 +156,16 @@ module.exports = async (page, context, root) => {
     '[data-op-section="vidrios"] .operations-card',
   );
   const manual = glasses.filter({ hasText: "Espejo 4 mm" });
-  assert.match(await manual.textContent(), /2 ud. · Matrícula: 0007-ÁRBOL <&>/);
+  assert.equal(await count.textContent(), "1 pieza · 2 uds.");
+  assert.equal(await manual.locator(".cut-glass-number").textContent(), "#1");
+  assert.match(await manual.locator("p").first().textContent(), /· 2 ud\.$/);
+  assert.equal(
+    await manual.locator(".cut-glass-plate").textContent(),
+    "Matrícula 0007-ÁRBOL <&>",
+  );
+  assert.ok(
+    await manual.evaluate((card) => card.scrollWidth <= card.clientWidth),
+  );
   await dialog
     .getByRole("button", { name: "Agenda y avisos", exact: true })
     .click();
@@ -260,6 +271,17 @@ module.exports = async (page, context, root) => {
       },
       { quoteId: "QUOTE-OPS-GLASS", lineIndex: 3 },
     ],
+  );
+  assert.deepEqual(
+    await glasses.locator(".cut-glass-number").allTextContents(),
+    ["#1", "#2", "#3", "#4"],
+  );
+  assert.equal(await glasses.nth(1).locator(".cut-glass-plate").count(), 0);
+  assert.equal(
+    await count.textContent(),
+    "4 piezas · " +
+      sources.glasses.reduce((n, p) => n + p.cantidad, 0) +
+      " uds.",
   );
   assert.equal(sources.glasses[1].alto, 21);
   assert.equal(sources.plate, "0008-LÁM");

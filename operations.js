@@ -181,13 +181,20 @@
     return `${display(piece.ancho)} × ${display(piece.alto)} ${unit()}`;
   }
   function cutGlassSection(records = []) {
+    const units = records.reduce(
+      (sum, piece) => sum + Number(piece.cantidad),
+      0,
+    );
+    const count = records.length
+      ? `<span class="cut-glass-count">${records.length} ${records.length === 1 ? "pieza" : "piezas"} · ${units} ${units === 1 ? "ud." : "uds."}</span>`
+      : "";
     const cards = records
       .map(
-        (piece) =>
-          `<article class="operations-card"><strong>${esc(piece.descripcion)}</strong><p>${esc(cutDimensions(piece))} · ${piece.cantidad} ud.${piece.matricula ? ` · Matrícula: ${esc(piece.matricula)}` : ""}</p><p class="muted">${esc(cutOriginLabel(piece.origen))}</p><div class="operations-actions">${button("cut-glass-edit", "Editar", piece.id)}${button("cut-glass-delete", "Eliminar", piece.id)}</div></article>`,
+        (piece, index) =>
+          `<article class="operations-card"><div class="cut-glass-title"><span class="cut-glass-number">#${index + 1}</span><strong>${esc(piece.descripcion)}</strong></div><p>${esc(cutDimensions(piece))} · ${piece.cantidad} ud.</p>${piece.matricula?.trim() ? `<span class="cut-glass-plate"><span>Matrícula</span> ${esc(piece.matricula)}</span>` : ""}<p class="muted">${esc(cutOriginLabel(piece.origen))}</p><div class="operations-actions">${button("cut-glass-edit", "Editar", piece.id)}${button("cut-glass-delete", "Eliminar", piece.id)}</div></article>`,
       )
       .join("");
-    return `<section data-op-section="vidrios"><h3>Vidrios cortados</h3><div class="operations-actions">${button("cut-glass-add", "+ Añadir vidrio / espejo")}${button("cut-glass-import", "Traer piezas")}</div>${cards || '<p class="muted">Todavía no hay vidrios cortados.</p>'}</section>`;
+    return `<section data-op-section="vidrios"><div class="cut-glass-heading"><h3>Vidrios cortados</h3>${count}</div><div class="operations-actions">${button("cut-glass-add", "+ Añadir vidrio / espejo")}${button("cut-glass-import", "Traer piezas")}</div>${cards || '<p class="muted">Todavía no hay vidrios cortados.</p>'}</section>`;
   }
   function cutGlassSources(id) {
     const measurements = VSStorage.measurements

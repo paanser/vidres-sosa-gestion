@@ -1,8 +1,6 @@
 "use strict";
 const RELEASE = "__BUILD_VERSION__";
-const VERSION = RELEASE.startsWith("__")
-  ? "20261220-historial-plegado"
-  : RELEASE;
+const VERSION = RELEASE.startsWith("__") ? "20261220-informe-vidrios" : RELEASE;
 const PREFIX = "vidres-sosa:" + self.registration.scope + ":",
   CACHE = PREFIX + VERSION;
 const ASSETS = [
@@ -54,6 +52,7 @@ const ASSETS = [
   "job-sheet-pdf.js",
   "expediente.js",
   "operations-model.js",
+  "cut-glass-pdf.js",
   "operations.js",
   "pwa.js",
   "manifest.json",

@@ -194,7 +194,7 @@
           `<article class="operations-card"><div class="cut-glass-title"><span class="cut-glass-number">#${index + 1}</span><strong>${esc(piece.descripcion)}</strong></div><p>${esc(cutDimensions(piece))} · ${piece.cantidad} ud.</p>${piece.matricula?.trim() ? `<span class="cut-glass-plate"><span>Matrícula</span> ${esc(piece.matricula)}</span>` : ""}<p class="muted">${esc(cutOriginLabel(piece.origen))}</p><div class="operations-actions">${button("cut-glass-edit", "Editar", piece.id)}${button("cut-glass-delete", "Eliminar", piece.id)}</div></article>`,
       )
       .join("");
-    return `<section data-op-section="vidrios"><div class="cut-glass-heading"><h3>Vidrios cortados</h3>${count}</div><div class="operations-actions">${button("cut-glass-add", "+ Añadir vidrio / espejo")}${button("cut-glass-import", "Traer piezas")}</div>${cards || '<p class="muted">Todavía no hay vidrios cortados.</p>'}</section>`;
+    return `<section data-op-section="vidrios"><div class="cut-glass-heading"><h3>Vidrios cortados</h3>${count}</div><div class="operations-actions">${button("cut-glass-add", "+ Añadir vidrio / espejo")}${button("cut-glass-import", "Traer piezas")}${records.length ? button("cut-glass-pdf", "Informe técnico PDF") : ""}</div>${cards || '<p class="muted">Todavía no hay vidrios cortados.</p>'}</section>`;
   }
   function cutGlassSources(id) {
     const measurements = VSStorage.measurements
@@ -605,7 +605,19 @@
     );
     return doc;
   }
-  function offerPdf(doc, name) {
+  function cutGlassPdf() {
+    const j = job(selected);
+    const doc = VSCutGlassPDF.create(j, {
+      company: VSStorage.read(VSStorage.keys.configuracion, {}).company || {},
+      measurements: VSStorage.measurements.get(),
+    });
+    offerPdf(
+      doc,
+      "vidrios-cortados-" + j.id + ".pdf",
+      "Informe técnico listo para guardar o compartir. Revisa las notas del expediente antes de enviarlo.",
+    );
+  }
+  function offerPdf(doc, name, message) {
     const host = dialog.querySelector("#operations-pdf");
     const file = new File([doc.output("blob")], name, {
       type: "application/pdf",
@@ -613,7 +625,8 @@
     VSShowPDFActions(
       host,
       file,
-      "El pedido está listo para compartir como archivo adjunto o guardar en tu dispositivo.",
+      message ||
+        "El pedido está listo para compartir como archivo adjunto o guardar en tu dispositivo.",
     );
     host.scrollIntoView({ block: "nearest" });
   }
@@ -810,6 +823,7 @@
       } else if (action === "overview") overview();
       else if (action === "job") showJob(value);
       else if (action === "cut-glass-add") cutGlassForm([{}]);
+      else if (action === "cut-glass-pdf") cutGlassPdf();
       else if (action === "cut-glass-import") cutGlassPicker();
       else if (action === "cut-glass-edit") {
         const piece = job(selected).operativa?.vidriosCortados?.find(

@@ -66,6 +66,7 @@ function loadAsset(element, start, label) {
     "measure-vector",
     "job-sheet-pdf",
     "expediente",
+    "cut-glass-pdf",
     "operations",
   ];
   // Download public assets together while the session is being checked.

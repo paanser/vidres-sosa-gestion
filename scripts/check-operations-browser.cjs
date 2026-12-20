@@ -125,6 +125,40 @@ module.exports = async (page, context, root) => {
   await dialog
     .getByRole("button", { name: "+ Añadir vidrio / espejo", exact: true })
     .click();
+  const report = dialog.getByRole("button", {
+    name: "Informe técnico PDF",
+    exact: true,
+  });
+  assert.equal(await report.count(), 0);
+  const checkReport = async () => {
+    assert.ok(await report.isVisible());
+    await report.click();
+    const save = dialog
+      .locator("#operations-pdf")
+      .getByRole("button", { name: "Guardar PDF", exact: true });
+    await save.waitFor();
+    assert.ok(
+      await dialog.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          document.documentElement.scrollWidth <= innerWidth &&
+          ["#operations-pdf", '[data-op-section="vidrios"]'].every((sel) => {
+            const box = el.querySelector(sel);
+            return box.scrollWidth <= box.clientWidth;
+          }),
+      ),
+    );
+    const pending = page.waitForEvent("download");
+    await save.click();
+    const pdf = await pending;
+    assert.equal(pdf.suggestedFilename(), "vidrios-cortados-VS-OPS.pdf");
+    assert.equal(
+      (await require("node:fs/promises").readFile(await pdf.path()))
+        .subarray(0, 5)
+        .toString(),
+      "%PDF-",
+    );
+  };
   const count = dialog.locator(".cut-glass-count");
   assert.equal(await count.count(), 0);
   const cutEditor = dialog.locator('[data-op-form="cut-glass-save"]');
@@ -155,6 +189,7 @@ module.exports = async (page, context, root) => {
   const glasses = dialog.locator(
     '[data-op-section="vidrios"] .operations-card',
   );
+  await checkReport();
   const manual = glasses.filter({ hasText: "Espejo 4 mm" });
   assert.equal(await count.textContent(), "1 pieza · 2 uds.");
   assert.equal(await manual.locator(".cut-glass-number").textContent(), "#1");
@@ -191,6 +226,7 @@ module.exports = async (page, context, root) => {
   });
   assert.deepEqual(searchResults, ["VS-OPS"]);
   await page.setViewportSize({ width: 1280, height: 900 });
+  await checkReport();
   await manual.getByRole("button", { name: "Editar" }).click();
   assert.equal(await geometry(), true);
   assert.equal(

@@ -243,7 +243,7 @@ th {
   max-width: 360px;
   margin-bottom: 14px;
 }
-input,
+input:where(:not([type="checkbox"], [type="radio"], [type="range"])),
 select,
 textarea {
   font: inherit;
@@ -749,9 +749,6 @@ footer {
   gap: 6px;
   font-size: 13px;
 }
-.quote-edges input {
-  width: auto;
-}
 .quote-result {
   background: var(--vs-surface-accent);
   padding: var(--vs-space-12);
@@ -940,7 +937,7 @@ h2 {
 .quote-toolbar button.primary:hover {
   background: var(--vs-green-dark);
 }
-input,
+input:where(:not([type="checkbox"], [type="radio"], [type="range"])),
 select,
 textarea {
   border-color: #cedcd3;
@@ -1069,12 +1066,6 @@ textarea:focus {
   background: var(--vs-surface-subtle);
   cursor: pointer;
   min-height: 40px;
-}
-.quote-edges input {
-  accent-color: var(--vs-green);
-  width: 17px;
-  height: 17px;
-  min-height: 0;
 }
 .quote-result {
   background: #f0f7f2;
@@ -1892,7 +1883,7 @@ textarea:focus {
   .quiet {
     font-size: 15px;
   }
-  input,
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"])),
   select,
   textarea {
     font-size: var(--vs-font-16);
@@ -3722,12 +3713,6 @@ nav button[data-page="criticos"].active {
   min-height: 44px;
   overflow-wrap: anywhere;
 }
-.quote-labor-targets input[type="checkbox"] {
-  flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-}
 .quote-labor-targets strong {
   margin-inline-start: auto;
   white-space: nowrap;
@@ -4378,7 +4363,7 @@ dialog #sync-conflict-banner:not([hidden]) {
     font-size: calc(var(--vs-font-16) * var(--vs-text-scale));
   }
   button,
-  input,
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"])),
   select,
   textarea,
   .auth-card input,
@@ -4422,12 +4407,6 @@ dialog #sync-conflict-banner:not([hidden]) {
   display: flex;
   align-items: center;
   gap: var(--vs-space-8);
-}
-.quote-document-checks input {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  margin: 0;
 }
 .company-logo-preview {
   max-width: 240px;
@@ -4707,14 +4686,6 @@ input[data-measure] {
   background: #e6f3eb;
   border-color: var(--vs-green);
 }
-.quote-edge-options input {
-  flex: 0 0 18px;
-  width: 18px;
-  height: 18px;
-  min-height: 0;
-  margin: 0;
-  accent-color: var(--vs-green);
-}
 .quote-line-metrics {
   display: flex;
   flex-wrap: wrap;
@@ -4937,10 +4908,6 @@ html {
   min-height: 44px;
   font-size: var(--vs-font-16);
   box-sizing: border-box;
-}
-.operations-form input[type="checkbox"] {
-  width: 22px;
-  min-height: 22px;
 }
 .operations-form fieldset {
   min-width: 0;
@@ -5851,14 +5818,6 @@ html {
 .exp-sheet-include {
   font-weight: 700;
 }
-#exp-sheet-options input[type="checkbox"] {
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
-  min-height: 20px;
-  margin: 0;
-  accent-color: var(--vs-green);
-}
 .exp-sheet-photos {
   min-width: 0;
   border: 0;
@@ -6069,11 +6028,6 @@ canvas[data-vector-preview] {
   min-height: 44px;
   cursor: pointer;
 }
-.exp-sheet-scanner input {
-  width: 20px;
-  height: 20px;
-  flex: none;
-}
 .exp-sheet-ai-ready {
   display: flex;
   flex-wrap: wrap;
@@ -6135,10 +6089,6 @@ canvas[data-vector-preview] {
   align-items: center;
   min-height: 44px;
 }
-.exp-ai-piece-check input {
-  width: 20px;
-  height: 20px;
-}
 .exp-ai-obs-label {
   grid-column: 2 / -1;
 }
@@ -6181,13 +6131,6 @@ dialog.home-personalization {
   align-items: center;
   gap: var(--vs-space-12);
   min-height: 44px;
-}
-.home-block-option input {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  flex: 0 0 auto;
-  accent-color: var(--vs-green);
 }
 .home-preferences-actions {
   display: flex;
@@ -6329,10 +6272,6 @@ dialog.home-personalization {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.section-customize input[type="checkbox"] {
-  width: 20px;
-  min-height: 20px;
 }
 .section-customize select {
   font-size: var(--vs-font-16);
@@ -6535,14 +6474,6 @@ dialog.home-personalization {
   margin: 14px 0;
   cursor: pointer;
 }
-.quote-energy-presentation input[type="checkbox"] {
-  width: 20px;
-  height: 20px;
-  min-height: 20px;
-  flex: 0 0 20px;
-  margin: 0;
-  accent-color: var(--vs-green);
-}
 
 .quote-edge-price select {
   width: 100%;
@@ -6575,10 +6506,6 @@ dialog.home-personalization {
   border: 1px solid var(--vs-border-soft);
   border-radius: var(--vs-radius-8);
   background: var(--vs-surface);
-}
-.quote-surcharge-rules input[type="checkbox"] {
-  width: auto;
-  flex: 0 0 auto;
 }
 .quote-surcharge-rules input[type="number"] {
   width: 80px;
@@ -7779,13 +7706,6 @@ select[name="estado"]:has(option:nth-child(6):checked) {
   width: fit-content;
 }
 
-.material-discount-check input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--vs-green);
-}
-
 .material-form [data-discount-fields][hidden],
 .material-price-preview[hidden] {
   display: none;
@@ -8392,5 +8312,112 @@ select[name="estado"]:has(option:nth-child(6):checked) {
 @media (max-width: 480px) {
   .exp-header-actions > button[data-exp-cut-sheet]:not([data-exp-close]) {
     flex: 1 1 auto;
+  }
+}
+
+/* Interruptores nativos */
+input[type="checkbox"] {
+  --switch-width: 44px;
+  --switch-height: 26px;
+  --switch-thumb: 20px;
+  --switch-travel: 18px;
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: var(--switch-width);
+  min-width: var(--switch-width);
+  height: var(--switch-height);
+  min-height: var(--switch-height);
+  margin: 0;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #c3cfc8;
+  background: #cfd8d3;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: var(--switch-thumb);
+  height: var(--switch-thumb);
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px rgb(16 37 27 / 28%);
+  transition: transform 0.2s ease;
+}
+input[type="checkbox"]:checked {
+  background: #234734;
+  border-color: #234734;
+}
+input[type="checkbox"]:checked::before {
+  transform: translateX(var(--switch-travel));
+}
+input[type="checkbox"]:focus-visible {
+  outline: 2px solid #234734;
+  outline-offset: 2px;
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+label:has(> input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+label:has(> input[type="checkbox"]:disabled) {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+label:has(> #job-search-archive) {
+  margin: 6px 0 10px;
+  font-size: var(--vs-font-14);
+  font-weight: 500;
+}
+.exp-ai-piece-check input[type="checkbox"],
+.quote-edges > div input[type="checkbox"],
+.quote-edge-options input[type="checkbox"] {
+  --switch-width: 36px;
+  --switch-height: 22px;
+  --switch-thumb: 16px;
+  --switch-travel: 14px;
+}
+.operations-form label.cut-glass-choice {
+  display: grid;
+}
+.quote-labor-targets label:has(> input[type="checkbox"]),
+label:is(.exp-sheet-photo, .home-block-option, .quote-energy-presentation):has(
+    > input[type="checkbox"]
+  ) {
+  display: flex;
+  width: 100%;
+}
+label.exp-sheet-photo:has(> input[type="checkbox"]) {
+  gap: var(--vs-space-12);
+}
+.quote-edge-options label:has(> input[type="checkbox"]) {
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"],
+  input[type="checkbox"]::before {
+    transition: none;
+  }
+}
+@media print {
+  input[type="checkbox"],
+  input[type="checkbox"]::before {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

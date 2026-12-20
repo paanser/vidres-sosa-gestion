@@ -194,11 +194,18 @@ module.exports = async (page) => {
   await page.locator("#client-search").fill("Hab. 205");
   const client = page.locator(".client-card:visible");
   assert.equal(await client.count(), 1);
-  assert.ok(
-    await client
-      .getByText("Historial de trabajos (2)", { exact: true })
-      .isVisible(),
-  );
+  const openHistory = async (count) => {
+    const history = client.locator('details[data-result-field="history"]');
+    assert.ok(await history.isVisible());
+    assert.equal(await history.evaluate((el) => el.open), false);
+    const summary = history.locator("summary");
+    assert.equal(
+      await summary.textContent(),
+      "Historial de trabajos (" + count + ")",
+    );
+    await summary.click();
+  };
+  await openHistory(2);
   assert.equal(await client.locator(".job-ref-label:visible").count(), 2);
   await page.evaluate(() => vidresNavigate("trabajos"));
   await page
@@ -309,11 +316,13 @@ module.exports = async (page) => {
     vidresNavigate("clientes");
     return files;
   });
-  await page.locator("#client-search").fill("Isabel");
   const rows = client.locator(".client-job-item:visible");
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => vidresNavigate("clientes"));
+    await page.locator("#client-search").fill("Isabel");
     assert.equal(await client.count(), 1);
+    await openHistory(5);
     assert.equal(await rows.count(), 5);
     assert.equal(
       await rows
@@ -354,7 +363,10 @@ module.exports = async (page) => {
     vidresNavigate("inicio");
     vidresNavigate("clientes");
   }, attachments);
-  assert.equal(await page.locator(".client-job-item:visible").count(), 0);
+  assert.equal(
+    await page.locator('details[data-result-field="history"]:visible').count(),
+    0,
+  );
   await page.setViewportSize(before);
   await page.evaluate(async (previous) => {
     for (const [key, value] of [

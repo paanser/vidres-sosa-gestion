@@ -601,7 +601,7 @@ window.vidresAppReady = (async () => {
                     encodeURIComponent(c.direccion) +
                     '">Mapa</a>'
                   : "") +
-                '</div><details open data-result-field="history"><summary>Historial de trabajos (' +
+                '</div><details data-result-field="history"><summary>Historial de trabajos (' +
                 items.length +
                 ")</summary>" +
                 clientJobsHtml(items, quoted) +

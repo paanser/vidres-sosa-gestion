@@ -103,7 +103,9 @@ window.vidresAppReady = (async () => {
       }[statusClass(state)] || "documento",
     );
   }
-  function status(state) {
+  function status(state, archived = false) {
+    if (archived)
+      return `<span class="pill archivado">${VSUtils.icon("documento")}Archivado</span>`;
     return (
       '<span class="pill ' +
       statusClass(state) +
@@ -177,7 +179,7 @@ window.vidresAppReady = (async () => {
             "</td><td>" +
             esc(j.descripcion) +
             "</td><td>" +
-            status(j.estado) +
+            status(j.estado, isArchived(j)) +
             "</td><td>" +
             esc(j.fecha || "—") +
             '</td><td><button class="edit" data-id="' +
@@ -282,7 +284,10 @@ window.vidresAppReady = (async () => {
             '<article class="job-card"><div class="job-card-top"><span class="job-ref">' +
             esc(j.id) +
             "</span>" +
-            (editableStatus ? listStatusSelect(j) : status(j.estado)) +
+            (editableStatus
+              ? listStatusSelect(j) +
+                (isArchived(j) ? status(j.estado, true) : "")
+              : status(j.estado, isArchived(j))) +
             "</div><h3>" +
             esc(j.cliente) +
             "</h3>" +
@@ -464,16 +469,57 @@ window.vidresAppReady = (async () => {
       .toLocaleLowerCase("es");
   const clientCountLabel = (count) =>
     count + (count === 1 ? " cliente" : " clientes");
+  const normClientMatch = (value) =>
+    clientSearchText(value).trim().replace(/\s+/g, " ");
+  function clientJobsHtml(items, quoted) {
+    if (!items.length) return '<p class="muted">Sin trabajos registrados.</p>';
+    return (
+      '<div class="client-jobs-list">' +
+      items
+        .map((j) => {
+          const ref = VSUtils.jobReference(j);
+          const archived = isArchived(j);
+          return `<div class="client-job-item ${statusClass(j.estado, archived)}">
+      <div class="client-job-top"><strong>${esc(j.id)}</strong>${status(j.estado, archived)}</div>
+      ${ref ? '<span class="job-ref-label">' + esc(ref) + "</span>" : ""}
+      <div>${esc(j.descripcion || "")}</div>
+      <div class="client-job-meta"><span>${esc(j.fecha || VSUtils.jobCreatedDate(j) || "Sin fecha")}</span>${quoted.has(j.id) ? "" : "<span>Sin presupuesto en app</span>"}</div>
+      <button type="button" class="client-job-open" data-id="${esc(j.id)}">Abrir ficha</button></div>`;
+        })
+        .join("") +
+      "</div>"
+    );
+  }
   function clientsHtml() {
     clients = VSStorage.read(CLIENT_KEY, []);
-    const list = [
-      ...clients.map((c) => ({ ...c, key: c.id || c.nombre })),
-      ...clientNames()
-        .filter(
-          (name) => !clients.some((c) => normName(c.nombre) === normName(name)),
-        )
-        .map((nombre) => ({ nombre, key: nombre })),
-    ];
+    const allQuotes = VSStorage.read(VSStorage.keys.presupuestos, []);
+    const quoted = new Set();
+    const owners = new Map();
+    const knownIds = new Set(clients.map((c) => c.id).filter(Boolean));
+    for (const q of allQuotes) {
+      if (!q.job) continue;
+      quoted.add(q.job);
+      if (!knownIds.has(q.clientId)) continue;
+      if (!owners.has(q.job)) owners.set(q.job, new Set());
+      owners.get(q.job).add(q.clientId);
+    }
+    const names = new Set(clients.map((c) => normClientMatch(c.nombre)));
+    const list = clients.map((c) => ({ ...c, key: c.id || c.nombre }));
+    const extra = new Map();
+    for (const j of jobs) {
+      const name = normClientMatch(j.cliente);
+      if (name && !names.has(name) && !owners.has(j.id) && !extra.has(name))
+        extra.set(name, j.cliente.trim());
+    }
+    for (const nombre of [...extra.values()].sort((a, b) =>
+      a.localeCompare(b, "es"),
+    ))
+      list.push({ nombre, key: nombre });
+    const closed = (j) => Number(isArchived(j) || j.estado === "Finalizado");
+    const recent = (j) => VSUtils.jobCreatedDate(j) || j.fecha || "";
+    const ordered = [...jobs].sort(
+      (a, b) => closed(a) - closed(b) || recent(b).localeCompare(recent(a)),
+    );
     $("#client-count").textContent = clientCountLabel(list.length);
     return (
       '<div class="client-search-row"><div class="client-search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="client-search" type="search" aria-label="Buscar clientes" placeholder="Nombre, referencia, dirección o teléfono" aria-controls="client-results" autocomplete="off"></div></div><div id="client-results">' +
@@ -482,14 +528,17 @@ window.vidresAppReady = (async () => {
         : list
             .map((c) => {
               const name = c.nombre;
-              const quotes = VSStorage.read("vs-quote-prototype-v1", []).filter(
-                (q) =>
-                  q.clientId
-                    ? q.clientId === c.id
-                    : normName(q.client) === normName(name) && !c.id,
+              const match = normClientMatch(name);
+              const quotes = allQuotes.filter((q) =>
+                q.clientId
+                  ? q.clientId === c.id
+                  : !c.id && normClientMatch(q.client) === match,
               );
-              const items = jobs.filter(
-                (j) => normName(j.cliente) === normName(name),
+              const linked = new Set(quotes.map((q) => q.job));
+              const items = ordered.filter((j) =>
+                owners.has(j.id)
+                  ? owners.get(j.id).has(c.id)
+                  : normClientMatch(j.cliente) === match || linked.has(j.id),
               );
               const tel = phoneClean(c.telefono);
               return (
@@ -502,6 +551,9 @@ window.vidresAppReady = (async () => {
                       c.telefono,
                       c.email,
                       ...items.flatMap((j) => [
+                        isArchived(j)
+                          ? "archivado"
+                          : VSUtils.jobStatusLabel(j.estado),
                         j.referencia,
                         j.direccion,
                         j.telefono,
@@ -549,10 +601,10 @@ window.vidresAppReady = (async () => {
                     encodeURIComponent(c.direccion) +
                     '">Mapa</a>'
                   : "") +
-                '</div><details data-result-field="history"><summary>Historial de trabajos (' +
+                '</div><details open data-result-field="history"><summary>Historial de trabajos (' +
                 items.length +
                 ")</summary>" +
-                jobCards(items) +
+                clientJobsHtml(items, quoted) +
                 '</details><details data-result-field="quotes"><summary>Presupuestos (' +
                 quotes.length +
                 ")</summary>" +
@@ -718,7 +770,7 @@ window.vidresAppReady = (async () => {
       results: "#client-results",
       views: listViews,
       view: "cards",
-      hidden: ["address", "price", "contact", "history"],
+      hidden: ["address", "price", "contact"],
       fields: {
         count: "Número de trabajos",
         address: "Dirección",
@@ -741,6 +793,19 @@ window.vidresAppReady = (async () => {
     let prefs = defaults;
     try {
       const saved = JSON.parse(localStorage.getItem(key));
+      if (page === "clientes") {
+        const flag = "vidres-clientes-history-default-v1:" + VSAuth.user.id;
+        if (!localStorage.getItem(flag)) {
+          if (
+            Array.isArray(saved?.hidden) &&
+            saved.hidden.includes("history")
+          ) {
+            saved.hidden = saved.hidden.filter((id) => id !== "history");
+            localStorage.setItem(key, JSON.stringify(saved));
+          }
+          localStorage.setItem(flag, "1");
+        }
+      }
       if (
         saved &&
         typeof saved.view === "string" &&

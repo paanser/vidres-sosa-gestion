@@ -36,7 +36,8 @@
       '<p role="status" id="home-save-status"></p></form></dialog>'
     );
   }
-  function statusClass(state) {
+  function statusClass(state, archived = false) {
+    if (archived) return "archivado";
     return (
       {
         Crítico: "critico",

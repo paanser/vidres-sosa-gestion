@@ -2334,9 +2334,10 @@ async function checkManualNotice(page, context, full) {
   assert.equal(await sheet.isVisible(), false);
   const closedJob = await page.evaluate(() => vidresGetJobs()[0]);
   assert.equal(closedJob.estado, "Finalizado");
+  assert.ok(closedJob.archivadoEn);
   assert.equal(
-    await expPanel.locator(".exp-status-pill.finalizado").textContent(),
-    "Finalizado",
+    await expPanel.locator(".exp-status-pill.archivado").textContent(),
+    "Archivado",
   );
   assert.equal(
     await expPanel

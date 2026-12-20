@@ -194,10 +194,11 @@ module.exports = async (page) => {
   await page.locator("#client-search").fill("Hab. 205");
   const client = page.locator(".client-card:visible");
   assert.equal(await client.count(), 1);
-  await page.locator("[data-section-customize]").click();
-  await page.locator('[data-section-field="history"]').check();
-  await page.locator("[data-section-close]").click();
-  await client.getByText("Historial de trabajos (2)", { exact: true }).click();
+  assert.ok(
+    await client
+      .getByText("Historial de trabajos (2)", { exact: true })
+      .isVisible(),
+  );
   assert.equal(await client.locator(".job-ref-label:visible").count(), 2);
   await page.evaluate(() => vidresNavigate("trabajos"));
   await page
@@ -254,6 +255,107 @@ module.exports = async (page) => {
   console.log(
     "PASS aceptación desde editor e Inicio, conservar o cambiar parte, historial tras recarga",
   );
+  const before = page.viewportSize();
+  const attachments = await page.evaluate(async () => {
+    const key = "vidres-section-view-v1:" + VSAuth.user.id + ":clientes";
+    localStorage.removeItem(
+      "vidres-clientes-history-default-v1:" + VSAuth.user.id,
+    );
+    localStorage.setItem(
+      key,
+      JSON.stringify({ view: "cards", hidden: ["history", "contact"] }),
+    );
+    const jobs = vidresGetJobs();
+    const archived = jobs.find((j) => j.id === "ARCHIVED-1");
+    archived.cliente = "Isabel Gómez";
+    archived.descripcion = "Espejos para Isabel " + "x".repeat(150);
+    const states = [
+      "Pendiente",
+      "Para instalar",
+      "Instalado pendiente de cobro",
+      "Finalizado",
+    ];
+    await VSStorage.patchValues({
+      [VSStorage.keys.trabajos]: [
+        ...jobs,
+        ...states.map((estado, i) => ({
+          id: "ISA-" + i,
+          estado,
+          cliente: "Isabel  Gomez",
+          descripcion: "Vidrio",
+          fecha: "2026-11-0" + (i + 1),
+        })),
+      ],
+    });
+    vidresReloadData();
+    const files = [];
+    for (const kind of ["photos", "documents"]) {
+      const blob =
+        kind === "photos"
+          ? await new Promise((resolve) =>
+              document.createElement("canvas").toBlob(resolve),
+            )
+          : new Blob(["Prueba"], { type: "text/plain" });
+      const file = await VSFiles.put(kind, {
+        id: crypto.randomUUID(),
+        trabajo: archived.id,
+        nombre: kind === "photos" ? "espejo.png" : "espejo.txt",
+        tipo: "normal",
+        fecha: new Date().toISOString(),
+        blob,
+      });
+      files.push([kind, file.id]);
+    }
+    vidresNavigate("clientes");
+    return files;
+  });
+  await page.locator("#client-search").fill("Isabel");
+  const rows = client.locator(".client-job-item:visible");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.equal(await client.count(), 1);
+    assert.equal(await rows.count(), 5);
+    assert.equal(
+      await rows
+        .locator(".pill")
+        .evaluateAll(
+          (nodes) =>
+            new Set(nodes.map((n) => getComputedStyle(n).backgroundColor)).size,
+        ),
+      5,
+    );
+    assert.ok(
+      await rows.evaluateAll(
+        (nodes) =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          nodes.every(
+            (n) =>
+              n.scrollWidth <= n.clientWidth &&
+              n.querySelector("button").offsetHeight >= 44,
+          ),
+      ),
+    );
+    const archived = rows.filter({ hasText: "Archivado" });
+    assert.match(await archived.textContent(), /Sin presupuesto en app/);
+    await archived.getByRole("button", { name: "Abrir ficha" }).click();
+    await exp.locator(".exp-status-pill.archivado").waitFor();
+    await exp.locator('[data-exp-tab="fotos"]').click();
+    await exp.locator("#exp-photos [data-exp-photo-open]").waitFor();
+    await exp.locator('[data-exp-tab="documentos"]').click();
+    await exp.getByText("espejo.txt", { exact: true }).waitFor();
+    await exp.locator("[data-exp-close]").click();
+    assert.equal(await page.locator("#client-search").inputValue(), "Isabel");
+  }
+  await page.locator("[data-section-customize]").click();
+  await page.locator('[data-section-field="history"]').uncheck();
+  await page.locator("[data-section-close]").click();
+  await page.evaluate(async (files) => {
+    for (const [kind, id] of files) await VSFiles.remove(kind, id);
+    vidresNavigate("inicio");
+    vidresNavigate("clientes");
+  }, attachments);
+  assert.equal(await page.locator(".client-job-item:visible").count(), 0);
+  await page.setViewportSize(before);
   await page.evaluate(async (previous) => {
     for (const [key, value] of [
       ["vidres-job-order-v1:" + VSAuth.user.id, previous.order],

@@ -1603,9 +1603,9 @@
     );
     const detail =
       '<div class="exp-details"><div><button type="button" class="exp-status-trigger" data-exp-status-open aria-expanded="false" aria-controls="exp-status-editor"><small>Estado ▾</small><strong class="pill exp-status-pill ' +
-      VSHomeView.statusClass(j.estado) +
+      VSHomeView.statusClass(j.estado, !!j.archivadoEn) +
       '">' +
-      esc(VSUtils.jobStatusLabel(j.estado)) +
+      esc(j.archivadoEn ? "Archivado" : VSUtils.jobStatusLabel(j.estado)) +
       "</strong></button>" +
       '<div id="exp-status-editor" hidden><label for="exp-status">Nuevo estado</label><select id="exp-status">' +
       [...document.querySelectorAll('#form [name="estado"] option')]

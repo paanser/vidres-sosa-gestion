@@ -1736,6 +1736,64 @@ textarea:focus {
   font-size: 13px;
   font-weight: 700;
 }
+.client-jobs-list,
+.client-job-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.client-jobs-list {
+  margin-top: 12px;
+}
+.client-job-item {
+  padding: 12px;
+  border: 1px solid var(--vs-border-soft);
+  border-left: 4px solid var(--vs-warning);
+  border-radius: var(--vs-radius-8);
+  overflow-wrap: anywhere;
+}
+.client-job-item.archivado {
+  border-left-color: var(--vs-status-archived);
+  background: var(--vs-surface-subtle);
+}
+.client-job-item.finalizado {
+  border-left-color: #0f5d54;
+}
+.client-job-item.medido {
+  border-left-color: var(--vs-info);
+}
+.client-job-item.critico {
+  border-left-color: #991b1b;
+}
+.client-job-item.cobro {
+  border-left-color: var(--vs-status-rejected);
+}
+.client-job-item.para-instalar {
+  border-left-color: var(--vs-status-finished);
+}
+.client-job-item.presupuesto-entregado {
+  border-left-color: var(--vs-status-production);
+}
+.client-job-top,
+.client-job-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.client-job-meta {
+  color: var(--vs-muted);
+  font-size: var(--vs-font-13);
+}
+.client-job-top .pill {
+  white-space: normal;
+  max-width: 100%;
+}
+.client-job-item .client-job-open {
+  min-height: 44px;
+  justify-self: end;
+}
 .client-card details {
   border-top: 1px solid #e4ece6;
   padding-top: 12px;
@@ -6851,6 +6909,11 @@ select[name="estado"]:has(option:checked[value="Pendiente"]) {
   border: var(--vs-state-border);
 }
 .pill.finalizado {
+  background: #e0f4f1;
+  color: #0f5d54;
+  border: var(--vs-state-border);
+}
+.pill.archivado {
   background: var(--vs-status-archived-surface);
   color: var(--vs-status-archived);
   border: var(--vs-state-border);

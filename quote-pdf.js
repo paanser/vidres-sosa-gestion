@@ -5,7 +5,9 @@
     if (!element) return "";
     const clone = element.cloneNode(true);
     clone.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
-    clone.querySelectorAll("img").forEach((img) => img.remove());
+    clone
+      .querySelectorAll("img,svg,.quote-vector-drawing")
+      .forEach((img) => img.remove());
     clone.querySelectorAll("h2, div, p").forEach((el) => {
       el.prepend("\n");
       el.append("\n");
@@ -169,6 +171,18 @@
     const rows = [...items.querySelectorAll("tbody tr")];
     const pictures = new Map();
     rows.forEach((row, index) => {
+      const figure = row.querySelector(
+        ".quote-vector-drawing[data-vector-spec]",
+      );
+      if (figure) {
+        const scene = VSQuoteVector.compile(
+          JSON.parse(figure.dataset.vectorSpec),
+        );
+        const [, , w, h] = scene.view,
+          scale = Math.min(64 / w, 48 / h);
+        pictures.set(index, { scene, w: w * scale, h: h * scale });
+        return;
+      }
       const img = row.querySelector(".quote-aluminum-drawing");
       if (img) {
         const p = doc.getImageProperties(img.src);
@@ -215,6 +229,7 @@
           pictures.has(data.row.index)
         ) {
           const img = pictures.get(data.row.index);
+          if (img.scene) data.cell.styles.minCellWidth = 48;
           data.cell.styles.cellPadding = {
             top: img.h + 6,
             bottom: 3,
@@ -230,6 +245,15 @@
           pictures.has(data.row.index)
         ) {
           const img = pictures.get(data.row.index);
+          if (img.scene) {
+            VSQuoteVector.drawPdf(doc, img.scene, {
+              x: data.cell.x + 3,
+              y: data.cell.y + 3,
+              w: Math.min(data.cell.width - 6, img.w),
+              h: img.h,
+            });
+            return;
+          }
           doc.addImage(
             img.src,
             "JPEG",
@@ -389,5 +413,5 @@
   function create(host, filename) {
     return new File([build(host).blob], filename, { type: "application/pdf" });
   }
-  window.VSQuotePDF = { show, create };
+  window.VSQuotePDF = { show, create, invalidate };
 })();

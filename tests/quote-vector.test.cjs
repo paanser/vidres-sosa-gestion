@@ -1,0 +1,108 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  V = require("../quote-vector.js"),
+  { jsPDF } = require("../vendor/jspdf.umd.min.js");
+const alu = {
+  leaves: 2,
+  leafWidthsMm: null,
+  topTransom: { heightMm: 150, opening: "tilt" },
+  bottomFixedMm: 0,
+  leftFixedMm: 100,
+  rightFixedMm: 100,
+  doorPanelMm: 0,
+  leafOpenings: ["turn_left", "slide_right"],
+};
+const params = {
+  circle: { diameterMm: 800 },
+  capsule: { orientation: "vertical" },
+  arch: { archMode: "semicircle", springHeightMm: 800 },
+  rounded: { uniform: true, rTL: 30, rTR: 30, rBR: 30, rBL: 30 },
+  trapezoid: {
+    slopeMode: "roof",
+    align: "center",
+    bottomWidthMm: 800,
+    topWidthMm: 800,
+    leftHeightMm: 500,
+    rightHeightMm: 1200,
+  },
+  l_cut: { corner: "TR", cutWidthMm: 150, cutHeightMm: 220 },
+  chamfer: { corner: "BR", cutXMm: 80, cutYMm: 100 },
+  notch: { edge: "right", offsetMm: 80, notchDepthMm: 40, notchWidthMm: 80 },
+  alu_window: alu,
+  alu_door: { ...alu, doorPanelMm: 200 },
+};
+const spec = (template, extra = {}) => ({
+  v: 1,
+  family: V.TEMPLATES[template][0],
+  template,
+  widthMm: 800,
+  heightMm: template === "circle" ? 800 : 1200,
+  params: { ...params[template], ...extra },
+  overrides: null,
+});
+
+for (const t of Object.keys(params))
+  test("Croquis acotado y PDF nativo: " + t, () => {
+    const s = spec(t),
+      scene = V.compile(s);
+    assert.deepEqual(V.boundingBoxCm(s), {
+      wCm: 80,
+      hCm: t === "circle" ? 80 : 120,
+    });
+    const svg = V.toSvg(scene, { title: '"<script>' });
+    assert.match(svg, /^<svg .*<\/svg>$/);
+    assert.doesNotMatch(svg, /NaN|Infinity|<script/);
+    const doc = new jsPDF();
+    V.drawPdf(doc, scene, { x: 10, y: 15, w: 64, h: 48 });
+    const pdf = Buffer.from(doc.output("arraybuffer")).toString("latin1");
+    assert.match(pdf, /^%PDF/);
+    assert.doesNotMatch(pdf, /\/Image\b/);
+    if (["circle", "capsule", "rounded", "arch"].includes(t)) {
+      assert.match(pdf, / c\n/);
+      assert.ok(scene.paths[0].some((o) => o.op === "C"));
+    }
+  });
+test("Croquis: geometrías imposibles y propiedades no admitidas", () => {
+  for (const s of [
+    spec("rounded", { rTL: 401 }),
+    spec("notch", { offsetMm: 1180 }),
+    spec("l_cut", { cutWidthMm: 800 }),
+    spec("arch", { springHeightMm: 0 }),
+    { ...spec("arch"), heightMm: 300 },
+    spec("alu_window", { leafWidthsMm: [500, 500] }),
+    spec("alu_window", { leafOpenings: ["<svg>", "fixed"] }),
+    spec("chamfer", { corner: "__proto__" }),
+    spec("circle", { html: "<script>" }),
+    { ...spec("circle"), overrides: { cutouts: [] } },
+    { ...spec("capsule"), widthMm: 11.11 },
+  ])
+    assert.throws(() => V.validate(s));
+});
+test("Croquis: arcos rebajados, hojas, aperturas y fijos", () => {
+  const arch = V.compile(
+    spec("arch", { archMode: "segmental", springHeightMm: 1000 }),
+  );
+  assert.match(V.toSvg(arch), /R500/);
+  for (const leaves of [1, 2, 3])
+    for (const mode of [
+      "fixed",
+      "turn_left",
+      "turn_right",
+      "tilt_turn_left",
+      "tilt_turn_right",
+      "tilt",
+      "slide_left",
+      "slide_right",
+    ]) {
+      const scene = V.compile(
+        spec("alu_window", {
+          leaves,
+          leafWidthsMm: Array(leaves).fill(600 / leaves),
+          bottomFixedMm: 80,
+          leafOpenings: Array(leaves).fill(mode),
+        }),
+      );
+      assert.match(V.toSvg(scene), /Vista interior/);
+      assert.ok(scene.dims.length >= 7);
+    }
+});

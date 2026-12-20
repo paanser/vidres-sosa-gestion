@@ -48,11 +48,13 @@
       addDays,
     }) {
       const drawingHtml = (l) =>
-        typeof l.drawing === "string" &&
-        l.drawing.length <= 60000 &&
-        /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(l.drawing)
-          ? `<img class="quote-aluminum-drawing" src="${esc(l.drawing)}" alt="Dibujo de aluminio">`
-          : "";
+        l.vectorSpec
+          ? `<figure class="quote-vector-drawing" data-vector-spec="${esc(JSON.stringify(l.vectorSpec))}">${VSQuoteVector.toSvg(VSQuoteVector.compile(l.vectorSpec))}</figure>`
+          : typeof l.drawing === "string" &&
+              l.drawing.length <= 60000 &&
+              /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(l.drawing)
+            ? `<img class="quote-aluminum-drawing" src="${esc(l.drawing)}" alt="Dibujo de aluminio">`
+            : "";
       const aluminumDescription = (l, glass = []) =>
         `${drawingHtml(l)}<div class="quote-aluminum-description">${esc(l.description)}</div>${glass.map((line) => `<div>${esc(line)}</div>`).join("")}`;
       function integratedGlass(quote, breakdown, group, options) {
@@ -95,7 +97,7 @@
             const amount = breakdown.lines[glassIndex];
             return row(
               "quote-doc-linked-glass",
-              `${esc(description)}${internalMatricula(quote.lines[glassIndex])}<br>${esc(glassPricing)}${amount.additionalAmount ? `<br>Adicional incluido en la venta sin margen: ${money(amount.additionalAmount)}` : ""}`,
+              `${drawingHtml(quote.lines[glassIndex])}${esc(description)}${internalMatricula(quote.lines[glassIndex])}<br>${esc(glassPricing)}${amount.additionalAmount ? `<br>Adicional incluido en la venta sin margen: ${money(amount.additionalAmount)}` : ""}`,
               amount,
             );
           },
@@ -343,7 +345,8 @@
                       : isNonGlass(line)
                         ? esc(line.description)
                         : `${esc(glassName(line) || "Vidrio")} · ${measures(a.w, a.h)} · ${a.qty} ud.`;
-                if (!isNonGlass(line)) label += internalMatricula(line);
+                if (!isNonGlass(line))
+                  label = drawingHtml(line) + label + internalMatricula(line);
                 if (line.kind === "concept" && line.laborInputMode === "hours")
                   label += `<br>${esc(line.laborHours)} h × ${money(Number(String(line.laborHourlyRate).replace(",", ".")))}/h`;
                 if (allocations.has(i)) {
@@ -397,7 +400,16 @@
                     line,
                     integratedGlass(quote, breakdown, group, options),
                   );
-                  return `<tr><td>${label}</td>${emptyCells}<td>${money(sale(i))}</td></tr>`;
+                  return (
+                    `<tr><td>${label}</td>${emptyCells}<td>${money(sale(i))}</td></tr>` +
+                    group.glass
+                      .filter((index) => quote.lines[index].vectorSpec)
+                      .map(
+                        (index) =>
+                          `<tr class="quote-doc-linked-glass"><td>${drawingHtml(quote.lines[index])}${esc(glassName(quote.lines[index]) || "Vidrio vinculado")}</td>${emptyCells}<td></td></tr>`,
+                      )
+                      .join("")
+                  );
                 }
                 const a = breakdown.lines[i];
                 if (a.includedInGlass) return "";
@@ -414,7 +426,7 @@
                     : money(a.glassSale / (a.area * a.qty)),
                 };
                 const extra = VSCalculations.customerExtra(line, a);
-                return `<tr><td>${esc(glassName(line) || "Vidrio")}</td>${columns.map(([key]) => `<td>${esc(values[key])}</td>`).join("")}<td>${money(sale(i))}</td></tr>${extra ? `<tr class="quote-doc-extra"><td>${esc(extra.description)}</td>${emptyCells}<td>${extra.amount == null ? "" : money(extra.amount)}</td></tr>` : ""}${a.energySale ? `<tr class="quote-doc-energy"><td>Recargo energético</td>${emptyCells}<td>${money(a.energySale)}</td></tr>` : ""}`;
+                return `<tr><td>${drawingHtml(line)}${esc(glassName(line) || "Vidrio")}</td>${columns.map(([key]) => `<td>${esc(values[key])}</td>`).join("")}<td>${money(sale(i))}</td></tr>${extra ? `<tr class="quote-doc-extra"><td>${esc(extra.description)}</td>${emptyCells}<td>${extra.amount == null ? "" : money(extra.amount)}</td></tr>` : ""}${a.energySale ? `<tr class="quote-doc-energy"><td>Recargo energético</td>${emptyCells}<td>${money(a.energySale)}</td></tr>` : ""}`;
               })
               .join("") +
             (adjustment

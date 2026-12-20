@@ -241,3 +241,70 @@ test("servidor: conserva la matrícula de vidrio y valida su tipo y longitud", a
       );
   }
 });
+
+test("servidor: croquis por tipo, compatibilidad JPEG y límites", async () => {
+  const { checked, KEYS } = await import("../worker/data.js");
+  const validate = (...lines) =>
+    checked({ [KEYS.presupuestos]: [{ id: "P-V", client: "Prueba", lines }] });
+  const vectorSpec = {
+    v: 1,
+    family: "mirror",
+    template: "circle",
+    widthMm: 800,
+    heightMm: 800,
+    params: { diameterMm: 800 },
+    overrides: null,
+  };
+  const glass = { w: 80, h: 80, qty: 1, price: 50, sides: [], vectorSpec };
+  const aluminum = { kind: "aluminum", description: "Puerta", amount: 100 };
+  const door = {
+    ...aluminum,
+    vectorSpec: {
+      ...vectorSpec,
+      template: "alu_door",
+      family: "aluminum",
+      params: {
+        leaves: 1,
+        leafWidthsMm: null,
+        topTransom: { heightMm: 0, opening: "fixed" },
+        leftFixedMm: 0,
+        rightFixedMm: 0,
+        bottomFixedMm: 0,
+        doorPanelMm: 200,
+        leafOpenings: ["turn_left"],
+      },
+    },
+  };
+  const jpeg = { ...aluminum, drawing: "data:image/jpeg;base64,AAAA" };
+  assert.doesNotThrow(() => validate(glass, door, jpeg));
+  for (const line of [
+    { ...glass, w: 60 },
+    { ...door, drawing: jpeg.drawing },
+    { ...glass, kind: "concept" },
+    { ...glass, vectorSpec: { ...vectorSpec, overrides: [] } },
+    { ...glass, vectorSpec: door.vectorSpec },
+  ])
+    assert.throws(
+      () => validate(line),
+      (e) => e.status === 400,
+    );
+  assert.throws(
+    () =>
+      validate({
+        ...glass,
+        vectorSpec: { ...vectorSpec, x: "ñ".repeat(4100) },
+      }),
+    (e) => e.status === 413,
+  );
+  assert.throws(
+    () =>
+      validate(
+        ...Array(6).fill({
+          ...jpeg,
+          drawing: "data:image/jpeg;base64," + "A".repeat(58300),
+        }),
+        door,
+      ),
+    (e) => e.status === 413,
+  );
+});

@@ -1,0 +1,190 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+module.exports = async function checkQuoteVector(page, root) {
+  const previous = page.viewportSize();
+  const results = path.join(root, "test-results");
+  await fs.mkdir(results, { recursive: true });
+  const original = await page.evaluate(() =>
+    VSStorage.read(VSStorage.keys.presupuestos, []),
+  );
+  const click = (selector) => page.locator(selector).click({ timeout: 5000 });
+  const modal = page.locator("#quote-vector-dialog");
+  const fits = async () =>
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          [...document.querySelectorAll(".qv-main,.qv-controls")].every(
+            (el) => el.scrollWidth <= el.clientWidth,
+          ),
+      ),
+    );
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => vidresNavigate("presupuestos"));
+    await click("#quote-new");
+    await click("#quote-mode-quick");
+    await click("[data-vector-edit]");
+    async function selectTemplate(id) {
+      await click('[data-template="' + id + '"]');
+      assert.equal(await modal.locator(".qv-preview svg").count(), 1, id);
+      await fits();
+    }
+    for (const id of ["capsule", "arch", "trapezoid", "rounded", "circle"])
+      await selectTemplate(id);
+    const measure = await page.evaluate(() => VSMeasureInput.display(90));
+    await modal.locator('[data-qv="w"]').fill(measure);
+    await fits();
+    await click("#quote-vector-dialog [type=submit]");
+    await page.waitForSelector("#quote-vector-dialog", {
+      state: "detached",
+      timeout: 2000,
+    });
+    for (const k of ["w", "h"])
+      assert.equal(
+        await page
+          .locator("#quick-" + k)
+          .evaluate((el) => VSMeasureInput.read(el).cm),
+        90,
+      );
+    await click("#quote-mode-full");
+    await page.locator("#quote-client").fill("Cliente croquis " + width);
+    await page.locator('[data-field="glass"]').fill("Espejo plata");
+    await page.locator('[data-field="glass"]').dispatchEvent("change");
+    await page.locator('[data-field="price"]').fill("85");
+    await page.locator('[data-field="price"]').dispatchEvent("change");
+    await click("[data-vector-edit]");
+    await click('[data-family="glass"]');
+    for (const id of ["l_cut", "chamfer", "notch"]) await selectTemplate(id);
+    await modal.locator('[data-qv="depth"]').fill(measure);
+    assert.ok(await modal.locator('[role="alert"]').textContent());
+    await click("#quote-vector-dialog footer [data-cancel]");
+    await page.waitForSelector("#quote-vector-dialog", {
+      state: "detached",
+      timeout: 2000,
+    });
+    await click("#quote-mode-aluminum");
+    await click("#quote-add-aluminum");
+    await page
+      .locator('.quote-aluminum [data-field="description"]')
+      .fill("Ventana de aluminio");
+    await page.locator('.quote-aluminum [data-field="amount"]').fill("680");
+    await click(".quote-aluminum [data-vector-edit]");
+    await selectTemplate("alu_door");
+    await click('[data-option="leaves"][value="3"]');
+    await modal.locator('[data-option="split"]').selectOption("custom");
+    assert.equal(await modal.locator('[data-qv^="leaf"]').count(), 3);
+    await fits();
+    await selectTemplate("alu_window");
+    await modal.locator('[data-option="open0"]').selectOption("tilt_turn_left");
+    await modal
+      .locator('[data-qv="transom"]')
+      .fill(await page.evaluate(() => VSMeasureInput.display(25)));
+    await fits();
+    await page.screenshot({
+      path: path.join(results, "croquis-" + width + ".png"),
+    });
+    await click("#quote-vector-dialog [type=submit]");
+    await page.waitForSelector("#quote-vector-dialog", {
+      state: "detached",
+      timeout: 2000,
+    });
+    await fits();
+    await click("#quote-mode-full");
+    assert.equal(
+      await page.locator("#quote-lines .quote-vector-drawing").count(),
+      2,
+    );
+    await fits();
+    for (const button of ["quote-pdf", "quote-pdf-internal"]) {
+      await page.evaluate(() => {
+        window.vectorPdf = new Promise((resolve) =>
+          window.addEventListener(
+            "vidres-pdf-ready",
+            async (e) =>
+              resolve(
+                Array.from(new Uint8Array(await e.detail.blob.arrayBuffer())),
+              ),
+            { once: true },
+          ),
+        );
+      });
+      await click("#" + button);
+      await page.locator("#quote-pdf-result").waitFor({ timeout: 5000 });
+      const pdf = Buffer.from(await page.evaluate(() => window.vectorPdf));
+      assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+      assert.equal(
+        await page
+          .locator("#quote-print .quote-doc-items figure[data-vector-spec]")
+          .count(),
+        2,
+      );
+      const raw = pdf.toString("latin1");
+      const commands = Array.from(
+        raw.matchAll(
+          /<<\s*\/Length (\d+)\s*\/Filter \/FlateDecode\s*>>\s*stream\r?\n/g,
+        ),
+        (m) => {
+          const start = m.index + m[0].length;
+          return require("node:zlib")
+            .inflateSync(pdf.subarray(start, start + Number(m[1])))
+            .toString("latin1");
+        },
+      ).join("\n");
+      assert.equal(commands.split("Vista interior").length - 1, 1);
+      assert.equal(commands.split("Ø 900 mm").length - 1, 1);
+      await fs.writeFile(
+        path.join(results, button + "-vector-" + width + ".pdf"),
+        pdf,
+      );
+    }
+    if (width === 390) {
+      await page.evaluate(() => {
+        window.probarPregunta = true;
+      });
+      const base64 = await page.evaluate(
+        () =>
+          document.createElement("canvas").toDataURL("image/png").split(",")[1],
+      );
+      await page.locator("[data-aluminum-upload]").setInputFiles({
+        name: "foto.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(base64, "base64"),
+      });
+      await click("[data-question-accept]");
+      const row = page.locator("#quote-lines .quote-aluminum");
+      await row
+        .locator("img.quote-aluminum-drawing")
+        .waitFor({ timeout: 4000 });
+      assert.equal(await row.locator(".quote-vector-drawing").count(), 0);
+      await click(".quote-aluminum [data-vector-edit]");
+      await click("#quote-vector-dialog [type=submit]");
+      await click("[data-question-accept]");
+      await row.locator(".quote-vector-drawing").waitFor({ timeout: 4000 });
+      assert.equal(await row.locator(".quote-aluminum-drawing").count(), 0);
+      assert.equal(await page.locator("#quote-pdf-result").count(), 0);
+      await page.evaluate(() => {
+        window.probarPregunta = false;
+      });
+    }
+    await click("#quote-save");
+    await page.waitForFunction(
+      () =>
+        VSStorage.read(VSStorage.keys.presupuestos, []).some(
+          (q) => q.lines.filter((l) => l.vectorSpec).length === 2,
+        ),
+      null,
+      { timeout: 5000 },
+    );
+    await page.evaluate(async (list) => {
+      await VSStorage.write(VSStorage.keys.presupuestos, list);
+    }, original);
+    await page.reload();
+    await page.locator("#title").filter({ hasText: "Inicio" }).waitFor();
+  }
+  await page.setViewportSize(previous);
+  console.log(
+    "PASS croquis: tres modos, medidas, validación, guardado y PDF cliente/interno sin cotas duplicadas a 390/1280 px",
+  );
+};

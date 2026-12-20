@@ -1,3 +1,4 @@
+import quoteVector from "../quote-vector.js";
 import utils from "../utils.js";
 import calculations from "../calculations.js";
 import mapfre from "../mapfre-tariff.js";
@@ -445,10 +446,16 @@ export function checked(values) {
     const linkError = calculations.aluminumLinkError(q.lines);
     if (linkError) fail(400, linkError);
     if (
-      q.lines.reduce(
-        (n, l) => n + (typeof l?.drawing === "string" ? l.drawing.length : 0),
-        0,
-      ) > 350000
+      q.lines.reduce((n, l) => {
+        const size =
+          l?.vectorSpec == null
+            ? 0
+            : new TextEncoder().encode(JSON.stringify(l.vectorSpec)).length;
+        if (size > 8000) fail(413, "Croquis demasiado grande");
+        return (
+          n + size + (typeof l?.drawing === "string" ? l.drawing.length : 0)
+        );
+      }, 0) > 350000
     )
       fail(413, "Demasiados dibujos: reduce el tamaño o divide el presupuesto");
     q.lines.forEach((l) => {
@@ -458,6 +465,27 @@ export function checked(values) {
         (typeof l.matricula !== "string" || l.matricula.length > 100)
       )
         fail(400, "Matrícula no válida");
+      if (l.vectorSpec != null) {
+        try {
+          quoteVector.validate(l.vectorSpec);
+        } catch {
+          fail(400, "Croquis no válido");
+        }
+        const alu = l.kind === "aluminum";
+        if (
+          l.drawing ||
+          mapfre.isLine(l) ||
+          (l.kind != null && !alu) ||
+          alu !== (l.vectorSpec.family === "aluminum")
+        )
+          fail(400, "Croquis incompatible con la partida");
+        if (
+          !alu &&
+          (Math.abs(Number(l.w) * 10 - l.vectorSpec.widthMm) > 1e-6 ||
+            Math.abs(Number(l.h) * 10 - l.vectorSpec.heightMm) > 1e-6)
+        )
+          fail(400, "El croquis no coincide con las medidas");
+      }
       validateBluntLine(l);
       if (mapfre.isLine(l)) {
         const error = mapfre.validationError(l);

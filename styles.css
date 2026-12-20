@@ -8421,3 +8421,217 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
     print-color-adjust: exact;
   }
 }
+
+/* Croquis técnicos del presupuesto */
+.qv-actions,
+.qv-chips,
+#quote-vector-dialog header,
+#quote-vector-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.qv-actions {
+  margin: 10px 0;
+  grid-column: 1/-1;
+}
+.qv-actions button,
+#quote-vector-dialog button,
+#quote-vector-dialog input,
+#quote-vector-dialog select {
+  min-height: 44px;
+}
+.quote-vector-drawing {
+  width: 180px;
+  max-width: 100%;
+  margin: 4px 0;
+  break-inside: avoid;
+}
+.quote-vector-drawing svg,
+.qv-preview svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 150px;
+}
+.quote-compact-card-head > .quote-vector-drawing {
+  flex: 0 0 52px;
+}
+.quote-compact-card-head:has([aria-expanded="true"]) > .quote-vector-drawing {
+  display: none;
+}
+#quote-vector-dialog {
+  width: min(980px, 96vw);
+  max-width: 100vw;
+  height: min(800px, 95dvh);
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  color: var(--vs-text);
+  overflow: hidden;
+}
+#quote-vector-dialog::backdrop {
+  background: rgb(8 35 25 / 48%);
+}
+#quote-vector-dialog form {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}
+#quote-vector-dialog header,
+#quote-vector-dialog footer {
+  padding: 10px 16px;
+  justify-content: space-between;
+  border-block: 1px solid var(--vs-border-soft);
+}
+#quote-vector-dialog footer {
+  justify-content: flex-end;
+}
+#quote-vector-dialog h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.qv-main {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.qv-preview {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  gap: 4px;
+  padding: 12px;
+  background: var(--vs-surface-accent);
+  color: #134e3b;
+  font-size: 14px;
+}
+.qv-preview svg {
+  height: min(58dvh, 460px);
+  max-height: none;
+}
+.qv-controls {
+  grid-row: 1;
+  grid-column: 1;
+  padding: 16px;
+  min-width: 0;
+}
+.qv-chips {
+  margin: 4px 0 14px;
+}
+.qv-chips button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  flex: 1 0 auto;
+  padding: 6px 10px;
+}
+.qv-chips button[aria-pressed="true"] {
+  background: #134e3b;
+  border-color: #134e3b;
+  color: white;
+}
+.qv-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.qv-fields label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+.qv-wide {
+  grid-column: 1/-1;
+}
+#quote-vector-dialog [role="alert"]:not(:empty) {
+  padding: 8px 16px;
+  background: var(--vs-error-surface);
+  color: var(--vs-error);
+}
+@media (max-width: 720px) {
+  #quote-vector-dialog {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .qv-main {
+    display: block;
+  }
+  .qv-preview {
+    padding: 6px;
+  }
+  .qv-preview svg {
+    height: clamp(96px, 25dvh, 220px);
+  }
+  #quote-vector-dialog footer {
+    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+  #quote-vector-dialog footer button {
+    font-size: 14px;
+    padding-inline: 8px;
+    flex: auto;
+  }
+}
+@media print {
+  #quote-vector-dialog,
+  .qv-actions {
+    display: none !important;
+  }
+  .quote-vector-drawing {
+    width: 64mm;
+    break-inside: avoid;
+    print-color-adjust: exact;
+  }
+  .quote-vector-drawing svg {
+    max-height: 48mm;
+  }
+}
+
+#quote-vector-dialog button,
+.qv-actions button {
+  border: 1px solid var(--vs-border-strong);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: #134e3b;
+  background: white;
+  cursor: pointer;
+}
+#quote-vector-dialog button:is([aria-pressed="true"], .primary) {
+  background: #134e3b;
+  color: white;
+  border-color: #134e3b;
+}
+#quote-vector-dialog button:focus-visible,
+.qv-actions button:focus-visible {
+  outline: 2px solid #00aa72;
+  outline-offset: 2px;
+}
+#quote-vector-dialog .qv-chips button {
+  font-size: 14px;
+}
+#quote-vector-dialog footer button {
+  font-size: 14px;
+  padding-inline: 8px;
+}
+#quote-vector-dialog .qv-fields input,
+#quote-vector-dialog .qv-fields select {
+  scroll-margin-top: calc(25dvh + 56px);
+}

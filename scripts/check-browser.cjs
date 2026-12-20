@@ -959,6 +959,12 @@ async function checkManualNotice(page, context, full) {
     "PASS botones flotantes de texto, guardado, recarga, acción directa, ocultar todos y restablecer",
   );
   console.log("PASS login, cambio obligatorio y carga privada");
+  if (process.env.VECTOR_ONLY === "1") {
+    await require("./check-quote-vector-browser.cjs")(page, root);
+    assert.deepEqual(errors, []);
+    await browser.close();
+    return;
+  }
   if (process.env.MATERIALS_ONLY === "1") {
     await require("./check-materials-browser.cjs")(page);
     await require("./check-supplier-orders-browser.cjs")(page);
@@ -1216,6 +1222,7 @@ async function checkManualNotice(page, context, full) {
   await require("./check-quote-views-browser.cjs")(page, context, root);
   await require("./check-quote-document-browser.cjs")(page, context, root);
   await require("./check-aluminum-browser.cjs")(page);
+  await require("./check-quote-vector-browser.cjs")(page, root);
   await require("./check-labor-browser.cjs")(page);
   await require("./check-materials-browser.cjs")(page);
   await require("./check-supplier-orders-browser.cjs")(page);

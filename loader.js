@@ -46,6 +46,8 @@ function loadAsset(element, start, label) {
     "vendor/jspdf.umd.min",
     "vendor/jspdf.plugin.autotable.min",
     "brand-logo",
+    "quote-vector",
+    "quote-vector-ui",
     "quote-pdf",
     "milestones",
     "facturadirecta",

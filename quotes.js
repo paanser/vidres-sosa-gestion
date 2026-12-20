@@ -1189,6 +1189,7 @@
   }
   function quickHasInput(line) {
     return Boolean(
+      line.vectorSpec ||
       line.w !== "" ||
       line.h !== "" ||
       line.matricula ||
@@ -1279,7 +1280,7 @@
           <label class="quote-key-field">Ancho (${unit()})<input id="quick-w" data-measure type="text" inputmode="decimal" value="${esc(display(line.w))}"></label>
           <label class="quote-key-field">Alto (${unit()})<input id="quick-h" data-measure type="text" inputmode="decimal" value="${esc(display(line.h))}"></label>
           <label class="quote-key-field">Cantidad<input id="quick-qty" type="number" min="1" step="1" value="${esc(line.qty || 1)}"></label>
-        </div></fieldset><div class="quote-fields">${tariffSelect(provider, true)}<label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${glassOptionsHtml(line, provider)}</select></label>${agcModeSelectHtml(line, provider, true)}
+        </div></fieldset>${vectorControls(line)}<div class="quote-fields">${tariffSelect(provider, true)}<label class="quote-key-field">Tipo de vidrio<select id="quick-glass" data-search-select="Vidrio, tarifa o precio" ${line.doubleGlazing ? "disabled" : ""}><option value="">Selecciona una tarifa</option>${glassOptionsHtml(line, provider)}</select></label>${agcModeSelectHtml(line, provider, true)}
         </div>
         <section class="quick-double">${doubleFields(line, provider)}${weightFields(line)}${line.doubleGlazing ? pieceSurchargeFields(line, provider) + surchargeFields() : supplementFields(line, provider)}</section>
         ${edgeFields(line, true)}`
@@ -2202,6 +2203,47 @@
       ),
     ];
   }
+  function vectorControls(line) {
+    return `<div class="qv-actions">${line.vectorSpec ? drawingHtml(line) : ""}<button type="button" data-vector-edit>${line.vectorSpec ? "Editar croquis" : "Dibujar croquis"}</button>${line.vectorSpec ? '<button type="button" data-vector-remove>Quitar croquis</button>' : ""}</div>`;
+  }
+  async function editVector(button) {
+    if (uploadingDrawing)
+      return VSUI.notice("Espera a que termine de cargar la imagen.");
+    if (glassMode()) readQuickForm();
+    else fromForm();
+    const index = glassMode()
+      ? quickGlassIndex()
+      : Number(button.closest(".quote-line").dataset.line);
+    const line = index < 0 ? emptyLine() : draft.lines[index];
+    if (!line || mapfre.isLine(line)) return;
+    const result = button.hasAttribute("data-vector-remove")
+      ? { vectorSpec: null }
+      : await VSQuoteVectorUI.open(line);
+    if (!result) return;
+    if (result.vectorSpec) {
+      if (
+        line.drawing &&
+        !(await VSUI.confirm("¿Sustituir la imagen por el croquis?"))
+      )
+        return;
+      delete line.drawing;
+      line.vectorSpec = result.vectorSpec;
+      if (!line.kind) {
+        line.w = result.wCm;
+        line.h = result.hCm;
+      }
+      if (index < 0) {
+        lineProviders.set(line, quickEmptyProvider);
+        draft.lines.unshift(line);
+      }
+    } else delete line.vectorSpec;
+    VSQuotePDF.invalidate();
+    sync();
+    const target = glassMode()
+      ? document.querySelector(".quick-quote-editor")
+      : document.querySelector('.quote-line[data-line="' + index + '"]');
+    target?.querySelector("[data-vector-edit]")?.focus({ preventScroll: true });
+  }
   function glassMeasureFields(l) {
     return `<fieldset class="quote-measure-inputs"><legend>Medidas y cantidad · datos para calcular</legend><p class="quote-field-hint">Introduce las medidas reales en ${unit()} y revisa la cantidad de piezas.</p><div class="quote-fields quote-dimensions">${[
       ["w", "Ancho real (" + unit() + ")", display(l.w)],
@@ -2226,7 +2268,7 @@
       const sale = `<div class="quote-aluminum-result">${aluminumSaleText(a.sale)}</div>`;
       return `<div class="quote-line quote-aluminum" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · Aluminio con dibujo</strong><button type="button" data-remove="${i}">Eliminar</button></div>
       ${compact ? "" : "<p>El dibujo recortado se muestra en el PDF del cliente. Sube el dibujo sin precios ni datos de fábrica.</p>"}
-      ${drawingHtml(l)}<label>${compact ? "Dibujo (hasta 8 MB)" : "Dibujo recortado (JPG, PNG o WebP, máximo 8 MB)"}<input type="file" accept="image/jpeg,image/png,image/webp" data-aluminum-upload></label>${l.drawing ? `<button type="button" data-remove-drawing="${i}">Quitar dibujo</button>` : ""}
+      ${l.vectorSpec ? "" : drawingHtml(l)}${vectorControls(l)}<label>${compact ? "Dibujo (hasta 8 MB)" : "Dibujo recortado (JPG, PNG o WebP, máximo 8 MB)"}<input type="file" accept="image/jpeg,image/png,image/webp" data-aluminum-upload></label>${l.drawing ? `<button type="button" data-remove-drawing="${i}">Quitar dibujo</button>` : ""}
       <div class="quote-fields${compact ? " quote-compact-aluminum-fields" : ""}"><label${compact ? ' class="quote-compact-aluminum-description"' : ""}>Descripción para el cliente<textarea data-field="description" maxlength="3000" rows="${compact ? 2 : 4}" placeholder="Puerta de aluminio, dos hojas, acabado blanco…">${esc(l.description || "")}</textarea></label><label>${compact ? "Coste sin IVA (€)" : "Coste de fábrica (€ sin IVA, por toda la línea)"}<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(l.amount ?? "")}"></label><label>${compact ? "Margen (%)" : "Incremento sobre coste de aluminio (%)"}<input type="number" min="0" max="10000" step="0.01" data-field="aluminumMargin" value="${esc(l.aluminumMargin ?? 0)}"></label>${compact ? sale : ""}</div>${compact ? "" : sale}${aluminumLinkControls(i, group)}</div>`;
     }
     if (l.kind === "material") {
@@ -2255,7 +2297,7 @@
         glassTariffFields(l, provider) +
         glassOptions(l, i, provider, false) +
         result;
-    return `<div class="quote-line${l.parentAluminumId ? " quote-aluminum-glass" : ""}" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${l.parentAluminumId ? "Vidrio vinculado a aluminio" : "Vidrio"}</strong>${l.parentAluminumId ? `<button type="button" data-unlink-aluminum-glass="${i}">Desvincular vidrio</button>` : ""}<button type="button" data-remove="${i}">Eliminar</button></div>${measuresPanel}${glassMeasureFields(l)}${options}</div>`;
+    return `<div class="quote-line${l.parentAluminumId ? " quote-aluminum-glass" : ""}" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · ${l.parentAluminumId ? "Vidrio vinculado a aluminio" : "Vidrio"}</strong>${l.parentAluminumId ? `<button type="button" data-unlink-aluminum-glass="${i}">Desvincular vidrio</button>` : ""}<button type="button" data-remove="${i}">Eliminar</button></div>${measuresPanel}${glassMeasureFields(l)}${vectorControls(l)}${options}</div>`;
   }
   function aluminumSaleText(sale) {
     return (
@@ -2432,6 +2474,7 @@
     const blank = (v) => v == null || String(v).trim() === "";
     return (
       !line.kind &&
+      !line.vectorSpec &&
       !line.parentAluminumId &&
       !isLaborDestination(line) &&
       ![
@@ -2528,6 +2571,20 @@
   function valid(print = false) {
     if (uploadingDrawing) {
       VSUI.notice("Espera a que termine de cargar el dibujo.");
+      return false;
+    }
+    if (
+      draft.lines.some(
+        (l) =>
+          l.vectorSpec &&
+          !l.kind &&
+          (Math.abs(Number(l.w) * 10 - l.vectorSpec.widthMm) > 1e-6 ||
+            Math.abs(Number(l.h) * 10 - l.vectorSpec.heightMm) > 1e-6),
+      )
+    ) {
+      VSUI.notice(
+        "Las medidas han cambiado. Edita o quita el croquis para que coincidan.",
+      );
       return false;
     }
     const linkError = VSCalculations.aluminumLinkError(draft.lines);
@@ -2826,6 +2883,7 @@
       !draft.job &&
       draft.lines.length === 1 &&
       !draft.lines[0].kind &&
+      !draft.lines[0].vectorSpec &&
       !draft.lines[0].w &&
       !draft.lines[0].h &&
       !draft.lines[0].glass &&
@@ -3038,6 +3096,8 @@
       return openSavedQuote(detail.dataset.load);
     }
     if (!b) return;
+    if (b.matches("[data-vector-edit],[data-vector-remove]"))
+      return editVector(b);
     if (b.id === "quote-cut-sheet") {
       if (glassMode()) readQuickForm();
       else fromForm();
@@ -3363,13 +3423,25 @@
         if (
           draft.lines.reduce(
             (n, l) =>
-              n + (l === line ? drawing.length : l.drawing?.length || 0),
+              n +
+              (l === line
+                ? drawing.length
+                : l.vectorSpec
+                  ? JSON.stringify(l.vectorSpec).length
+                  : l.drawing?.length || 0),
             0,
           ) > 350000
         )
           throw Error(
             "Demasiados dibujos. Divide el presupuesto o reduce las imágenes.",
           );
+        if (
+          line.vectorSpec &&
+          !(await VSUI.confirm("¿Sustituir el croquis por la imagen?"))
+        )
+          return;
+        delete line.vectorSpec;
+        VSQuotePDF.invalidate();
         line.drawing = drawing;
         if (draft?.lines.includes(line)) sync();
       } catch (error) {
@@ -3423,6 +3495,11 @@
         const ql = quickGlassLine();
         const prevProvider = idx >= 0 ? lineProvider(ql) : quickEmptyProvider;
         const nextProvider = e.target.value;
+        if (nextProvider === "mapfre" && ql.vectorSpec) {
+          e.target.value = prevProvider;
+          VSUI.notice("Quita el croquis antes de cambiar a MAPFRE.");
+          return;
+        }
         if (prevProvider !== nextProvider) {
           if (idx >= 0) {
             const previousSources = bluntSources(ql, prevProvider);
@@ -3527,6 +3604,11 @@
       const l = draft.lines[Number(el.dataset.line)];
       const prevProvider = lineProvider(l);
       const nextProvider = e.target.value;
+      if (nextProvider === "mapfre" && l.vectorSpec) {
+        e.target.value = prevProvider;
+        VSUI.notice("Quita el croquis antes de cambiar a MAPFRE.");
+        return;
+      }
       if (l.parentAluminumId && nextProvider === "mapfre") {
         e.target.value = prevProvider;
         VSUI.notice(aluminumMapfreWarning);

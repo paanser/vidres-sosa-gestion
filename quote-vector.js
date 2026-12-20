@@ -1,0 +1,608 @@
+"use strict";
+(() => {
+  const TEMPLATES = {
+    circle: ["mirror", "Redondo"],
+    capsule: ["mirror", "Cápsula"],
+    arch: ["mirror", "Arco"],
+    rounded: ["mirror", "Puntas romas"],
+    trapezoid: ["mirror", "Trapecio"],
+    l_cut: ["glass", "Escuadra L"],
+    chamfer: ["glass", "Chaflán"],
+    notch: ["glass", "Cajeado"],
+    alu_window: ["aluminum", "Ventana"],
+    alu_door: ["aluminum", "Puerta"],
+  };
+  const openings = [
+    "fixed",
+    "turn_left",
+    "turn_right",
+    "tilt_turn_left",
+    "tilt_turn_right",
+    "tilt",
+    "slide_left",
+    "slide_right",
+  ];
+  const corners = ["TL", "TR", "BR", "BL"];
+  const mm = (n) =>
+    Number.isFinite(n) && n >= 0 && n <= 1000000 && Number.isInteger(n * 10);
+  function validate(s) {
+    const check = (ok, message = "Revisa los parámetros del croquis.") => {
+      if (!ok) throw Error(message);
+    };
+    const keys = (obj, allowed) =>
+      check(
+        obj &&
+          typeof obj === "object" &&
+          !Array.isArray(obj) &&
+          Object.keys(obj).every((k) => allowed.split(" ").includes(k)),
+      );
+    keys(s, "v family template widthMm heightMm params overrides");
+    const { template: t, family, widthMm: w, heightMm: h, params: p } = s;
+    check(
+      s.v === 1 &&
+        s.overrides == null &&
+        typeof t === "string" &&
+        Object.hasOwn(TEMPLATES, t) &&
+        TEMPLATES[t][0] === family,
+    );
+    check(
+      mm(w) && mm(h) && w > 0 && h > 0,
+      "Introduce medidas positivas con precisión de 0,1 mm.",
+    );
+    const positive = (n) => mm(n) && n > 0;
+    switch (t) {
+      case "circle":
+        keys(p, "diameterMm");
+        check(
+          p.diameterMm === w && w === h,
+          "El diámetro debe coincidir con ambos lados.",
+        );
+        break;
+      case "capsule":
+        keys(p, "orientation");
+        check(
+          p.orientation === "vertical"
+            ? h >= w
+            : p.orientation === "horizontal" && w >= h,
+          "La orientación no coincide con el lado largo.",
+        );
+        break;
+      case "arch": {
+        keys(p, "archMode springHeightMm");
+        const rise = h - p.springHeightMm;
+        check(
+          mm(p.springHeightMm) &&
+            rise > 0 &&
+            (p.archMode === "semicircle"
+              ? Math.abs(rise - w / 2) < 1e-7
+              : p.archMode === "segmental" && rise <= w / 2 + 1e-7),
+          "Revisa el arranque. La flecha debe ser positiva y como máximo la mitad del ancho.",
+        );
+        break;
+      }
+      case "rounded":
+        keys(p, "uniform rTL rTR rBR rBL");
+        check(
+          typeof p.uniform === "boolean" &&
+            corners.every(
+              (c) =>
+                mm(p["r" + c]) &&
+                p["r" + c] <= Math.min(w, h) / 2 &&
+                (!p.uniform || p["r" + c] === p.rTL),
+            ),
+          "Cada radio debe caber en la mitad del lado menor.",
+        );
+        break;
+      case "trapezoid":
+        keys(
+          p,
+          "slopeMode bottomWidthMm topWidthMm leftHeightMm rightHeightMm align",
+        );
+        check(
+          ["left", "center", "right"].includes(p.align) &&
+            p.bottomWidthMm === w &&
+            positive(p.leftHeightMm) &&
+            positive(p.rightHeightMm) &&
+            Math.max(p.leftHeightMm, p.rightHeightMm) === h &&
+            (p.slopeMode === "roof"
+              ? p.topWidthMm === w
+              : p.slopeMode === "top_base" &&
+                positive(p.topWidthMm) &&
+                p.topWidthMm <= w &&
+                p.leftHeightMm === p.rightHeightMm),
+          "Revisa las bases y alturas del trapecio.",
+        );
+        break;
+      case "l_cut":
+      case "chamfer": {
+        const l = t === "l_cut";
+        keys(p, l ? "corner cutWidthMm cutHeightMm" : "corner cutXMm cutYMm");
+        const x = l ? p.cutWidthMm : p.cutXMm,
+          y = l ? p.cutHeightMm : p.cutYMm;
+        check(
+          corners.includes(p.corner) &&
+            positive(x) &&
+            positive(y) &&
+            x < w &&
+            y < h,
+          "El recorte debe ser menor que la pieza.",
+        );
+        break;
+      }
+      case "notch": {
+        keys(p, "edge offsetMm notchWidthMm notchDepthMm");
+        const horizontal = ["top", "bottom"].includes(p.edge);
+        check(
+          (horizontal || ["left", "right"].includes(p.edge)) &&
+            mm(p.offsetMm) &&
+            positive(p.notchWidthMm) &&
+            positive(p.notchDepthMm) &&
+            p.offsetMm + p.notchWidthMm <= (horizontal ? w : h) + 1e-7 &&
+            p.notchDepthMm < (horizontal ? h : w),
+          "El cajeado debe quedar dentro del borde.",
+        );
+        break;
+      }
+      default: {
+        keys(
+          p,
+          "leaves leafWidthsMm topTransom bottomFixedMm leftFixedMm rightFixedMm doorPanelMm leafOpenings",
+        );
+        keys(p.topTransom, "heightMm opening");
+        const n = p.leaves;
+        check(
+          [1, 2, 3].includes(n) &&
+            Array.isArray(p.leafOpenings) &&
+            p.leafOpenings.length === n &&
+            p.leafOpenings.every((o) => openings.includes(o)) &&
+            ["fixed", "tilt"].includes(p.topTransom.opening),
+        );
+        check(
+          [
+            p.leftFixedMm,
+            p.rightFixedMm,
+            p.bottomFixedMm,
+            p.doorPanelMm,
+            p.topTransom.heightMm,
+          ].every(mm) &&
+            (t === "alu_window" ? p.doorPanelMm === 0 : p.bottomFixedMm === 0),
+        );
+        const inner = w - p.leftFixedMm - p.rightFixedMm;
+        check(
+          inner > 1e-7 &&
+            h - p.topTransom.heightMm - p.bottomFixedMm - p.doorPanelMm > 1e-7,
+          "Los fijos y el zócalo deben dejar espacio para las hojas.",
+        );
+        const widths = p.leafWidthsMm;
+        check(
+          widths === null ||
+            (Array.isArray(widths) &&
+              widths.length === n &&
+              widths.every(positive) &&
+              Math.abs(widths.reduce((a, b) => a + b, 0) - inner) < 1e-7),
+          "La suma de las hojas debe coincidir con el hueco central.",
+        );
+      }
+    }
+    return true;
+  }
+  function boundingBoxCm(s) {
+    validate(s);
+    return { wCm: s.widthMm / 10, hCm: s.heightMm / 10 };
+  }
+  const fmt = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
+  function compile(s) {
+    validate(s);
+    const { template: t, params: p, widthMm: w, heightMm: h } = s;
+    const u = Math.max(w, h) / 100,
+      paths = [],
+      rects = [],
+      lines = [],
+      dims = [],
+      labels = [];
+    const line = (x, y, X, Y, dash = false, weight = 0.45) =>
+      lines.push({ x, y, X, Y, dash, weight });
+    const rect = (x, y, width, height, fill = "#eef7f4") =>
+      rects.push({ x, y, width, height, fill });
+    const path = [];
+    const add = (op, ...pts) => path.push({ op, pts });
+    const polygon = (points) =>
+      points.forEach(([x, y], i) => add(i ? "L" : "M", x, y));
+    // Piecewise circular arcs, each spanning at most a quadrant.
+    function arc(cx, cy, r, start, end) {
+      const count = Math.ceil(Math.abs(end - start) / (Math.PI / 2)),
+        step = (end - start) / count;
+      for (let i = 0; i < count; i++) {
+        const a = start + i * step,
+          b = a + step,
+          k = (4 / 3) * Math.tan(step / 4);
+        const x = Math.cos(a),
+          y = Math.sin(a),
+          X = Math.cos(b),
+          Y = Math.sin(b);
+        add(
+          "C",
+          cx + r * (x - k * y),
+          cy + r * (y + k * x),
+          cx + r * (X + k * Y),
+          cy + r * (Y - k * X),
+          cx + r * X,
+          cy + r * Y,
+        );
+      }
+    }
+    const pi = Math.PI;
+    const notes = [];
+    // Put small partial dimensions in the legend when there is no space between ticks.
+    function partial(vertical, start, end, value = end - start) {
+      if (end - start < 0.001) return;
+      const text = fmt(value);
+      dims.push({
+        vertical,
+        start,
+        end,
+        offset: (vertical ? w : h) + 9 * u,
+        text: end - start >= (text.length * 3.9 + 3) * u ? text : "",
+      });
+    }
+    if (["circle", "capsule", "rounded"].includes(t)) {
+      const [a, b, c, d] = corners.map((k) =>
+        t === "rounded" ? p["r" + k] : Math.min(w, h) / 2,
+      );
+      add("M", a, 0);
+      add("L", w - b, 0);
+      arc(w - b, b, b, -pi / 2, 0);
+      add("L", w, h - c);
+      arc(w - c, h - c, c, 0, pi / 2);
+      add("L", d, h);
+      arc(d, h - d, d, pi / 2, pi);
+      add("L", 0, a);
+      arc(a, a, a, pi, pi * 1.5);
+      if (t === "rounded")
+        notes.push(
+          p.uniform
+            ? "4 × R" + fmt(a)
+            : "R sup. " +
+                fmt(a) +
+                " / " +
+                fmt(b) +
+                " · inf. " +
+                fmt(d) +
+                " / " +
+                fmt(c),
+        );
+      if (t === "capsule") notes.push("R" + fmt(a));
+    } else if (t === "arch") {
+      const f = h - p.springHeightMm,
+        r = (w * w) / (8 * f) + f / 2,
+        angle = 2 * Math.atan((2 * f) / w);
+      add("M", 0, h);
+      add("L", 0, f);
+      arc(w / 2, r, r, -pi / 2 - angle, -pi / 2 + angle);
+      add("L", w, h);
+      partial(true, f, h);
+      notes.push("Arranque " + fmt(p.springHeightMm) + " · R" + fmt(r));
+    } else if (t === "trapezoid") {
+      const x =
+        (w - p.topWidthMm) * { left: 0, center: 0.5, right: 1 }[p.align];
+      polygon([
+        [0, h],
+        [x, h - p.leftHeightMm],
+        [x + p.topWidthMm, h - p.rightHeightMm],
+        [w, h],
+      ]);
+      notes.push(
+        p.slopeMode === "roof"
+          ? "Izq. " + fmt(p.leftHeightMm) + " · Der. " + fmt(p.rightHeightMm)
+          : "Base superior " + fmt(p.topWidthMm),
+      );
+    } else if (t === "notch") {
+      const { edge, offsetMm: a, notchWidthMm: b, notchDepthMm: d } = p;
+      const side = edge === "left" || edge === "right",
+        W = side ? h : w,
+        H = side ? w : h;
+      polygon(
+        [
+          [0, 0],
+          [a, 0],
+          [a, d],
+          [a + b, d],
+          [a + b, 0],
+          [W, 0],
+          [W, H],
+          [0, H],
+        ].map(([x, y]) =>
+          side
+            ? [edge === "right" ? w - y : y, x]
+            : [x, edge === "bottom" ? h - y : y],
+        ),
+      );
+      partial(side, 0, a);
+      partial(side, a, a + b);
+      const far = edge === "bottom" || edge === "right";
+      partial(!side, far ? H - d : 0, far ? H : d);
+      notes.push("Inicio " + fmt(a) + " · Boca " + fmt(b) + " × " + fmt(d));
+    } else if (t === "chamfer" || t === "l_cut") {
+      const x = p.cutXMm ?? p.cutWidthMm,
+        y = p.cutYMm ?? p.cutHeightMm;
+      polygon(
+        [
+          [x, 0],
+          [w, 0],
+          [w, h],
+          [0, h],
+          [0, y],
+          ...(t === "l_cut" ? [[x, y]] : []),
+        ].map(([a, b]) => [
+          p.corner.endsWith("R") ? w - a : a,
+          p.corner.startsWith("B") ? h - b : b,
+        ]),
+      );
+      const dx = p.corner.endsWith("R") ? w - x : x,
+        dy = p.corner.startsWith("B") ? h - y : y;
+      partial(false, 0, dx);
+      partial(false, dx, w);
+      partial(true, 0, dy);
+      partial(true, dy, h);
+      notes.push("Corte " + fmt(x) + " × " + fmt(y));
+      if (t === "l_cut") notes.push("Resto " + fmt(w - x) + " × " + fmt(h - y));
+    } else {
+      const {
+          leftFixedMm: L,
+          rightFixedMm: R,
+          bottomFixedMm: B,
+          doorPanelMm: D,
+        } = p,
+        T = p.topTransom.heightMm;
+      const W = w - L - R,
+        H = h - T - B;
+      const widths = p.leafWidthsMm || Array(p.leaves).fill(W / p.leaves);
+      rect(0, 0, w, h, "#cedfd9");
+      function pane(x, y, a, b, opening, panel = 0) {
+        if (!a || !b) return;
+        const m = Math.min(1.6 * u, a / 10, (b - panel) / 10);
+        rect(x + m, y + m, a - 2 * m, b - 2 * m, "#ffffff");
+        const inset = opening === "fixed" ? m : 2 * m;
+        x += inset;
+        y += inset;
+        a -= 2 * inset;
+        b -= 2 * inset;
+        rect(x, y, a, b - panel);
+        if (panel) {
+          rect(x, y + b - panel, a, panel, "#dae3df");
+          for (let i = 1; i <= 5; i++)
+            line(
+              x,
+              y + b - (panel * i) / 6,
+              x + a,
+              y + b - (panel * i) / 6,
+              false,
+              0.2,
+            );
+          b -= panel;
+        }
+        const X = x + a,
+          Y = y + b,
+          cx = x + a / 2,
+          cy = y + b / 2;
+        const left = opening.endsWith("left");
+        if (opening === "fixed") {
+          line(cx - m, cy, cx + m, cy);
+          line(cx, cy - m, cx, cy + m);
+        }
+        if (opening.includes("turn")) {
+          const hinge = left ? x : X,
+            handle = left ? X : x;
+          line(hinge, y, handle, cy, true);
+          line(hinge, Y, handle, cy, true);
+          line(handle, cy - m, handle, cy + m, false, 1.25);
+        }
+        if (opening.startsWith("tilt")) {
+          line(x, Y, cx, y, true);
+          line(X, Y, cx, y, true);
+          if (opening === "tilt") line(cx - m, y, cx + m, y, false, 1.25);
+        }
+        if (opening.startsWith("slide")) {
+          const dx = (left ? -1 : 1) * a * 0.26;
+          line(cx - dx, cy, cx + dx, cy);
+          for (const sign of [-1, 1])
+            line(
+              cx + dx,
+              cy,
+              cx + dx * 0.5,
+              cy + sign * Math.min(b * 0.18, Math.abs(dx) * 0.4),
+            );
+        }
+      }
+      pane(0, 0, w, T, p.topTransom.opening);
+      pane(0, h - B, w, B, "fixed");
+      pane(0, T, L, H, "fixed");
+      pane(w - R, T, R, H, "fixed");
+      let x = L;
+      widths.forEach((v, i) => {
+        pane(x, T, v, H, p.leafOpenings[i], D);
+        x += v;
+      });
+      function divisions(parts, vertical) {
+        parts = parts.filter(Boolean);
+        if (parts.length < 2) return;
+        let at = 0;
+        const small = parts.some((n) => n < (fmt(n).length * 3.9 + 3) * u);
+        for (const n of parts) {
+          dims.push({
+            vertical,
+            start: at,
+            end: at + n,
+            offset: vertical ? w + 9 * u : h + 9 * u,
+            text: small ? "" : fmt(n),
+          });
+          at += n;
+        }
+        if (small)
+          notes.push(
+            (vertical ? "Altos " : "Anchos ") + parts.map(fmt).join(" + "),
+          );
+      }
+      divisions([L, ...widths, R], false);
+      divisions([T, H - D, D, B], true);
+      notes.push("Vista interior");
+    }
+    if (path.length) {
+      add("Z");
+      paths.push(path);
+    }
+    dims.push({
+      start: 0,
+      end: w,
+      offset: -7 * u,
+      text: (t === "circle" ? "Ø " : "") + fmt(w) + " mm",
+    });
+    if (t !== "circle")
+      dims.push({
+        vertical: true,
+        start: 0,
+        end: h,
+        offset: -7 * u,
+        text: fmt(h) + " mm",
+      });
+    const lower = dims.some((d) => !d.vertical && d.offset > 0) ? 20 : 9;
+    notes.forEach((text, i) =>
+      labels.push({
+        text,
+        x: w / 2,
+        y: h + lower * u + i * 8 * u,
+      }),
+    );
+    return {
+      paths,
+      lines,
+      rects,
+      dims,
+      labels,
+      u,
+      view: [
+        -18 * u - Math.max(95 * u - w, 0) / 2,
+        -19 * u - Math.max(30 * u - h, 0) / 2,
+        Math.max(95 * u, w) + 36 * u,
+        Math.max(30 * u, h) + (lower + 17) * u + notes.length * 8 * u,
+      ],
+    };
+  }
+
+  // Both renderers use the same millimetre geometry, ticks and label anchors.
+  function paint(scene, pen) {
+    const { u } = scene;
+    scene.paths.forEach((p) => pen.path(p));
+    scene.rects.forEach((r) => pen.rect(r));
+    scene.lines.forEach((l) =>
+      pen.line(l.x, l.y, l.X, l.Y, l.weight * u, l.dash),
+    );
+    for (const { start, end, offset, vertical, text } of scene.dims) {
+      const stroke = (a, b, c, d) =>
+        vertical
+          ? pen.line(b, a, d, c, 0.32 * u)
+          : pen.line(a, b, c, d, 0.32 * u);
+      stroke(start, offset, end, offset);
+      for (const n of [start, end])
+        stroke(n - u, offset + u, n + u, offset - u);
+      if (text) {
+        const mid = (start + end) / 2;
+        pen.text(
+          text,
+          vertical ? offset - 4.5 * u : mid,
+          vertical ? mid : offset - 4.5 * u,
+          6.6 * u,
+          vertical,
+        );
+      }
+    }
+    for (const l of scene.labels)
+      pen.text(l.text, l.x, l.y, Math.min(6.2, 184 / l.text.length) * u, false);
+  }
+  const ink = "#134e3b";
+  function toSvg(scene, opts = {}) {
+    const svg = [];
+    const safe = (text) =>
+      String(text)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    paint(scene, {
+      path: (p) =>
+        svg.push(
+          `<path d="${p.map(({ op, pts }) => op + pts.join(" ")).join(" ")}" fill="#eef7f4"/>`,
+        ),
+      rect: (r) =>
+        svg.push(
+          `<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="${r.fill}"/>`,
+        ),
+      line: (x, y, X, Y, size, dash) =>
+        svg.push(
+          `<line x1="${x}" y1="${y}" x2="${X}" y2="${Y}" stroke-width="${size}" ${dash ? 'stroke-dasharray="' + 2 * scene.u + " " + scene.u + '"' : ""}/>`,
+        ),
+      text: (text, x, y, size, vertical) =>
+        svg.push(
+          `<text transform="translate(${x} ${y}) rotate(${vertical ? -90 : 0})" fill="${ink}" stroke="none" text-anchor="middle" dominant-baseline="central" font-family="Arial,sans-serif" font-size="${size}" font-weight="600">${safe(text)}</text>`,
+        ),
+    });
+    return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${safe(opts.title || "Croquis acotado")}" viewBox="${scene.view.join(" ")}" stroke="${ink}" stroke-width="${0.6 * scene.u}" stroke-linejoin="round">${svg.join("")}</svg>`;
+  }
+  function drawPdf(doc, scene, box) {
+    const [x, y, w, h] = scene.view,
+      k = Math.min(box.w / w, box.h / h);
+    const X = (v) => box.x + (box.w - w * k) / 2 + (v - x) * k,
+      Y = (v) => box.y + (box.h - h * k) / 2 + (v - y) * k;
+    const font = doc.getFont(),
+      size = doc.getFontSize(),
+      color = doc.getTextColor();
+    doc.saveGraphicsState();
+    try {
+      doc
+        .setDrawColor(ink)
+        .setTextColor(ink)
+        .setLineWidth(0.6 * scene.u * k)
+        .setFont("helvetica", "bold");
+      paint(scene, {
+        path: (p) =>
+          doc
+            .setFillColor("#eef7f4")
+            .path(
+              p.map(({ op, pts }) => ({
+                op: op === "Z" ? "h" : op.toLowerCase(),
+                c: pts.map((v, i) => (i % 2 ? Y(v) : X(v))),
+              })),
+            )
+            .fillStroke(),
+        rect: (r) =>
+          doc
+            .setFillColor(r.fill)
+            .rect(X(r.x), Y(r.y), k * r.width, k * r.height, "FD"),
+        line: (a, b, c, d, width, dash) => {
+          if (dash) doc.setLineDashPattern([2 * scene.u * k, scene.u * k], 0);
+          doc.setLineWidth(width * k).line(X(a), Y(b), X(c), Y(d));
+          if (dash) doc.setLineDashPattern([], 0);
+        },
+        text: (text, a, b, s, vertical) => {
+          doc.setFontSize((s * k * 72) / 25.4);
+          const half = doc.getTextWidth(text) / 2;
+          doc.text(
+            text,
+            X(a) + (vertical ? s * k * 0.32 : -half),
+            Y(b) + (vertical ? half : s * k * 0.32),
+            { angle: vertical ? 90 : 0 },
+          );
+        },
+      });
+    } finally {
+      doc.restoreGraphicsState();
+      doc
+        .setFont(font.fontName, font.fontStyle)
+        .setFontSize(size)
+        .setTextColor(color);
+    }
+  }
+  const api = { TEMPLATES, validate, boundingBoxCm, compile, toSvg, drawPdf };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else window.VSQuoteVector = api;
+})();

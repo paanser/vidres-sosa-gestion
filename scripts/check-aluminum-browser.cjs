@@ -350,6 +350,8 @@ async function checkLinkedGlass(page, drawing) {
   }, seed);
   const aluminum = page.locator(".quote-aluminum");
   const linked = page.locator(".quote-aluminum-glass");
+  const toggle = aluminum.locator("[data-aluminum-glass-toggle]");
+  await toggle.check();
   const picker = aluminum.locator("[data-aluminum-glass-picker]");
   assert.deepEqual(
     await picker
@@ -591,6 +593,7 @@ async function checkLinkedGlass(page, drawing) {
   assert.equal(await page.locator(".quote-line").count(), 3);
   await page.locator("#quote-add-aluminum").click();
   assert.equal(await aluminum.count(), 1);
+  await toggle.check();
   await aluminum.locator("[data-aluminum-glass-picker]").selectOption("0");
   await aluminum.getByRole("button", { name: "Vincular vidrio" }).click();
   await remove.click();

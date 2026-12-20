@@ -905,6 +905,11 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     return (
       '<div class="qv-families">' +
       Object.entries(families)
+        .filter(
+          ([id]) =>
+            editorMode === "full" ||
+            (id === "aluminum") === aluminumEditorActive(),
+        )
         .map(
           ([id, [label, , path]]) =>
             `<button type="button" data-draw="${id}"><svg class="vs-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg><span>+ ${label}</span></button>`,
@@ -931,16 +936,22 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     return alu ? l.kind === "aluminum" : !isNonGlass(l) && !mapfre.isLine(l);
   }
   function targetSummary() {
-    const line = preferredLine() || draft.lines.find(isEmptyGlass);
-    document.querySelector("[data-vector-target]").textContent =
-      line && (compatible(line, false) || compatible(line, true))
-        ? "Partida " +
-          (draft.lines.indexOf(line) + 1) +
-          " · " +
-          (line.kind ? "Aluminio" : "Vidrio")
-        : draft.lines.some((l) => compatible(l, true) || compatible(l, false))
-          ? "Elegir partida"
-          : "Nueva partida";
+    const allowed = (l) =>
+      (!aluminumEditorActive() && compatible(l, false)) ||
+      (!glassMode() && compatible(l, true));
+    const preferred = preferredLine();
+    const line =
+      preferred && allowed(preferred)
+        ? preferred
+        : !aluminumEditorActive() && draft.lines.find(isEmptyGlass);
+    document.querySelector("[data-vector-target]").textContent = line
+      ? "Partida " +
+        (draft.lines.indexOf(line) + 1) +
+        " · " +
+        (line.kind ? "Aluminio" : "Vidrio")
+      : draft.lines.some(allowed)
+        ? "Elegir partida"
+        : "Nueva partida";
   }
   function vectorTitle(l, i) {
     const title = (
@@ -1086,10 +1097,10 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       line.kind === "aluminum"
         ? line.description || "Aluminio"
         : glassName(line) || "Vidrio suelto";
-    const label = glass
+    const label = glass?.length
       ? glass.map((id) => glassName(draft.lines[id]) || "Vidrio").join(" · ")
       : line.kind === "aluminum"
-        ? "Sin vidrios vinculados"
+        ? "Solo aluminio"
         : `${measures(num(line.w), num(line.h))} · ${num(line.qty) || 1} ud.`;
     const price = isNonGlass(line)
       ? projection.sale(index)
@@ -2249,6 +2260,9 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       .join("");
   }
   function aluminumLinkControls(index, group) {
+    const enabled = Boolean(group?.glass.length);
+    const toggle = `<label class="quote-aluminum-glass-toggle"><input type="checkbox" role="switch" data-aluminum-glass-toggle="${index}" ${enabled ? "checked" : ""}><span>Añadir vidrio por tarifa</span></label>`;
+    if (!enabled) return toggle;
     const candidates = draft.lines.flatMap((line, i) =>
       line.kind == null && !line.parentAluminumId && !mapfre.isLine(line)
         ? [
@@ -2256,18 +2270,72 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
           ]
         : [],
     );
-    return `<div class="quote-aluminum-links">
+    return (
+      toggle +
+      `<div class="quote-aluminum-links">
       <button type="button" data-add-aluminum-glass="${index}">${aluminumEditorActive() ? "+ Otro vidrio" : "Añadir vidrio a esta partida"}</button>
       ${candidates.length ? `<div class="quote-aluminum-link-picker"><label>Vidrio existente<select data-aluminum-glass-picker><option value="">Selecciona un vidrio</option>${candidates.join("")}</select></label><button type="button" data-link-aluminum-glass="${index}">Vincular vidrio</button></div>` : ""}
       ${aluminumEditorActive() ? "" : `<small>${esc(aluminumMapfreWarning)}</small>${group ? `<strong data-aluminum-total>Total integrado sin IVA: ${money(group.customerSale)}</strong><small>El precio del grupo incluye los conceptos adicionales y el recargo energético de sus vidrios.</small>` : ""}`}
-    </div>`;
+    </div>`
+    );
   }
-  function chooseAluminumRemoval(count) {
+  function linkGlass(parent, glass) {
+    parent.id ??= crypto.randomUUID();
+    glass.parentAluminumId = parent.id;
+    if (!draft.lines.includes(glass)) draft.lines.push(glass);
+    editLinkedGlass(glass);
+  }
+  function emptyLinkedGlass(line) {
+    return (
+      isEmptyGlass(
+        { ...line, parentAluminumId: null },
+        draft.lines.indexOf(line),
+      ) &&
+      !num(line.shape) &&
+      !num(line.thickness) &&
+      !line.drawing &&
+      !Object.keys(line).some((k) => k.startsWith("surcharge_") && line[k])
+    );
+  }
+  async function toggleLinkedGlass(input) {
+    fromForm();
+    const active = draft;
+    const parent = draft.lines[Number(input.dataset.aluminumGlassToggle)];
+    if (parent?.kind !== "aluminum") return;
+    const children = parent.id
+      ? draft.lines.filter((l) => l.parentAluminumId === parent.id)
+      : [];
+    if (input.checked) {
+      if (!children.length) linkGlass(parent, emptyLine());
+      return;
+    }
+    let action = "remove";
+    if (!children.every(emptyLinkedGlass)) {
+      input.checked = true;
+      action = await chooseAluminumRemoval(children.length, true);
+      if (
+        draft !== active ||
+        !input.isConnected ||
+        !["keep", "remove"].includes(action)
+      )
+        return;
+    }
+    if (action === "keep")
+      for (const child of children) delete child.parentAluminumId;
+    else draft.lines = draft.lines.filter((l) => !children.includes(l));
+    sync();
+    document
+      .querySelector(
+        `[data-aluminum-glass-toggle="${draft.lines.indexOf(parent)}"]`,
+      )
+      ?.focus();
+  }
+  function chooseAluminumRemoval(count, onlyGlass = false) {
     const dialog = document.createElement("dialog");
     dialog.className = "quote-aluminum-removal";
     dialog.setAttribute("aria-labelledby", "quote-remove-aluminum-title");
     dialog.innerHTML = `<form method="dialog">
-      <h2 id="quote-remove-aluminum-title">Eliminar partida de aluminio</h2>
+      <h2 id="quote-remove-aluminum-title">${onlyGlass ? "Desactivar vidrio por tarifa" : "Eliminar partida de aluminio"}</h2>
       <p>La partida tiene ${count} ${count === 1 ? "vidrio vinculado" : "vidrios vinculados"}. Elige qué hacer con ellos.</p>
       <div class="vs-question-actions">
         <button value="cancel" autofocus>Cancelar</button>
@@ -3671,10 +3739,15 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
           return VSUI.notice(
             "Selecciona un vidrio independiente y una partida de aluminio.",
           );
-        parent.id ??= crypto.randomUUID();
-        glass.parentAluminumId = parent.id;
-        if (adding) draft.lines.push(glass);
-        editLinkedGlass(glass);
+        // Sustituir el hueco inicial solo si sigue vacío.
+        if (!adding && parent.id) {
+          const linked = draft.lines.filter(
+            (l) => l.parentAluminumId === parent.id,
+          );
+          if (linked.length === 1 && emptyLinkedGlass(linked[0]))
+            draft.lines = draft.lines.filter((l) => l !== linked[0]);
+        }
+        linkGlass(parent, glass);
       } else if (b.hasAttribute("data-unlink-aluminum-glass")) {
         fromForm();
         const glass = draft.lines[Number(b.dataset.unlinkAluminumGlass)];
@@ -3775,6 +3848,8 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     return true;
   }
   window.vidresQuoteChange = async (e) => {
+    if (e.target.matches("[data-aluminum-glass-toggle]"))
+      return toggleLinkedGlass(e.target);
     if (e.target.matches("[data-aluminum-upload]")) {
       const input = e.target,
         file = input.files?.[0];
@@ -4093,7 +4168,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         if (l.edgeMode === "tariff") l.edgePrice = edgeTariff(l)?.edge ?? "";
       }
       if (
-        aluminumEditorActive() &&
+        (aluminumEditorActive() || l.parentAluminumId) &&
         e.target.dataset.field === "glass" &&
         !wasTariff &&
         !t
@@ -4128,6 +4203,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     }
   };
   window.vidresQuoteInput = (event) => {
+    if (event?.target?.matches("[data-aluminum-glass-toggle]")) return;
     if (
       event?.target?.matches(
         '#quick-provider, [data-labor-mode], [data-labor-distribution], [data-field="tariffProvider"], [data-field="tariff"], [data-field="shape"], [data-field="surcharge_blunt"], [data-field="doubleGlazing"], [data-field="faceOne"], [data-field="faceTwo"], [data-blunt-source], [data-mapfre-blunt], [data-mapfre-field="code"], #quote-mapfre-intervention',

@@ -27,7 +27,27 @@ module.exports = async function checkQuoteVector(page, root) {
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await fits();
     const buttons = page.locator(".qv-families button");
-    assert.equal(await buttons.count(), 3);
+    const mode = await page
+      .locator('.quote-mode-switch button[aria-pressed="true"]')
+      .getAttribute("id");
+    const expected = {
+      "quote-mode-quick": ["mirror", "glass"],
+      "quote-mode-aluminum": ["aluminum"],
+      "quote-mode-full": ["mirror", "glass", "aluminum"],
+    };
+    assert.deepEqual(
+      await buttons.evaluateAll((list) => list.map((b) => b.dataset.draw)),
+      expected[mode],
+    );
+    assert.ok(
+      await buttons.evaluateAll((list) => {
+        const box = list[0].parentElement.getBoundingClientRect();
+        return (
+          Math.abs(list.at(-1).getBoundingClientRect().right - box.right) < 1 &&
+          list.every((b) => Math.abs(b.offsetWidth - list[0].offsetWidth) <= 1)
+        );
+      }),
+    );
     assert.ok(
       await buttons.evaluateAll(
         (list) =>
@@ -223,6 +243,44 @@ module.exports = async function checkQuoteVector(page, root) {
       .locator('.quote-aluminum [data-field="description"]')
       .fill("Ventana de aluminio\nColor marco: Negro Intenso (RAL 9005)");
     await page.locator('.quote-aluminum [data-field="amount"]').fill("680");
+    const toggle = page.getByRole("switch", {
+      name: "Añadir vidrio por tarifa",
+    });
+    const linked = page.locator(".quote-aluminum-glass");
+    const controls = page.locator(".quote-aluminum-links");
+    assert.equal(await toggle.isChecked(), false);
+    assert.equal(await controls.count(), 0);
+    assert.ok(
+      await toggle.evaluate(
+        (el) => el.offsetWidth === 44 && el.closest("label").offsetHeight >= 44,
+      ),
+    );
+    await toggle.click();
+    assert.equal(await linked.count(), 1);
+    assert.ok(await controls.isVisible());
+    assert.ok(
+      await linked
+        .locator('[data-field="w"]')
+        .evaluate((el) => document.activeElement === el),
+    );
+    await fits();
+    await toggle.click();
+    assert.equal(await linked.count(), 0);
+    assert.equal(await controls.count(), 0);
+    await toggle.click();
+    await linked.locator('[data-field="glass"]').fill("Templado");
+    await toggle.click();
+    const question = page.locator(".quote-aluminum-removal");
+    await question.locator('[value="cancel"]').click();
+    assert.ok(await toggle.isChecked());
+    assert.equal(
+      await linked.locator('[data-field="glass"]').inputValue(),
+      "Templado",
+    );
+    await toggle.click();
+    await question.locator('[value="remove"]').click();
+    await linked.waitFor({ state: "detached", timeout: 2000 });
+    assert.equal(await toggle.isChecked(), false);
     const launch = page.locator(".quote-aluminum [data-vector-edit]");
     assert.equal(await launch.textContent(), "Editar croquis");
     async function prominent() {
@@ -304,6 +362,25 @@ module.exports = async function checkQuoteVector(page, root) {
       "Ventana de aluminio\nColor marco: Gris Antracita (RAL 7016) · Texturado",
     );
     await click("#quote-mode-full");
+    await toggle.click();
+    await linked.locator('[data-field="glass"]').fill("Vidrio independiente");
+    await toggle.click();
+    await question.locator('[value="keep"]').click();
+    await linked.waitFor({ state: "detached", timeout: 2000 });
+    assert.equal(await toggle.isChecked(), false);
+    const last = page.locator("#quote-lines .quote-line").last();
+    assert.equal(
+      await last.locator('[data-field="glass"]').inputValue(),
+      "Vidrio independiente",
+    );
+    await last.locator("[data-remove]").click();
+    await toggle.click();
+    await linked.locator("[data-unlink-aluminum-glass]").click();
+    assert.equal(await toggle.isChecked(), false);
+    await last.locator("[data-remove]").click();
+    await toggle.click();
+    await linked.locator("[data-remove]").click();
+    assert.equal(await toggle.isChecked(), false);
     assert.equal(
       await page.locator("#quote-lines .quote-vector-drawing").count(),
       2,

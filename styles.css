@@ -4719,6 +4719,15 @@ input[data-measure] {
   background-color: #edf7f2;
   font-weight: bold;
 }
+.quote-aluminum-glass-toggle {
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--vs-surface-subtle);
+  color: var(--vs-green);
+  font-weight: 650;
+  cursor: pointer;
+}
 .quote-aluminum-links,
 .quote-aluminum-link-picker {
   display: flex;
@@ -8698,7 +8707,12 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
-.qv-families,
+.qv-families {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 7px;
+}
 .qv-gallery > div {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -8870,9 +8884,6 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
   .quote-mode-switch,
   .qv-families {
     gap: 3px;
-  }
-  .qv-hub .qv-families {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
   }
   .quote-mode-switch {
     margin-block: 10px;

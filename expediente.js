@@ -8,8 +8,6 @@
     clientName = dialog.querySelector("[data-exp-client]"),
     jobReference = dialog.querySelector("[data-exp-reference]"),
     workReference = dialog.querySelector("[data-exp-work-ref]"),
-    moreButton = dialog.querySelector("[data-exp-more]"),
-    moreActions = dialog.querySelector("#exp-more-actions"),
     tabList = dialog.querySelector(".exp-tabs"),
     tabs = [...tabList.querySelectorAll("[data-exp-tab]")];
   const mobileLayout = window.matchMedia("(max-width: 860px)");
@@ -1006,18 +1004,7 @@
     photoUrls.add(url);
     return url;
   }
-  function setMoreActions(open) {
-    moreActions.hidden = !open;
-    moreButton.setAttribute("aria-expanded", String(open));
-  }
-  dialog.addEventListener("cancel", (event) => {
-    if (event.target !== dialog || moreActions.hidden) return;
-    event.preventDefault();
-    setMoreActions(false);
-    moreButton.focus();
-  });
   dialog.addEventListener("close", () => {
-    setMoreActions(false);
     revision++;
     window.VSOperations?.unmount();
 
@@ -2115,9 +2102,6 @@
     );
   }
   dialog.addEventListener("click", async (e) => {
-    if (!moreActions.hidden && !e.target.closest(".exp-more")) {
-      setMoreActions(false);
-    }
     const b = e.target.closest("button");
     if (!b) return;
     if (
@@ -2165,11 +2149,7 @@
       await showTab("fotos");
     } else if (b.dataset.expTab) {
       await showTab(b.dataset.expTab);
-    } else if (b === moreButton) {
-      setMoreActions(moreActions.hidden);
     } else if (b.hasAttribute("data-exp-delete")) {
-      setMoreActions(false);
-      moreButton.focus();
       if (await window.vidresDeleteJob(current)) dialog.close();
     } else if (b.hasAttribute("data-exp-quote-measures")) {
       const pieces = (window.vidresGetMeasurements?.() || []).filter(

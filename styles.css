@@ -301,7 +301,6 @@ form label {
 .quote-toolbar:not(.quote-compact-editor .quote-toolbar) > button:not([hidden]),
 .quote-saved-actions > div:last-child > button:not([hidden]),
 .exp-header-actions > button:not([data-exp-close], [hidden]),
-.exp-header-actions [data-exp-more]:not([hidden]),
 #editor .measure-photo-actions .exp-upload,
 .client-actions > a,
 #client-add:not([hidden]) {
@@ -2026,8 +2025,7 @@ textarea:focus {
   border: 1px solid var(--vs-border-strong);
   color: var(--vs-green);
 }
-.exp-header .exp-secondary-action:hover,
-.exp-header [aria-expanded="true"] {
+.exp-header .exp-secondary-action:hover {
   background: #dfece3;
 }
 .exp-action-divider {
@@ -2048,38 +2046,25 @@ textarea:focus {
   color: var(--vs-green);
   line-height: 1;
 }
-.exp-header .exp-more {
-  display: flex;
-}
 .exp-header [data-exp-close]:hover {
   background: var(--vs-surface-accent);
 }
-.exp-more {
-  position: relative;
-}
-#exp-more-actions {
-  position: absolute;
-  z-index: 1;
-  top: calc(100% + var(--vs-space-8));
-  right: 0;
-  padding: var(--vs-space-4);
-  border: 1px solid var(--vs-border);
-  border-radius: var(--vs-radius-12);
-  background: var(--vs-surface);
-  box-shadow: 0 8px 24px #10251b22;
-}
-#exp-more-actions button {
-  min-height: var(--exp-action-size);
-  padding: 6px var(--vs-space-12);
-  border: 0;
+.exp-header-actions > [data-exp-delete] {
+  flex: 0 0 var(--exp-action-size);
+  height: var(--exp-action-size);
+  padding: 0;
   border-radius: var(--vs-radius-8);
-  background: transparent;
-  color: #9e2929;
-  font-weight: 700;
-  white-space: nowrap;
+  color: #c62828;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
 }
-#exp-more-actions button:hover {
-  background: #f9eded;
+.exp-header-actions > [data-exp-delete]:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+.exp-header-actions > button[data-exp-delete]:focus-visible {
+  outline: 2px solid #b91c1c;
+  outline-offset: 2px;
 }
 .exp-header button:focus-visible,
 .exp-measure-actions button:focus-visible {
@@ -2338,13 +2323,13 @@ textarea:focus {
   .exp-header-actions {
     flex: 1 1 100%;
   }
-  .exp-header-actions > button:not([data-exp-close]) {
+  .exp-header-actions > button:not([data-exp-close], [data-exp-delete]) {
     flex: 1 1 calc((100% - 16px) / 3);
     min-width: 0;
     align-self: stretch;
     padding-inline: 4px;
   }
-  .exp-header-actions .exp-more {
+  .exp-header-actions > [data-exp-delete] {
     margin-inline-start: auto;
   }
 }

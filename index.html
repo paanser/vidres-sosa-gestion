@@ -102,10 +102,10 @@
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <path d="m3 7 9 6 9-6" />
       </symbol>
-      <symbol id="icono-mas" viewBox="0 0 24 24">
-        <circle cx="5" cy="12" r="1" />
-        <circle cx="12" cy="12" r="1" />
-        <circle cx="19" cy="12" r="1" />
+      <symbol id="icono-papelera" viewBox="0 0 24 24">
+        <path
+          d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"
+        />
       </symbol>
     </svg>
     <section
@@ -1031,24 +1031,16 @@
                 <use href="#icono-corte"></use></svg
               ><span>Hoja de corte</span>
             </button>
-            <div class="exp-more">
-              <button
-                type="button"
-                class="exp-secondary-action"
-                data-exp-more
-                aria-label="Más acciones"
-                aria-expanded="false"
-                aria-controls="exp-more-actions"
-              >
-                <svg class="vs-icon" aria-hidden="true" focusable="false">
-                  <use href="#icono-mas"></use>
-                </svg>
-                <span>Más</span>
-              </button>
-              <div id="exp-more-actions" hidden>
-                <button type="button" data-exp-delete>Eliminar trabajo</button>
-              </div>
-            </div>
+            <button
+              type="button"
+              data-exp-delete
+              aria-label="Eliminar trabajo"
+              title="Eliminar trabajo"
+            >
+              <svg class="vs-icon" aria-hidden="true" focusable="false">
+                <use href="#icono-papelera"></use>
+              </svg>
+            </button>
             <span class="exp-action-divider" aria-hidden="true"></span>
             <button
               type="button"
@@ -1427,8 +1419,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261220-aluminio-ral-v3"></script>
-    <script src="pwa.js?v=20261220-aluminio-ral-v3"></script>
-    <script src="loader.js?v=20261220-aluminio-ral-v3"></script>
+    <script src="auth.js?v=20261220-papelera-v1"></script>
+    <script src="pwa.js?v=20261220-papelera-v1"></script>
+    <script src="loader.js?v=20261220-papelera-v1"></script>
   </body>
 </html>

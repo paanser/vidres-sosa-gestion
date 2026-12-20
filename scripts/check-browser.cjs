@@ -2042,7 +2042,15 @@ async function checkManualNotice(page, context, full) {
     await expClose.evaluate((button) => button === document.activeElement),
     true,
   );
-  for (const width of [320, 375, 390, 700, 860, 861, 1440]) {
+  const deleteJob = expDialog.getByRole("button", {
+    name: "Eliminar trabajo",
+    exact: true,
+  });
+  assert.equal(
+    await deleteJob.locator("svg use").getAttribute("href"),
+    "#icono-papelera",
+  );
+  for (const width of [320, 360, 375, 390, 700, 860, 861, 1440]) {
     await page.setViewportSize({ width, height: 840 });
     const mobile = width <= 860;
     await page.waitForFunction((mobile) => {
@@ -2088,22 +2096,20 @@ async function checkManualNotice(page, context, full) {
       return {
         tabsAbove: rect(".exp-tabs").bottom <= rect(".exp-body").top,
         tabsBelow: rect(".exp-tabs").top >= rect(".exp-body").bottom,
-        headerFits: [
-          ...modal.querySelectorAll(
-            ".exp-header button:not([data-exp-delete])",
-          ),
-        ].every((button) => {
-          const bounds = button.getBoundingClientRect();
-          const label = button.querySelector(":scope > span");
-          const text = document.createRange();
-          if (label) text.selectNodeContents(label);
-          return (
-            bounds.left >= frame.left &&
-            bounds.right <= frame.right &&
-            bounds.height >= 44 &&
-            (!label || text.getClientRects().length <= 2)
-          );
-        }),
+        headerFits: [...modal.querySelectorAll(".exp-header button")].every(
+          (button) => {
+            const bounds = button.getBoundingClientRect();
+            const label = button.querySelector(":scope > span");
+            const text = document.createRange();
+            if (label) text.selectNodeContents(label);
+            return (
+              bounds.left >= frame.left &&
+              bounds.right <= frame.right &&
+              bounds.height >= 44 &&
+              (!label || text.getClientRects().length <= 2)
+            );
+          },
+        ),
         details: columns(".exp-details"),
         summary: columns(".exp-two"),
       };
@@ -2113,30 +2119,38 @@ async function checkManualNotice(page, context, full) {
       true,
       `Pestañas a ${width} px`,
     );
+    assert.ok(
+      await deleteJob.evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        return (
+          r.width === 44 &&
+          r.height === 44 &&
+          getComputedStyle(b).color === "rgb(198, 40, 40)"
+        );
+      }),
+      "Papelera a " + width,
+    );
     assert.equal(layout.headerFits, true, `Acciones a ${width} px`);
     assert.equal(layout.details, mobile ? 2 : 4);
     assert.equal(layout.summary, mobile ? 1 : 2);
   }
-  const more = expDialog.getByRole("button", { name: "Más acciones" });
-  const deleteJob = expDialog.getByRole("button", { name: "Eliminar trabajo" });
   await page.setViewportSize({ width: 320, height: 600 });
-  await more.click();
-  assert.equal(await more.getAttribute("aria-expanded"), "true");
-  assert.equal(await deleteJob.isVisible(), true);
-  assert.equal(
-    await deleteJob.evaluate((button) => {
-      const bounds = button.getBoundingClientRect();
-      return (
-        bounds.left >= 0 &&
-        bounds.right <= innerWidth &&
-        bounds.bottom <= innerHeight
-      );
-    }),
-    true,
-    "El menú Más queda dentro del móvil",
+  await page.evaluate(() => (window.probarPregunta = true));
+  const jobId = await expDialog.locator("[data-exp-reference]").textContent();
+  await deleteJob.click();
+  const question = page.locator("#vs-question");
+  await question.locator("[data-question-accept]").click();
+  await question.getByText(/eliminación definitiva/).waitFor();
+  await question.locator("[data-question-cancel]").click();
+  await question.waitFor({ state: "hidden" });
+  assert.ok(await expDialog.isVisible());
+  assert.ok(
+    await page.evaluate(
+      (id) => vidresGetJobs().some((j) => j.id === id),
+      jobId,
+    ),
   );
-  await more.click();
-  assert.equal(await more.getAttribute("aria-expanded"), "false");
+  await page.evaluate(() => (window.probarPregunta = false));
   const summaryData = await page.evaluate(() => {
     const id = document.querySelector("[data-exp-reference]").textContent;
     const job = vidresGetJobs().find((item) => item.id === id);
@@ -2171,7 +2185,7 @@ async function checkManualNotice(page, context, full) {
     [String(summaryData.measures), String(summaryData.activity)],
   );
   console.log(
-    "PASS diseño del expediente a 320/375/390/700/860/861/1440 px, acciones, mapas y resumen",
+    "PASS diseño del expediente a 320/360/375/390/700/860/861/1440 px, acciones, mapas y resumen",
   );
   await page.setViewportSize({ width: 320, height: 600 });
   const bottomBar = await expTabs.boundingBox();

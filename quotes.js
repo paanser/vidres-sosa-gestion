@@ -919,6 +919,10 @@
     rememberCompactPanels();
     editorMode = mode;
     sync();
+    if (aluminumEditorActive())
+      document
+        .querySelector("#quote-draw-aluminum")
+        ?.scrollIntoView({ block: "nearest" });
     (
       document.getElementById(button?.id) ||
       document.querySelector('.quote-mode-switch [aria-pressed="true"]')
@@ -955,6 +959,9 @@
     if (compactLine !== null && !cards.includes(compactLine))
       compactLine = cards.find((line) => line.kind === "aluminum") || cards[0];
     return cards
+      .sort(
+        (a, b) => Number(b.kind === "aluminum") - Number(a.kind === "aluminum"),
+      )
       .map((line) => {
         const index = draft.lines.indexOf(line);
         const group = parents.get(index);
@@ -993,7 +1000,7 @@
         undefined,
         projection,
       );
-    return `<section class="panel quote-editor quote-compact-editor"><h2>Presupuesto · ${esc(draft.id || "Sin guardar")}</h2>${modeSwitchHtml()}
+    return `<section class="panel quote-editor quote-compact-editor"><h2>Presupuesto · ${esc(draft.id || "Sin guardar")}</h2>${modeSwitchHtml()}<button type="button" id="quote-draw-aluminum" class="primary">+ Dibujar ventana / puerta de aluminio (vectorial)</button>
       <details class="quote-compact-panel" id="quote-compact-client" ${compactPanels.client ? "open" : ""}>
         <summary><strong>Cliente + Márgenes/IVA</strong><span data-compact-client-summary>${compactClientSummary()}</span></summary>
         <div class="quote-compact-panel-body">${editorClientFields(jobs)}<div class="quote-pricing-body">${editorPricingFields(true)}<label>IVA (%)<input id="quote-compact-vat" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).vat ?? 21)}"></label></div>${measures}</div>
@@ -2204,17 +2211,53 @@
     ];
   }
   function vectorControls(line) {
-    return `<div class="qv-actions">${line.vectorSpec ? drawingHtml(line) : ""}<button type="button" data-vector-edit>${line.vectorSpec ? "Editar croquis" : line.kind === "aluminum" ? "Dibujar ventana / croquis" : "Dibujar croquis"}</button>${line.vectorSpec ? '<button type="button" data-vector-remove>Quitar croquis</button>' : ""}</div>`;
+    return `<div class="qv-actions">${line.vectorSpec ? drawingHtml(line) : ""}<button type="button" data-vector-edit>${line.vectorSpec ? "Editar croquis" : line.kind === "aluminum" ? "Dibujar ventana / puerta aluminio" : "Dibujar croquis vidrio / espejo"}</button>${line.vectorSpec ? '<button type="button" data-vector-remove>Quitar croquis</button>' : ""}</div>`;
+  }
+  function aluminumDescription(line, params) {
+    const color = VSQuoteVector.frameColor(params);
+    const finish = params.frameFinish
+      ? " · " + VSQuoteVector.FINISHES[params.frameFinish]
+      : "";
+    const note =
+      "Color marco: " + color.name + " (" + color.code + ")" + finish;
+    const previous = line.vectorSpec?.params.frameColor;
+    const old = previous
+      ? VSQuoteVector.frameColor(line.vectorSpec.params).code
+      : "";
+    const lines = (line.description || "")
+      .split(/\r?\n/)
+      .filter(
+        (text) =>
+          !/^\s*Color marco:/i.test(text) &&
+          !(old.startsWith("RAL ") && text.trim() === old),
+      );
+    return [lines.join("\n").trimEnd(), note].filter(Boolean).join("\n");
+  }
+  function emptyAluminum() {
+    return {
+      kind: "aluminum",
+      id: crypto.randomUUID(),
+      description: "",
+      amount: "",
+      aluminumMargin: 0,
+    };
   }
   async function editVector(button) {
     if (uploadingDrawing)
       return VSUI.notice("Espera a que termine de cargar la imagen.");
     if (glassMode()) readQuickForm();
     else fromForm();
-    const index = glassMode()
-      ? quickGlassIndex()
-      : Number(button.closest(".quote-line").dataset.line);
-    const line = index < 0 ? emptyLine() : draft.lines[index];
+    const creating = button.id === "quote-draw-aluminum";
+    let index = creating
+      ? -1
+      : glassMode()
+        ? quickGlassIndex()
+        : Number(button.closest(".quote-line").dataset.line);
+    const line = creating
+      ? emptyAluminum()
+      : index < 0
+        ? emptyLine()
+        : draft.lines[index];
     if (!line || mapfre.isLine(line)) return;
     const result = button.hasAttribute("data-vector-remove")
       ? { vectorSpec: null }
@@ -2226,6 +2269,20 @@
         !(await VSUI.confirm("¿Sustituir la imagen por el croquis?"))
       )
         return;
+      if (line.kind === "aluminum") {
+        const description = aluminumDescription(line, result.vectorSpec.params);
+        if (description.length > 3000)
+          return VSUI.notice(
+            "Acorta la descripción para añadir el color del marco.",
+          );
+        line.description = description;
+        if (creating) {
+          draft.lines.push(line);
+          dropEmptyGlass();
+          compactLine = line;
+          index = draft.lines.indexOf(line);
+        }
+      }
       delete line.drawing;
       line.vectorSpec = result.vectorSpec;
       if (!line.kind) {
@@ -3096,7 +3153,9 @@
       return openSavedQuote(detail.dataset.load);
     }
     if (!b) return;
-    if (b.matches("[data-vector-edit],[data-vector-remove]"))
+    if (
+      b.matches("#quote-draw-aluminum,[data-vector-edit],[data-vector-remove]")
+    )
       return editVector(b);
     if (b.id === "quote-cut-sheet") {
       if (glassMode()) readQuickForm();
@@ -3235,13 +3294,7 @@
         else sync();
       } else if (b.id === "quote-add-aluminum") {
         fromForm();
-        const line = {
-          kind: "aluminum",
-          id: crypto.randomUUID(),
-          description: "",
-          amount: "",
-          aluminumMargin: 0,
-        };
+        const line = emptyAluminum();
         draft.lines.push(line);
         dropEmptyGlass();
         if (aluminumEditorActive()) compactLine = line;

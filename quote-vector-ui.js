@@ -207,31 +207,82 @@
         const fixed = t === "alu_fixed",
           sliding = t === "alu_sliding";
         const n = p.leaves ?? (t === "alu_door" || fixed ? 1 : 2);
+        const door = t === "alu_door",
+          color = V.frameColor(p);
+        if (door)
+          html +=
+            segments(
+              "sandwich",
+              "Fijo sándwich abajo",
+              { off: "Sin sándwich", on: "Con panel sándwich" },
+              p.doorPanelMm ? "on" : "off",
+            ) +
+            '<div class="qv-wide qv-panel" ' +
+            (p.doorPanelMm ? "" : "hidden") +
+            ">" +
+            num(
+              "panel",
+              "Alto panel sándwich",
+              p.doorPanelMm || Math.min(900, Math.floor(height * 0.75)),
+            ) +
+            "</div>";
+        else
+          html +=
+            segments(
+              "shutter",
+              "Cajón de persiana",
+              { off: "Sin cajón", on: "Con cajón" },
+              p.shutterBoxMm ? "on" : "off",
+            ) +
+            '<div class="qv-wide qv-box" ' +
+            (p.shutterBoxMm ? "" : "hidden") +
+            ">" +
+            num("shutterBoxMm", "Alto cajón", p.shutterBoxMm || 150) +
+            '<div class="qv-chips">' +
+            [150, 180, 200, 300]
+              .map(
+                (mm) =>
+                  '<button type="button" data-preset="' +
+                  mm +
+                  '">' +
+                  String(mm / factor).replace(".", ",") +
+                  " " +
+                  unit +
+                  "</button>",
+              )
+              .join("") +
+            "</div></div>";
         html +=
-          segments(
-            "shutter",
-            "Cajón de persiana",
-            { off: "Sin cajón", on: "Con cajón" },
-            p.shutterBoxMm ? "on" : "off",
-          ) +
-          '<div class="qv-wide qv-box" ' +
-          (p.shutterBoxMm ? "" : "hidden") +
-          ">" +
-          num("shutterBoxMm", "Alto cajón", p.shutterBoxMm || 150) +
-          '<div class="qv-chips">' +
-          [150, 180, 200, 300]
-            .map(
-              (mm) =>
-                '<button type="button" data-preset="' +
-                mm +
-                '">' +
-                String(mm / factor).replace(".", ",") +
-                " " +
-                unit +
-                "</button>",
-            )
+          '<div class="qv-wide"><strong>Color del marco · Cortizo / Exlabesa</strong><div class="qv-chips qv-colors">' +
+          ["ral_9016", "ral_7016", "ral_9005", "ral_9006", "madera_roble"]
+            .map((id) => {
+              const c = V.frameColor({ frameColor: id });
+              return (
+                '<button type="button" data-color="' +
+                id +
+                '"><i style="background:' +
+                c.hex +
+                '"></i>' +
+                (c.code === "Madera" ? c.name : c.code) +
+                "</button>"
+              );
+            })
             .join("") +
-          "</div></div>";
+          "</div></div>" +
+          choice(
+            "color",
+            '<span><i class="qv-swatch"></i> Carta completa</span>',
+            Object.fromEntries(
+              V.ALU_COLORS.map((c) => [c.id, c.code + " · " + c.name]),
+            ),
+            color.id,
+          ) +
+          choice(
+            "finish",
+            "Acabado",
+            { "": "Sin especificar", ...V.FINISHES },
+            p.frameFinish,
+          );
         html +=
           segments(
             "leaves",
@@ -249,7 +300,7 @@
           num("left", "Fijo izq.", p.leftFixedMm ?? 0) +
           num("right", "Fijo der.", p.rightFixedMm ?? 0) +
           (t === "alu_door"
-            ? num("panel", "Zócalo", p.doorPanelMm ?? 250)
+            ? ""
             : num("bottom", "Fijo inferior", p.bottomFixedMm ?? 0));
         html += choice(
           "split",
@@ -356,13 +407,26 @@
           leftFixedMm: read("left"),
           rightFixedMm: read("right"),
           bottomFixedMm: read("bottom"),
-          doorPanelMm: read("panel"),
+          doorPanelMm: option("sandwich") === "on" ? read("panel") || NaN : 0,
+          frameColor: option("color"),
+          ...(option("finish") ? { frameFinish: option("finish") } : {}),
         };
       }
       return { ...s, params: p };
     }
     function update() {
       const s = spec();
+      if (alu) {
+        $(".qv-swatch").style.background = V.frameColor(s.params).hex;
+        fields
+          .querySelectorAll("[data-color]")
+          .forEach((b) =>
+            b.setAttribute(
+              "aria-pressed",
+              b.dataset.color === s.params.frameColor,
+            ),
+          );
+      }
       if (s.widthMm > 0 && Number.isFinite(s.widthMm)) width = s.widthMm;
       if (s.heightMm > 0 && Number.isFinite(s.heightMm) && t !== "circle")
         height = s.heightMm;
@@ -394,6 +458,8 @@
     }
     function change(key) {
       const p = spec().params;
+      if (key === "sandwich")
+        $(".qv-panel").hidden = option("sandwich") === "off";
       if (key === "shutter") $(".qv-box").hidden = option("shutter") === "off";
       if (key === "uniform" && !p.uniform) p.rTR = p.rBL = p.rBR = p.rTL;
       if (key === "leaves" || key === "split") {
@@ -437,10 +503,14 @@
             b.dataset.template ||
             (b.dataset.family === "glass" ? "l_cut" : "rounded");
           if (next !== t) {
-            const shutterBoxMm = spec().params.shutterBoxMm;
+            const { shutterBoxMm, frameColor, frameFinish } = spec().params;
             t = next;
-            render({ shutterBoxMm });
+            render({ shutterBoxMm, frameColor, frameFinish });
           }
+        }
+        if (b.dataset.color) {
+          $('[data-option="color"]').value = b.dataset.color;
+          update();
         }
         if (b.dataset.preset) {
           $('[data-qv="shutterBoxMm"]').value =

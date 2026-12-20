@@ -65,13 +65,59 @@ module.exports = async function checkQuoteVector(page, root) {
       timeout: 2000,
     });
     await click("#quote-mode-aluminum");
-    await click("#quote-add-aluminum");
+    const direct = page.locator("#quote-draw-aluminum");
+    assert.ok(
+      await direct.evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && r.height >= 44;
+      }),
+    );
+    await page.screenshot({
+      path: path.join(results, "acceso-" + width + ".png"),
+    });
+    await direct.click();
+    await click("#quote-vector-dialog footer [data-cancel]");
+    await modal.waitFor({ state: "detached" });
+    assert.equal(await page.locator(".quote-aluminum").count(), 0);
+    await direct.click();
+    await selectTemplate("alu_door");
+    assert.equal(await modal.locator('[data-option="shutter"]').count(), 0);
+    assert.equal(await modal.locator('[data-qv="panel"]').isVisible(), false);
+    await click('[data-option="sandwich"][value="on"]');
+    await modal
+      .locator('[data-qv="panel"]')
+      .fill(await page.evaluate(() => VSMeasureInput.display(80)));
+    await click('[data-color="ral_9005"]');
+    assert.equal(
+      await modal.locator('[data-option="color"] option').count(),
+      19,
+    );
+    assert.match(
+      await modal.locator(".qv-preview").textContent(),
+      /Panel sándwich/,
+    );
+    await fits();
+    await modal
+      .locator(".qv-colors")
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await page.screenshot({
+      path: path.join(results, "carta-" + width + ".png"),
+    });
+    await modal.locator(".qv-main").evaluate((el) => (el.scrollTop = 0));
+    await page.screenshot({
+      path: path.join(results, "puerta-" + width + ".png"),
+    });
+    await click("#quote-vector-dialog [type=submit]");
+    const description = page.locator(
+      '.quote-aluminum [data-field="description"]',
+    );
+    assert.match(await description.inputValue(), /RAL 9005/);
     await page
       .locator('.quote-aluminum [data-field="description"]')
-      .fill("Ventana de aluminio");
+      .fill("Ventana de aluminio\nColor marco: Negro Intenso (RAL 9005)");
     await page.locator('.quote-aluminum [data-field="amount"]').fill("680");
     const launch = page.locator(".quote-aluminum [data-vector-edit]");
-    assert.equal(await launch.textContent(), "Dibujar ventana / croquis");
+    assert.equal(await launch.textContent(), "Editar croquis");
     async function prominent() {
       assert.ok(
         await launch.evaluate(
@@ -100,6 +146,8 @@ module.exports = async function checkQuoteVector(page, root) {
     assert.equal(await modal.locator('[data-qv^="leaf"]').count(), 3);
     await fits();
     await selectTemplate("alu_window");
+    await click('[data-color="ral_7016"]');
+    await modal.locator('[data-option="finish"]').selectOption("textured");
     assert.equal(
       await modal.locator('[data-option="open1"]').inputValue(),
       "tilt_turn_right",
@@ -141,6 +189,10 @@ module.exports = async function checkQuoteVector(page, root) {
       timeout: 2000,
     });
     await fits();
+    assert.equal(
+      await description.inputValue(),
+      "Ventana de aluminio\nColor marco: Gris Antracita (RAL 7016) · Texturado",
+    );
     await click("#quote-mode-full");
     assert.equal(
       await page.locator("#quote-lines .quote-vector-drawing").count(),

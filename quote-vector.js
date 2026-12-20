@@ -1,5 +1,67 @@
 "use strict";
 (() => {
+  const ALU_COLORS = [
+    {
+      id: "ral_9016",
+      code: "RAL 9016",
+      name: "Blanco Tráfico",
+      hex: "#F1F0EA",
+    },
+    { id: "ral_9010", code: "RAL 9010", name: "Blanco Puro", hex: "#F4F2E8" },
+    {
+      id: "ral_7016",
+      code: "RAL 7016",
+      name: "Gris Antracita",
+      hex: "#383E42",
+    },
+    { id: "ral_7012", code: "RAL 7012", name: "Gris Basalto", hex: "#4E5451" },
+    { id: "ral_7022", code: "RAL 7022", name: "Gris Umbra", hex: "#4B4D46" },
+    {
+      id: "ral_7035",
+      code: "RAL 7035",
+      name: "Gris Perla / Luminoso",
+      hex: "#CBD0CC",
+    },
+    {
+      id: "ral_9006",
+      code: "RAL 9006",
+      name: "Aluminio Blanco / Plata",
+      hex: "#A1A1A0",
+    },
+    { id: "ral_9005", code: "RAL 9005", name: "Negro Intenso", hex: "#18191B" },
+    { id: "ral_9011", code: "RAL 9011", name: "Negro Grafito", hex: "#27292B" },
+    { id: "ral_1015", code: "RAL 1015", name: "Marfil Claro", hex: "#E6D2B5" },
+    { id: "ral_8014", code: "RAL 8014", name: "Marrón Sepia", hex: "#4A3526" },
+    {
+      id: "ral_8017",
+      code: "RAL 8017",
+      name: "Marrón Chocolate",
+      hex: "#442F29",
+    },
+    { id: "ral_6005", code: "RAL 6005", name: "Verde Musgo", hex: "#114232" },
+    { id: "ral_6009", code: "RAL 6009", name: "Verde Abeto", hex: "#27352A" },
+    { id: "ral_5010", code: "RAL 5010", name: "Azul Genciana", hex: "#0E4275" },
+    {
+      id: "anod_plata",
+      code: "Anodizado",
+      name: "Plata Natural",
+      hex: "#C0C5C9",
+    },
+    { id: "anod_bronce", code: "Anodizado", name: "Bronce", hex: "#7A634E" },
+    {
+      id: "madera_roble",
+      code: "Madera",
+      name: "Roble Dorado",
+      hex: "#A66E38",
+    },
+    { id: "madera_nogal", code: "Madera", name: "Nogal", hex: "#5C3A21" },
+  ].map((c) => ({ ...c, strokeHex: "#1e293b" }));
+  const FINISHES = { matte: "Mate", gloss: "Brillo", textured: "Texturado" };
+  const frameColor = (p) =>
+    ALU_COLORS.find((c) => c.id === (p.frameColor ?? "ral_9016"));
+  // Los croquis antiguos de puerta podían llevar cajón. Se ignora sin modificar el original.
+  const shutter = (s) =>
+    s.template === "alu_door" ? 0 : s.params.shutterBoxMm || 0;
   const TEMPLATES = {
     circle: ["mirror", "Redondo"],
     capsule: ["mirror", "Cápsula"],
@@ -148,11 +210,26 @@
       default: {
         keys(
           p,
-          "leaves leafWidthsMm topTransom bottomFixedMm leftFixedMm rightFixedMm doorPanelMm leafOpenings shutterBoxMm",
+          "leaves leafWidthsMm topTransom bottomFixedMm leftFixedMm rightFixedMm doorPanelMm leafOpenings shutterBoxMm frameColor frameFinish",
         );
         keys(p.topTransom, "heightMm opening");
+        check(
+          (p.frameColor === undefined ||
+            (typeof p.frameColor === "string" && frameColor(p))) &&
+            (p.frameFinish === undefined ||
+              (typeof p.frameFinish === "string" &&
+                Object.hasOwn(FINISHES, p.frameFinish))),
+          "Selecciona un color y acabado válidos.",
+        );
         const n = p.leaves;
         const box = p.shutterBoxMm;
+        check(
+          t !== "alu_door" ||
+            p.frameColor === undefined ||
+            box === undefined ||
+            box === 0,
+          "La puerta no admite cajón de persiana.",
+        );
         check(
           box === undefined ||
             box === 0 ||
@@ -187,7 +264,7 @@
         check(
           inner > 1e-7 &&
             h - p.topTransom.heightMm - p.bottomFixedMm - p.doorPanelMm > 1e-7,
-          "Los fijos y el zócalo deben dejar espacio para las hojas.",
+          "Los fijos y el panel sándwich deben dejar espacio para el vidrio.",
         );
         const widths = p.leafWidthsMm;
         check(
@@ -206,7 +283,7 @@
     validate(s);
     return {
       wCm: s.widthMm / 10,
-      hCm: Math.round((s.heightMm + (s.params.shutterBoxMm || 0)) * 10) / 100,
+      hCm: Math.round((s.heightMm + shutter(s)) * 10) / 100,
     };
   }
   const fmt = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
@@ -214,7 +291,7 @@
     validate(s);
     const { template: t, params: p, widthMm: w, heightMm: h } = s;
     // El marco conserva el origen. El cajón ocupa las ordenadas negativas.
-    const box = p.shutterBoxMm || 0,
+    const box = shutter(s),
       total = h + box;
     const u = Math.max(w, total) / 100,
       paths = [],
@@ -405,29 +482,33 @@
           },
         );
       }
-      rect(0, 0, w, h, "#cedfd9");
+      const color = frameColor(p);
+      rect(0, 0, w, h, color.hex);
       function pane(x, y, a, b, opening, panel = 0) {
         if (!a || !b) return;
         const m = Math.min(1.6 * u, a / 10, (b - panel) / 10);
-        rect(x + m, y + m, a - 2 * m, b - 2 * m, "#ffffff");
+        rect(x + m, y + m, a - 2 * m, b - 2 * m, color.hex);
         const inset = opening === "fixed" ? m : 2 * m;
         x += inset;
         y += inset;
         a -= 2 * inset;
         b -= 2 * inset;
-        rect(x, y, a, b - panel);
+        if (!panel) rect(x, y, a, b);
         if (panel) {
-          rect(x, y + b - panel, a, panel, "#dae3df");
-          for (let i = 1; i <= 5; i++)
-            line(
-              x,
-              y + b - (panel * i) / 6,
-              x + a,
-              y + b - (panel * i) / 6,
-              false,
-              0.2,
-            );
-          b -= panel;
+          const bar = Math.min(m, (b - panel) / 4);
+          rect(x, y, a, b - panel - bar);
+          rect(x, y + b - panel - bar, a, bar, color.hex);
+          const tint = color.hex.replace(/[0-9A-F]{2}/g, (pair) =>
+            Math.round(191 + parseInt(pair, 16) / 4).toString(16),
+          );
+          rect(x, y + b - panel, a, panel, tint);
+          labels.push({
+            text: "Panel sándwich",
+            x: x + a / 2,
+            y: y + b - panel / 2,
+            size: Math.min(5 * u, a / 8.5, panel / 2),
+          });
+          b -= panel + bar;
         }
         const X = x + a,
           Y = y + b,
@@ -475,7 +556,9 @@
         parts = parts.filter(Boolean);
         if (parts.length < 2) return;
         let at = 0;
-        const small = parts.some((n) => n < (fmt(n).length * 3.9 + 3) * u);
+        const small =
+          !(vertical && D) &&
+          parts.some((n) => n < (fmt(n).length * 3.9 + 3) * u);
         for (const n of parts) {
           dims.push({
             vertical,
@@ -483,6 +566,10 @@
             end: at + n,
             offset: vertical ? w + 9 * u : h + 9 * u,
             text: small ? "" : fmt(n),
+            size:
+              vertical && D
+                ? Math.min(6.6 * u, n / (fmt(n).length * 0.68 + 1))
+                : undefined,
           });
           at += n;
         }
@@ -493,7 +580,13 @@
       }
       divisions([L, ...widths, R], false);
       divisions([T, H - D, D, B], true);
-      notes.push("Vista interior");
+      notes.push(
+        "Vista interior · " +
+          color.code +
+          " " +
+          color.name +
+          (p.frameFinish ? " (" + FINISHES[p.frameFinish] + ")" : ""),
+      );
     }
     if (path.length) {
       add("Z");
@@ -534,6 +627,7 @@
       ? Math.max(0, ((fmt(box).length + fmt(h).length) * 4 + 42) * u - total)
       : 0;
     return {
+      stroke: s.family === "aluminum" ? frameColor(p).strokeHex : ink,
       paths,
       lines,
       rects,
@@ -561,7 +655,15 @@
     scene.lines.forEach((l) =>
       pen.line(l.x, l.y, l.X, l.Y, l.weight * u, l.dash),
     );
-    for (const { start, end, offset, vertical, text, anchor } of scene.dims) {
+    for (const {
+      start,
+      end,
+      offset,
+      vertical,
+      text,
+      anchor,
+      size,
+    } of scene.dims) {
       const stroke = (a, b, c, d) =>
         vertical
           ? pen.line(b, a, d, c, 0.32 * u)
@@ -575,13 +677,19 @@
           text,
           vertical ? offset - 4.5 * u : mid,
           vertical ? mid : offset - 4.5 * u,
-          6.6 * u,
+          size ?? 6.6 * u,
           vertical,
         );
       }
     }
     for (const l of scene.labels)
-      pen.text(l.text, l.x, l.y, Math.min(6.2, 184 / l.text.length) * u, false);
+      pen.text(
+        l.text,
+        l.x,
+        l.y,
+        l.size ?? Math.min(6.2, 184 / l.text.length) * u,
+        false,
+      );
   }
   const ink = "#134e3b";
   function toSvg(scene, opts = {}) {
@@ -610,7 +718,7 @@
           `<text transform="translate(${x} ${y}) rotate(${vertical ? -90 : 0})" fill="${ink}" stroke="none" text-anchor="middle" dominant-baseline="central" font-family="Arial,sans-serif" font-size="${size}" font-weight="600">${safe(text)}</text>`,
         ),
     });
-    return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${safe(opts.title || "Croquis acotado")}" viewBox="${scene.view.join(" ")}" stroke="${ink}" stroke-width="${0.6 * scene.u}" stroke-linejoin="round">${svg.join("")}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${safe(opts.title || "Croquis acotado")}" viewBox="${scene.view.join(" ")}" stroke="${scene.stroke}" stroke-width="${0.6 * scene.u}" stroke-linejoin="round">${svg.join("")}</svg>`;
   }
   function drawPdf(doc, scene, box) {
     const [x, y, w, h] = scene.view,
@@ -623,7 +731,7 @@
     doc.saveGraphicsState();
     try {
       doc
-        .setDrawColor(ink)
+        .setDrawColor(scene.stroke)
         .setTextColor(ink)
         .setLineWidth(0.6 * scene.u * k)
         .setFont("helvetica", "bold");
@@ -666,7 +774,17 @@
         .setTextColor(color);
     }
   }
-  const api = { TEMPLATES, validate, boundingBoxCm, compile, toSvg, drawPdf };
+  const api = {
+    ALU_COLORS,
+    FINISHES,
+    frameColor,
+    TEMPLATES,
+    validate,
+    boundingBoxCm,
+    compile,
+    toSvg,
+    drawPdf,
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.VSQuoteVector = api;
 })();

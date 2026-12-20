@@ -301,6 +301,38 @@ test("servidor: croquis por tipo, compatibilidad JPEG y límites", async () => {
       else assert.doesNotThrow(verify);
     }
   }
+  for (const [frameColor, frameFinish, ok] of [
+    ["ral_7016", "textured", true],
+    ["madera_roble", "matte", true],
+    ["invalid", "gloss", false],
+    ["ral_9016", "x", false],
+  ]) {
+    const verify = () =>
+      validate({
+        ...door,
+        vectorSpec: {
+          ...door.vectorSpec,
+          params: { ...door.vectorSpec.params, frameColor, frameFinish },
+        },
+      });
+    if (ok) assert.doesNotThrow(verify);
+    else assert.throws(verify, (e) => e.status === 400);
+  }
+  assert.throws(
+    () =>
+      validate({
+        ...door,
+        vectorSpec: {
+          ...door.vectorSpec,
+          params: {
+            ...door.vectorSpec.params,
+            frameColor: "ral_9016",
+            shutterBoxMm: 150,
+          },
+        },
+      }),
+    (e) => e.status === 400,
+  );
   const jpeg = { ...aluminum, drawing: "data:image/jpeg;base64,AAAA" };
   assert.doesNotThrow(() => validate(glass, door, jpeg));
   for (const line of [

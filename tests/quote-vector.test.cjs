@@ -110,7 +110,7 @@ test("Croquis: arcos rebajados, hojas, aperturas y fijos", () => {
 });
 
 test("Cajón opcional, cotas separadas en SVG y PDF y altura total", () => {
-  for (const t of ["alu_fixed", "alu_sliding", "alu_window", "alu_door"]) {
+  for (const t of ["alu_fixed", "alu_sliding", "alu_window"]) {
     for (const shutterBoxMm of [0, 50, 150, 185.5, 300, 600]) {
       const s = spec(t, { shutterBoxMm }),
         scene = V.compile(s),
@@ -145,4 +145,43 @@ test("Cajón opcional, cotas separadas en SVG y PDF y altura total", () => {
   assert.throws(() =>
     V.validate(spec("alu_fixed", { leafOpenings: ["fixed", "turn_left"] })),
   );
+});
+
+test("Puerta lisa, panel opcional y cajón antiguo ignorado", () => {
+  const clear = spec("alu_door", { doorPanelMm: 0, shutterBoxMm: 150 });
+  assert.equal(V.boundingBoxCm(clear).hCm, 120);
+  assert.doesNotMatch(V.toSvg(V.compile(clear)), /Panel sándwich|1350 mm/);
+  const scene = V.compile(
+    spec("alu_door", {
+      doorPanelMm: 900,
+      topTransom: { heightMm: 0, opening: "fixed" },
+    }),
+  );
+  assert.ok(scene.dims.some((d) => d.vertical && d.text === "300"));
+  assert.ok(scene.dims.some((d) => d.vertical && d.text === "900"));
+  assert.match(V.toSvg(scene), /Panel sándwich/);
+  const doc = new jsPDF();
+  V.drawPdf(doc, scene, { x: 10, y: 15, w: 70, h: 60 });
+  assert.match(doc.output(), /Panel sándwich/);
+  assert.throws(() => V.validate(spec("alu_door", { doorPanelMm: 1050 })));
+});
+test("Carta de aluminio y acabado en SVG y PDF", () => {
+  assert.equal(V.ALU_COLORS.length, 19);
+  for (const c of V.ALU_COLORS) {
+    const scene = V.compile(
+      spec("alu_window", { frameColor: c.id, frameFinish: "textured" }),
+    );
+    assert.ok(V.toSvg(scene).includes(c.hex));
+    const doc = new jsPDF();
+    const original = doc.setFillColor;
+    const colors = [];
+    doc.setFillColor = function (color) {
+      colors.push(color);
+      return original.call(this, color);
+    };
+    V.drawPdf(doc, scene, { x: 10, y: 15, w: 70, h: 60 });
+    assert.ok(colors.includes(c.hex));
+    assert.match(doc.output(), /Texturado/);
+  }
+  assert.match(V.toSvg(V.compile(spec("alu_door"))), /#F1F0EA/);
 });

@@ -8671,3 +8671,27 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
 #quote-vector-dialog .qv-box button {
   padding-inline: 6px;
 }
+
+#quote-draw-aluminum {
+  width: 100%;
+  min-height: 50px;
+  white-space: normal;
+  line-height: 1.35;
+  background: #134e3b;
+  color: white;
+  scroll-margin-block: 100px;
+}
+.qv-colors i,
+.qv-swatch {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid #64756f;
+  vertical-align: middle;
+  box-shadow: 0 0 0 1px white;
+}
+#quote-vector-dialog .qv-colors button {
+  flex: 1 1 124px;
+}

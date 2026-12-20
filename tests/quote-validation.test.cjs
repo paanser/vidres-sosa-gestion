@@ -275,6 +275,32 @@ test("servidor: croquis por tipo, compatibilidad JPEG y límites", async () => {
       },
     },
   };
+  for (const template of [
+    "alu_fixed",
+    "alu_sliding",
+    "alu_window",
+    "alu_door",
+  ]) {
+    for (const shutterBoxMm of [0, 150, 300, 601]) {
+      const params = {
+        ...door.vectorSpec.params,
+        leaves: 2,
+        leafOpenings:
+          template === "alu_sliding"
+            ? ["slide_right", "slide_left"]
+            : ["fixed", "fixed"],
+        doorPanelMm: template === "alu_door" ? 200 : 0,
+        shutterBoxMm,
+      };
+      const verify = () =>
+        validate({
+          ...door,
+          vectorSpec: { ...door.vectorSpec, template, params },
+        });
+      if (shutterBoxMm === 601) assert.throws(verify, (e) => e.status === 400);
+      else assert.doesNotThrow(verify);
+    }
+  }
   const jpeg = { ...aluminum, drawing: "data:image/jpeg;base64,AAAA" };
   assert.doesNotThrow(() => validate(glass, door, jpeg));
   for (const line of [

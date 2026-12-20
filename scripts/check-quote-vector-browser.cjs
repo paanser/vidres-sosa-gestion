@@ -70,18 +70,68 @@ module.exports = async function checkQuoteVector(page, root) {
       .locator('.quote-aluminum [data-field="description"]')
       .fill("Ventana de aluminio");
     await page.locator('.quote-aluminum [data-field="amount"]').fill("680");
-    await click(".quote-aluminum [data-vector-edit]");
+    const launch = page.locator(".quote-aluminum [data-vector-edit]");
+    assert.equal(await launch.textContent(), "Dibujar ventana / croquis");
+    async function prominent() {
+      assert.ok(
+        await launch.evaluate(
+          (b) =>
+            b.getBoundingClientRect().height >= 44 &&
+            getComputedStyle(b).backgroundColor === "rgb(19, 78, 59)",
+        ),
+      );
+    }
+    await prominent();
+    await launch.click();
+    assert.equal(await modal.locator("[data-template]").count(), 4);
+    await selectTemplate("alu_fixed");
+    await click('[data-option="leaves"][value="3"]');
+    assert.equal(await modal.locator('[data-option^="open"]').count(), 0);
+    await selectTemplate("alu_sliding");
+    assert.deepEqual(
+      await modal
+        .locator('[data-option^="open"]')
+        .evaluateAll((els) => els.map((e) => e.value)),
+      ["slide_right", "slide_left"],
+    );
     await selectTemplate("alu_door");
     await click('[data-option="leaves"][value="3"]');
     await modal.locator('[data-option="split"]').selectOption("custom");
     assert.equal(await modal.locator('[data-qv^="leaf"]').count(), 3);
     await fits();
     await selectTemplate("alu_window");
+    assert.equal(
+      await modal.locator('[data-option="open1"]').inputValue(),
+      "tilt_turn_right",
+    );
+    const box = modal.locator('[data-qv="shutterBoxMm"]');
+    assert.equal(await box.isVisible(), false);
+    await click('[data-option="shutter"][value="on"]');
+    await click('[data-preset="300"]');
+    assert.match(
+      await modal.locator(".qv-preview").textContent(),
+      /1500 mm en total/,
+    );
+    await click('[data-preset="150"]');
+    assert.match(
+      await modal.locator(".qv-preview").textContent(),
+      /1350 mm en total/,
+    );
+    await box.fill(await page.evaluate(() => VSMeasureInput.display(22)));
+    assert.match(
+      await modal.locator(".qv-preview").textContent(),
+      /1420 mm en total/,
+    );
+    const mm = width === 390 ? 150 : 300;
+    await box.fill(
+      await page.evaluate((n) => VSMeasureInput.display(n / 10), mm),
+    );
     await modal.locator('[data-option="open0"]').selectOption("tilt_turn_left");
     await modal
       .locator('[data-qv="transom"]')
       .fill(await page.evaluate(() => VSMeasureInput.display(25)));
     await fits();
+    await modal.locator(".qv-main").evaluate((el) => (el.scrollTop = 0));
     await page.screenshot({
       path: path.join(results, "croquis-" + width + ".png"),
     });
@@ -97,6 +147,8 @@ module.exports = async function checkQuoteVector(page, root) {
       2,
     );
     await fits();
+    await prominent();
+    assert.equal(await launch.textContent(), "Editar croquis");
     for (const button of ["quote-pdf", "quote-pdf-internal"]) {
       await page.evaluate(() => {
         window.vectorPdf = new Promise((resolve) =>
@@ -132,6 +184,11 @@ module.exports = async function checkQuoteVector(page, root) {
             .toString("latin1");
         },
       ).join("\n");
+      for (const dim of [mm, 1200, 1200 + mm])
+        assert.equal(
+          commands.split("(" + dim + " mm)").length - 1,
+          dim === 1200 ? 2 : 1,
+        );
       assert.equal(commands.split("Vista interior").length - 1, 1);
       assert.equal(commands.split("Ø 900 mm").length - 1, 1);
       await fs.writeFile(

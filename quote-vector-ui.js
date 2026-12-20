@@ -20,6 +20,9 @@
     l_cut: "M2 22V10H11V2H22V22Z",
     chamfer: "M2 22V10L10 2H22V22Z",
     notch: "M2 22V2H9V9H15V2H22V22Z",
+    alu_fixed: "M2 3H22V21H2ZM9 12H15M12 9V15",
+    alu_sliding:
+      "M1 4H23V20H1ZM12 4V20M3 12H10L7 9M10 12L7 15M21 12H14L17 9M14 12L17 15",
     alu_window: "M2 3H22V21H2ZM12 3V21M2 3L12 12L2 21",
     alu_door: "M5 22V2H19V22ZM5 17H19M15 12H18",
   };
@@ -107,7 +110,8 @@
             : "Ancho",
         width,
       );
-      if (t !== "circle" && !roof) html += num("h", "Alto", height);
+      if (t !== "circle" && !roof)
+        html += num("h", alu ? "Alto marco" : "Alto", height);
       const quarter = (n) => Math.max(0.1, Math.floor(n / 4));
       if (t === "arch") {
         html += choice(
@@ -200,9 +204,41 @@
           '<small class="qv-wide">Inicio desde la izquierda o desde arriba en bordes verticales.</small>';
       }
       if (alu) {
-        const n = p.leaves ?? (t === "alu_door" ? 1 : 2);
+        const fixed = t === "alu_fixed",
+          sliding = t === "alu_sliding";
+        const n = p.leaves ?? (t === "alu_door" || fixed ? 1 : 2);
         html +=
-          segments("leaves", "Hojas", { 1: "1", 2: "2", 3: "3" }, n) +
+          segments(
+            "shutter",
+            "Cajón de persiana",
+            { off: "Sin cajón", on: "Con cajón" },
+            p.shutterBoxMm ? "on" : "off",
+          ) +
+          '<div class="qv-wide qv-box" ' +
+          (p.shutterBoxMm ? "" : "hidden") +
+          ">" +
+          num("shutterBoxMm", "Alto cajón", p.shutterBoxMm || 150) +
+          '<div class="qv-chips">' +
+          [150, 180, 200, 300]
+            .map(
+              (mm) =>
+                '<button type="button" data-preset="' +
+                mm +
+                '">' +
+                String(mm / factor).replace(".", ",") +
+                " " +
+                unit +
+                "</button>",
+            )
+            .join("") +
+          "</div></div>";
+        html +=
+          segments(
+            "leaves",
+            fixed ? "Paños fijos" : "Hojas",
+            sliding ? { 2: "2", 3: "3" } : { 1: "1", 2: "2", 3: "3" },
+            n,
+          ) +
           num("transom", "Superior", p.topTransom?.heightMm ?? 0) +
           choice(
             "transomMode",
@@ -222,12 +258,22 @@
           p.leafWidthsMm ? "custom" : "equal",
         );
         for (let i = 0; i < n; i++) {
-          html += choice(
-            "open" + i,
-            "Hoja " + (i + 1),
-            modes,
-            p.leafOpenings?.[i] || (i % 2 ? "turn_right" : "turn_left"),
-          );
+          if (!fixed)
+            html += choice(
+              "open" + i,
+              "Hoja " + (i + 1),
+              modes,
+              p.leafOpenings?.[i] ||
+                (sliding
+                  ? i % 2
+                    ? "slide_left"
+                    : "slide_right"
+                  : i % 2
+                    ? t === "alu_window"
+                      ? "tilt_turn_right"
+                      : "turn_right"
+                    : "turn_left"),
+            );
           if (p.leafWidthsMm)
             html += num("leaf" + i, "Ancho " + (i + 1), p.leafWidthsMm[i]);
         }
@@ -296,7 +342,11 @@
           each = (fn) => Array.from({ length: leaves }, (_, i) => fn(i));
         p = {
           leaves,
-          leafOpenings: each((i) => option("open" + i)),
+          shutterBoxMm:
+            option("shutter") === "on" ? read("shutterBoxMm") || NaN : 0,
+          leafOpenings: each((i) =>
+            t === "alu_fixed" ? "fixed" : option("open" + i),
+          ),
           leafWidthsMm:
             option("split") === "custom" ? each((i) => read("leaf" + i)) : null,
           topTransom: {
@@ -323,7 +373,17 @@
           s.widthMm +
           " × " +
           s.heightMm +
-          " mm</strong>";
+          " mm" +
+          (s.params.shutterBoxMm
+            ? "<br>Marco " +
+              s.heightMm +
+              " + cajón " +
+              s.params.shutterBoxMm +
+              " = " +
+              Math.round((s.heightMm + s.params.shutterBoxMm) * 10) / 10 +
+              " mm en total"
+            : "") +
+          "</strong>";
         error.textContent = "";
         return s;
       } catch (e) {
@@ -334,6 +394,7 @@
     }
     function change(key) {
       const p = spec().params;
+      if (key === "shutter") $(".qv-box").hidden = option("shutter") === "off";
       if (key === "uniform" && !p.uniform) p.rTR = p.rBL = p.rBR = p.rTL;
       if (key === "leaves" || key === "split") {
         if (p.leafWidthsMm) {
@@ -376,9 +437,15 @@
             b.dataset.template ||
             (b.dataset.family === "glass" ? "l_cut" : "rounded");
           if (next !== t) {
+            const shutterBoxMm = spec().params.shutterBoxMm;
             t = next;
-            render();
+            render({ shutterBoxMm });
           }
+        }
+        if (b.dataset.preset) {
+          $('[data-qv="shutterBoxMm"]').value =
+            Number(b.dataset.preset) / factor;
+          update();
         }
         if (b.dataset.option) {
           if (b.getAttribute("aria-pressed") === "true") return;

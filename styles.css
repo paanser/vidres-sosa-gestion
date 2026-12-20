@@ -8635,3 +8635,39 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
 #quote-vector-dialog .qv-fields select {
   scroll-margin-top: calc(25dvh + 56px);
 }
+
+.quote-aluminum .qv-actions button[data-vector-edit] {
+  background: #134e3b;
+  color: white;
+  border: 2px solid #134e3b;
+  font-weight: 700;
+  min-height: 48px;
+  flex: 1 1 100%;
+  order: -1;
+  white-space: normal;
+}
+.quote-aluminum .qv-actions button[data-vector-edit]:hover {
+  background: #0b382a;
+}
+.qv-preview strong {
+  text-align: center;
+}
+#quote-vector-dialog .qv-templates button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.qv-templates svg {
+  flex-shrink: 0;
+}
+.qv-box {
+  background: var(--vs-surface-accent);
+  padding: 10px;
+  border-radius: 10px;
+}
+#quote-vector-dialog .qv-box .qv-chips {
+  margin: 8px 0 0;
+}
+#quote-vector-dialog .qv-box button {
+  padding-inline: 6px;
+}

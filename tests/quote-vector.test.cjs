@@ -28,6 +28,8 @@ const params = {
   l_cut: { corner: "TR", cutWidthMm: 150, cutHeightMm: 220 },
   chamfer: { corner: "BR", cutXMm: 80, cutYMm: 100 },
   notch: { edge: "right", offsetMm: 80, notchDepthMm: 40, notchWidthMm: 80 },
+  alu_fixed: { ...alu, leafOpenings: ["fixed", "fixed"] },
+  alu_sliding: { ...alu, leafOpenings: ["slide_right", "slide_left"] },
   alu_window: alu,
   alu_door: { ...alu, doorPanelMm: 200 },
 };
@@ -105,4 +107,42 @@ test("Croquis: arcos rebajados, hojas, aperturas y fijos", () => {
       assert.match(V.toSvg(scene), /Vista interior/);
       assert.ok(scene.dims.length >= 7);
     }
+});
+
+test("Cajón opcional, cotas separadas en SVG y PDF y altura total", () => {
+  for (const t of ["alu_fixed", "alu_sliding", "alu_window", "alu_door"]) {
+    for (const shutterBoxMm of [0, 50, 150, 185.5, 300, 600]) {
+      const s = spec(t, { shutterBoxMm }),
+        scene = V.compile(s),
+        doc = new jsPDF();
+      assert.equal(V.boundingBoxCm(s).hCm, (1200 + shutterBoxMm) / 10);
+      V.drawPdf(doc, scene, { x: 10, y: 15, w: 64, h: 48 });
+      const svg = V.toSvg(scene),
+        pdf = doc.output();
+      for (const n of shutterBoxMm
+        ? [1200, shutterBoxMm, 1200 + shutterBoxMm]
+        : [1200]) {
+        const text = String(n).replace(".", ",") + " mm";
+        assert.ok(
+          svg.includes(">" + text + "<") && pdf.includes("(" + text + ")"),
+        );
+      }
+      assert.equal(
+        scene.rects.some(
+          (r) => r.y === -shutterBoxMm && r.height === shutterBoxMm,
+        ),
+        !!shutterBoxMm,
+      );
+    }
+    for (const shutterBoxMm of [-1, 49.9, 600.1, 150.01, null, "150"])
+      assert.throws(() => V.validate(spec(t, { shutterBoxMm })));
+  }
+  assert.throws(() =>
+    V.validate(
+      spec("alu_sliding", { leaves: 1, leafOpenings: ["slide_right"] }),
+    ),
+  );
+  assert.throws(() =>
+    V.validate(spec("alu_fixed", { leafOpenings: ["fixed", "turn_left"] })),
+  );
 });

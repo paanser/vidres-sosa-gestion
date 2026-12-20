@@ -2204,7 +2204,7 @@
     ];
   }
   function vectorControls(line) {
-    return `<div class="qv-actions">${line.vectorSpec ? drawingHtml(line) : ""}<button type="button" data-vector-edit>${line.vectorSpec ? "Editar croquis" : "Dibujar croquis"}</button>${line.vectorSpec ? '<button type="button" data-vector-remove>Quitar croquis</button>' : ""}</div>`;
+    return `<div class="qv-actions">${line.vectorSpec ? drawingHtml(line) : ""}<button type="button" data-vector-edit>${line.vectorSpec ? "Editar croquis" : line.kind === "aluminum" ? "Dibujar ventana / croquis" : "Dibujar croquis"}</button>${line.vectorSpec ? '<button type="button" data-vector-remove>Quitar croquis</button>' : ""}</div>`;
   }
   async function editVector(button) {
     if (uploadingDrawing)
@@ -2267,8 +2267,8 @@
       const compact = aluminumEditorActive();
       const sale = `<div class="quote-aluminum-result">${aluminumSaleText(a.sale)}</div>`;
       return `<div class="quote-line quote-aluminum" data-line="${i}"><div class="quote-line-head"><strong>Partida ${i + 1} · Aluminio con dibujo</strong><button type="button" data-remove="${i}">Eliminar</button></div>
-      ${compact ? "" : "<p>El dibujo recortado se muestra en el PDF del cliente. Sube el dibujo sin precios ni datos de fábrica.</p>"}
-      ${l.vectorSpec ? "" : drawingHtml(l)}${vectorControls(l)}<label>${compact ? "Dibujo (hasta 8 MB)" : "Dibujo recortado (JPG, PNG o WebP, máximo 8 MB)"}<input type="file" accept="image/jpeg,image/png,image/webp" data-aluminum-upload></label>${l.drawing ? `<button type="button" data-remove-drawing="${i}">Quitar dibujo</button>` : ""}
+      ${vectorControls(l)}${compact ? "" : "<p>El dibujo recortado se muestra en el PDF del cliente. Sube el dibujo sin precios ni datos de fábrica.</p>"}
+      ${l.vectorSpec ? "" : drawingHtml(l)}<label>${compact ? "Dibujo (hasta 8 MB)" : "Dibujo recortado (JPG, PNG o WebP, máximo 8 MB)"}<input type="file" accept="image/jpeg,image/png,image/webp" data-aluminum-upload></label>${l.drawing ? `<button type="button" data-remove-drawing="${i}">Quitar dibujo</button>` : ""}
       <div class="quote-fields${compact ? " quote-compact-aluminum-fields" : ""}"><label${compact ? ' class="quote-compact-aluminum-description"' : ""}>Descripción para el cliente<textarea data-field="description" maxlength="3000" rows="${compact ? 2 : 4}" placeholder="Puerta de aluminio, dos hojas, acabado blanco…">${esc(l.description || "")}</textarea></label><label>${compact ? "Coste sin IVA (€)" : "Coste de fábrica (€ sin IVA, por toda la línea)"}<input type="text" inputmode="decimal" data-price-input data-field="amount" value="${esc(l.amount ?? "")}"></label><label>${compact ? "Margen (%)" : "Incremento sobre coste de aluminio (%)"}<input type="number" min="0" max="10000" step="0.01" data-field="aluminumMargin" value="${esc(l.aluminumMargin ?? 0)}"></label>${compact ? sale : ""}</div>${compact ? "" : sale}${aluminumLinkControls(i, group)}</div>`;
     }
     if (l.kind === "material") {

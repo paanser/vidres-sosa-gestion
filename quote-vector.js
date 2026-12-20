@@ -9,7 +9,9 @@
     l_cut: ["glass", "Escuadra L"],
     chamfer: ["glass", "Chaflán"],
     notch: ["glass", "Cajeado"],
-    alu_window: ["aluminum", "Ventana"],
+    alu_fixed: ["aluminum", "Marco fijo"],
+    alu_sliding: ["aluminum", "Corredera"],
+    alu_window: ["aluminum", "Oscilobatiente / Practicable"],
     alu_door: ["aluminum", "Puerta"],
   };
   const openings = [
@@ -146,15 +148,29 @@
       default: {
         keys(
           p,
-          "leaves leafWidthsMm topTransom bottomFixedMm leftFixedMm rightFixedMm doorPanelMm leafOpenings",
+          "leaves leafWidthsMm topTransom bottomFixedMm leftFixedMm rightFixedMm doorPanelMm leafOpenings shutterBoxMm",
         );
         keys(p.topTransom, "heightMm opening");
         const n = p.leaves;
+        const box = p.shutterBoxMm;
+        check(
+          box === undefined ||
+            box === 0 ||
+            (mm(box) && box >= 50 && box <= 600),
+          "El alto del cajón debe estar entre 50 y 600 mm, con precisión de 0,1 mm.",
+        );
+        check(
+          t !== "alu_sliding" || n >= 2,
+          "La corredera necesita dos o tres hojas.",
+        );
         check(
           [1, 2, 3].includes(n) &&
             Array.isArray(p.leafOpenings) &&
             p.leafOpenings.length === n &&
-            p.leafOpenings.every((o) => openings.includes(o)) &&
+            p.leafOpenings.every(
+              (o) =>
+                openings.includes(o) && (t !== "alu_fixed" || o === "fixed"),
+            ) &&
             ["fixed", "tilt"].includes(p.topTransom.opening),
         );
         check(
@@ -165,7 +181,7 @@
             p.doorPanelMm,
             p.topTransom.heightMm,
           ].every(mm) &&
-            (t === "alu_window" ? p.doorPanelMm === 0 : p.bottomFixedMm === 0),
+            (t === "alu_door" ? p.bottomFixedMm === 0 : p.doorPanelMm === 0),
         );
         const inner = w - p.leftFixedMm - p.rightFixedMm;
         check(
@@ -188,13 +204,19 @@
   }
   function boundingBoxCm(s) {
     validate(s);
-    return { wCm: s.widthMm / 10, hCm: s.heightMm / 10 };
+    return {
+      wCm: s.widthMm / 10,
+      hCm: Math.round((s.heightMm + (s.params.shutterBoxMm || 0)) * 10) / 100,
+    };
   }
   const fmt = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
   function compile(s) {
     validate(s);
     const { template: t, params: p, widthMm: w, heightMm: h } = s;
-    const u = Math.max(w, h) / 100,
+    // El marco conserva el origen. El cajón ocupa las ordenadas negativas.
+    const box = p.shutterBoxMm || 0,
+      total = h + box;
+    const u = Math.max(w, total) / 100,
       paths = [],
       rects = [],
       lines = [],
@@ -357,6 +379,32 @@
       const W = w - L - R,
         H = h - T - B;
       const widths = p.leafWidthsMm || Array(p.leaves).fill(W / p.leaves);
+      if (box) {
+        rect(0, -box, w, box, "#e1ebe7");
+        const bands = Math.min(5, Math.max(1, Math.floor(box / (1.6 * u))));
+        for (let i = 1; i < bands; i++)
+          line(0, (-box * i) / bands, w, (-box * i) / bands, false, 0.18);
+        dims.push(
+          {
+            vertical: true,
+            start: -box,
+            end: 0,
+            offset: -7 * u,
+            text: fmt(box) + " mm",
+            anchor: Math.max(
+              -box / 2,
+              (fmt(box).length * 2 + 8) * u - box - 10 * u,
+            ),
+          },
+          {
+            vertical: true,
+            start: -box,
+            end: h,
+            offset: -18 * u,
+            text: fmt(total) + " mm",
+          },
+        );
+      }
       rect(0, 0, w, h, "#cedfd9");
       function pane(x, y, a, b, opening, panel = 0) {
         if (!a || !b) return;
@@ -454,7 +502,7 @@
     dims.push({
       start: 0,
       end: w,
-      offset: -7 * u,
+      offset: -box - 7 * u,
       text: (t === "circle" ? "Ø " : "") + fmt(w) + " mm",
     });
     if (t !== "circle")
@@ -464,6 +512,14 @@
         end: h,
         offset: -7 * u,
         text: fmt(h) + " mm",
+        ...(box
+          ? {
+              anchor: Math.max(
+                h / 2,
+                ((fmt(box).length + fmt(h).length) * 4 + 26) * u - box,
+              ),
+            }
+          : {}),
       });
     const lower = dims.some((d) => !d.vertical && d.offset > 0) ? 20 : 9;
     notes.forEach((text, i) =>
@@ -473,6 +529,10 @@
         y: h + lower * u + i * 8 * u,
       }),
     );
+    // Espacio para las tres cotas incluso en marcos muy apaisados.
+    const extra = box
+      ? Math.max(0, ((fmt(box).length + fmt(h).length) * 4 + 42) * u - total)
+      : 0;
     return {
       paths,
       lines,
@@ -481,10 +541,14 @@
       labels,
       u,
       view: [
-        -18 * u - Math.max(95 * u - w, 0) / 2,
-        -19 * u - Math.max(30 * u - h, 0) / 2,
-        Math.max(95 * u, w) + 36 * u,
-        Math.max(30 * u, h) + (lower + 17) * u + notes.length * 8 * u,
+        -(box ? 29 : 18) * u - Math.max(95 * u - w, 0) / 2,
+        -box - extra - 19 * u - Math.max(30 * u - h, 0) / 2,
+        Math.max(95 * u, w) + (box ? 47 : 36) * u,
+        box +
+          2 * extra +
+          Math.max(30 * u, h) +
+          (lower + 17) * u +
+          notes.length * 8 * u,
       ],
     };
   }
@@ -497,7 +561,7 @@
     scene.lines.forEach((l) =>
       pen.line(l.x, l.y, l.X, l.Y, l.weight * u, l.dash),
     );
-    for (const { start, end, offset, vertical, text } of scene.dims) {
+    for (const { start, end, offset, vertical, text, anchor } of scene.dims) {
       const stroke = (a, b, c, d) =>
         vertical
           ? pen.line(b, a, d, c, 0.32 * u)
@@ -506,7 +570,7 @@
       for (const n of [start, end])
         stroke(n - u, offset + u, n + u, offset - u);
       if (text) {
-        const mid = (start + end) / 2;
+        const mid = anchor ?? (start + end) / 2;
         pen.text(
           text,
           vertical ? offset - 4.5 * u : mid,

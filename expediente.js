@@ -1743,8 +1743,70 @@
         window.vidresSketch.hasContent(m.croquis),
       ).length;
       const area = measures.reduce((sum, m) => sum + measurementArea(m), 0);
+      const quoteGlass = window.VSCutSheet?.quoteGlassForJob?.(jobId);
+      const quoteRows = quoteGlass?.rows || [];
+      const quoteQty = quoteRows.reduce((n, r) => n + (Number(r.qty) || 1), 0);
+      const quoteArea = quoteRows.reduce(
+        (n, r) =>
+          n +
+          ((Number(r.widthMm) * Number(r.heightMm) * (Number(r.qty) || 1)) /
+            1e6 || 0),
+        0,
+      );
+      const key = (w, h) => Math.round(w) + "x" + Math.round(h);
+      const tally = (items) =>
+        items.reduce((map, [w, h, q]) => {
+          map.set(key(w, h), (map.get(key(w, h)) || 0) + q);
+          return map;
+        }, new Map());
+      const sitePieces = measures
+        .filter((m) => Number(m.ancho) > 0 && Number(m.alto) > 0)
+        .map((m) => [
+          Number(m.ancho) * 10,
+          Number(m.alto) * 10,
+          Number(m.cantidad) || 1,
+        ]);
+      const siteTally = tally(sitePieces),
+        quoteTally = tally(
+          quoteRows.map((r) => [
+            Number(r.widthMm),
+            Number(r.heightMm),
+            Number(r.qty) || 1,
+          ]),
+        );
+      const sameMeasures =
+        siteTally.size === quoteTally.size &&
+        [...siteTally].every(([k, v]) => quoteTally.get(k) === v);
+      const siteQty = sitePieces.reduce((n, p) => n + p[2], 0);
+      const diffBanner =
+        quoteGlass && measures.length
+          ? sameMeasures
+            ? `<p class="exp-measure-diff-banner is-match" role="status">Las medidas de obra coinciden con el presupuesto ${esc(quoteGlass.id)}.</p>`
+            : `<p class="exp-measure-diff-banner" role="status">Las medidas de obra difieren del presupuesto ${esc(quoteGlass.id)} (${siteQty} uds. / ${area.toFixed(2)} m² en obra vs ${quoteQty} uds. / ${quoteArea.toFixed(2)} m² en presupuesto).</p>`
+          : "";
+      const budgetBlock = quoteGlass
+        ? `<section class="exp-section exp-budget-measures"><h3>Presupuesto ${esc(quoteGlass.id)} · ${esc(quoteGlass.status)} · Orientativas</h3>
+        <p class="exp-origin-pill is-orientative">Medidas del presupuesto, no de obra. Revísalas antes de cortar.</p>${diffBanner}
+        <ul>${quoteRows
+          .map(
+            (r) =>
+              "<li>" +
+              esc(r.glass || "Vidrio") +
+              " · " +
+              VSUtils.formatMeters(Number(r.widthMm) / 10) +
+              " × " +
+              VSUtils.formatMeters(Number(r.heightMm) / 10) +
+              " m · " +
+              esc(r.qty || 1) +
+              " ud." +
+              (r.note ? " · " + esc(r.note) : "") +
+              "</li>",
+          )
+          .join("")}</ul>
+        <button type="button" data-exp-copy-quote-measures="${esc(quoteGlass.id)}">Copiar a medición para ajustar</button></section>`
+        : "";
       body.innerHTML = `<section class="exp-section exp-measure-section">
-        <h3>Mediciones del expediente</h3>
+        <h3>${measures.length ? "Mediciones en obra (Definitivas)" : "Mediciones del expediente"}</h3>
         <dl class="exp-measure-stats">
           <div><dt>Piezas</dt><dd>${measures.length}</dd></div>
           <div><dt>m² reales</dt><dd>${area.toFixed(4)}</dd></div>
@@ -1786,7 +1848,7 @@
                 .join("")}</div>`
             : '<p class="muted">Todavía no hay piezas medidas.</p>'
         }
-      </section>
+      </section>${budgetBlock}
       <section class="exp-section exp-measure-section">
         <h3>Medidas en papel</h3>
         <div id="exp-paper-photos" class="measure-paper-grid"><p class="vs-loading" role="status">Cargando fotos…</p></div>
@@ -2101,15 +2163,70 @@
       { passive: false },
     );
   }
+  const typeFromGlass = (name) =>
+    /lamin|\d\+\d/i.test(name)
+      ? "Laminado"
+      : /templ/i.test(name)
+        ? "Templado"
+        : /c[aá]mara|climalit|\d+\/\d+/i.test(name)
+          ? "Cámara"
+          : /monol/i.test(name)
+            ? "Monolítico"
+            : "Otro";
+  async function copyQuoteMeasures(button) {
+    if (button.disabled) return;
+    button.disabled = true;
+    const jobId = current;
+    try {
+      const quote = window.VSCutSheet?.quoteGlassForJob?.(jobId);
+      if (!quote) return;
+      const list = VSStorage.measurements.get();
+      const mine = list.filter((m) => m.trabajo === jobId);
+      if (
+        mine.length &&
+        !(await VSUI.confirm(
+          "Este expediente ya tiene " +
+            mine.length +
+            " pieza(s) medidas. ¿Añadir también las del presupuesto " +
+            quote.id +
+            " para ajustarlas?",
+        ))
+      )
+        return;
+      const date = new Date().toISOString().slice(0, 10);
+      const pieces = quote.rows.map((row) => ({
+        id: crypto.randomUUID(),
+        trabajo: jobId,
+        ancho: Number((Number(row.widthMm) / 10).toFixed(2)),
+        alto: Number((Number(row.heightMm) / 10).toFixed(2)),
+        cantidad: Number(row.qty) || 1,
+        tipo: typeFromGlass(row.glass || ""),
+        espesor: "",
+        observaciones: [row.glass, row.note, "Copiado de " + quote.id]
+          .filter(Boolean)
+          .join(" · "),
+        fecha: date,
+      }));
+      await VSStorage.measurements.replace([...list, ...pieces]);
+      window.vidresReloadData?.();
+      if (current === jobId && dialog.open) await render();
+      VSUI.notice(
+        pieces.length + " pieza(s) copiadas del presupuesto " + quote.id + ".",
+      );
+    } catch (error) {
+      VSUI.notice(error?.message || "No se pudieron copiar las medidas.");
+    } finally {
+      button.disabled = false;
+    }
+  }
   dialog.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (
-      b.id === "exp-responsabilidad" ||
-      b.hasAttribute("data-exp-new-letter")
-    ) {
+    if (b.hasAttribute("data-exp-new-letter")) {
       await createResponsibilityLetter();
-    } else if (b.matches("[data-exp-cut-measures],[data-exp-cut-sheet]")) {
+    } else if (b.hasAttribute("data-exp-copy-quote-measures")) {
+      await copyQuoteMeasures(b);
+    } else if (b.hasAttribute("data-exp-cut-measures")) {
       VSCutSheet.openFromJob(current);
     } else if (b.hasAttribute("data-exp-sheet")) {
       showSheet(b);

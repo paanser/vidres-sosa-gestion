@@ -983,13 +983,25 @@
     <dialog id="expediente" aria-labelledby="exp-title">
       <div class="exp-shell">
         <header class="exp-header">
-          <div class="exp-heading">
-            <p class="exp-heading-meta">
-              Expediente de trabajo <span data-exp-reference></span
-              ><span data-exp-active></span>
-            </p>
-            <h2 id="exp-title"><span data-exp-client></span></h2>
-            <p class="exp-subtitle" data-exp-work-ref hidden></p>
+          <div class="exp-header-top">
+            <div class="exp-heading">
+              <p class="exp-heading-meta">
+                Expediente de trabajo <span data-exp-reference></span
+                ><span data-exp-active></span>
+              </p>
+              <h2 id="exp-title"><span data-exp-client></span></h2>
+              <p class="exp-subtitle" data-exp-work-ref hidden></p>
+            </div>
+            <button
+              type="button"
+              data-exp-close
+              aria-label="Cerrar expediente"
+              autofocus
+            >
+              <svg class="vs-icon" aria-hidden="true" focusable="false">
+                <use href="#icono-cerrar"></use>
+              </svg>
+            </button>
           </div>
           <div class="exp-header-actions">
             <button type="button" data-exp-edit class="primary">
@@ -1002,34 +1014,13 @@
               type="button"
               class="exp-secondary-action"
               data-exp-sheet
-              aria-label="Hoja de visita PDF"
-              title="Hoja de visita PDF"
+              aria-label="Imprimir parte PDF"
+              title="Imprimir parte PDF"
             >
               <svg class="vs-icon" aria-hidden="true" focusable="false">
                 <use href="#icono-documento"></use>
               </svg>
-              <span>Hoja de visita</span>
-            </button>
-            <button
-              type="button"
-              class="exp-secondary-action"
-              id="exp-responsabilidad"
-              aria-label="Crear carta de responsabilidad"
-              title="Carta de responsabilidad"
-            >
-              <svg class="vs-icon" aria-hidden="true" focusable="false">
-                <use href="#icono-carta"></use>
-              </svg>
-              <span>Carta</span>
-            </button>
-            <button
-              type="button"
-              class="exp-secondary-action"
-              data-exp-cut-sheet
-            >
-              <svg class="vs-icon" aria-hidden="true">
-                <use href="#icono-corte"></use></svg
-              ><span>Hoja de corte</span>
+              <span>Imprimir parte</span>
             </button>
             <button
               type="button"
@@ -1041,28 +1032,13 @@
                 <use href="#icono-papelera"></use>
               </svg>
             </button>
-            <span class="exp-action-divider" aria-hidden="true"></span>
-            <button
-              type="button"
-              data-exp-close
-              aria-label="Cerrar expediente"
-              autofocus
-            >
-              <svg class="vs-icon" aria-hidden="true" focusable="false">
-                <use href="#icono-cerrar"></use>
-              </svg>
-            </button>
           </div>
         </header>
         <dialog id="exp-sheet-dialog" aria-labelledby="exp-sheet-title">
           <header class="exp-sheet-heading">
-            <h2 id="exp-sheet-title">Hoja de visita</h2>
+            <h2 id="exp-sheet-title">Imprimir parte</h2>
             <form method="dialog">
-              <button
-                type="submit"
-                aria-label="Cerrar hoja de visita"
-                autofocus
-              >
+              <button type="submit" aria-label="Cerrar parte" autofocus>
                 Cerrar
               </button>
             </form>
@@ -1419,8 +1395,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261221-croquis-v5"></script>
-    <script src="pwa.js?v=20261221-croquis-v5"></script>
-    <script src="loader.js?v=20261221-croquis-v5"></script>
+    <script src="auth.js?v=20261221-corte-origen"></script>
+    <script src="pwa.js?v=20261221-corte-origen"></script>
+    <script src="loader.js?v=20261221-corte-origen"></script>
   </body>
 </html>

@@ -1992,6 +1992,98 @@ async function checkManualNotice(page, context, full) {
     .click();
   await cutPanel.getByText("Guardado en Documentos", { exact: true }).waitFor();
   await cutPanel.locator("[data-back]").click();
+  const originalMeasures = await page.evaluate(() =>
+    VSStorage.measurements.get(),
+  );
+  await page.evaluate(async (job) => {
+    await VSStorage.measurements.replace([]);
+    vidresReloadData();
+    window.__quote = {
+      id: "P-2026-001",
+      job,
+      status: "Aceptado",
+      date: "2026-12-20",
+      client: "Cliente",
+      lines: [{ w: 95, h: 100, qty: 2, glass: "Laminado 4+4" }],
+    };
+    window.__realRead = VSStorage.read;
+    VSStorage.read = (key, fallback) =>
+      key === "vs-quote-prototype-v1"
+        ? [window.__quote]
+        : window.__realRead(key, fallback);
+  }, testJob);
+  await page
+    .locator('#expediente [data-exp-tab="resumen"]')
+    .dispatchEvent("click");
+  await page
+    .locator('#expediente [data-exp-tab="medidas"]')
+    .dispatchEvent("click");
+  const budget = page.locator("#expediente .exp-budget-measures");
+  await budget.waitFor();
+  assert.match(
+    await budget.locator("h3").textContent(),
+    /P-2026-001 · Aceptado · Orientativas/,
+  );
+  await budget.locator("[data-exp-copy-quote-measures]").click();
+  await page.locator("#expediente .exp-measure-grid article").waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => VSStorage.measurements.get().filter((m) => m.ancho === 95).length,
+    ),
+    1,
+  );
+  assert.match(
+    await page
+      .locator("#expediente .exp-measure-diff-banner.is-match")
+      .textContent(),
+    /coinciden/,
+  );
+  await page.evaluate(() => (window.__quote.lines[0].qty = 3));
+  await page
+    .locator('#expediente [data-exp-tab="resumen"]')
+    .dispatchEvent("click");
+  await page
+    .locator('#expediente [data-exp-tab="medidas"]')
+    .dispatchEvent("click");
+  assert.match(
+    await page.locator("#expediente .exp-measure-diff-banner").textContent(),
+    /difieren/,
+  );
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    assert.ok(
+      await page
+        .locator("#expediente")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      "Bloque de presupuesto a " + width,
+    );
+  }
+  await page.locator("#expediente [data-exp-cut-measures]").click();
+  const sourcePanel = page.locator(".cut-sheet-panel");
+  assert.equal(await sourcePanel.locator(".cut-source-btn").count(), 2);
+  assert.equal(
+    await sourcePanel
+      .locator('[data-source-btn="measurements"]')
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await sourcePanel.locator('[data-source-btn="quote"]').click();
+  assert.match(
+    await sourcePanel.locator(".cut-source-banner").textContent(),
+    /Orientativas/,
+  );
+  await sourcePanel.locator("[data-back]").click();
+  await page.evaluate(async (list) => {
+    VSStorage.read = window.__realRead;
+    await VSStorage.measurements.replace(list);
+    vidresReloadData();
+  }, originalMeasures);
+  await page
+    .locator('#expediente [data-exp-tab="resumen"]')
+    .dispatchEvent("click");
+  await page
+    .locator('#expediente [data-exp-tab="medidas"]')
+    .dispatchEvent("click");
   const shown = page.locator("#expediente .exp-measure-grid");
   const thumb = shown.locator(".exp-measure-thumbnail");
   assert.equal(await thumb.getAttribute("data-exp-open-sketch"), sketchId);
@@ -2131,6 +2223,37 @@ async function checkManualNotice(page, context, full) {
       "Papelera a " + width,
     );
     assert.equal(layout.headerFits, true, `Acciones a ${width} px`);
+    const header = await expDialog.evaluate((modal) => {
+      const box = (s) => modal.querySelector(s).getBoundingClientRect();
+      const actions = [
+        ...modal.querySelectorAll(".exp-header-actions > button"),
+      ];
+      return {
+        removed: !modal.querySelector(
+          "#exp-responsabilidad, [data-exp-cut-sheet], .exp-action-divider",
+        ),
+        labels: actions.map((b) => b.textContent.trim()),
+        sameRow:
+          new Set(actions.map((b) => Math.round(b.getBoundingClientRect().top)))
+            .size === 1,
+        closeTopRight:
+          box("[data-exp-close]").top < box(".exp-header-actions").top &&
+          box("[data-exp-close]").right > box(".exp-header").right - 30,
+        overflow: modal.scrollWidth > modal.clientWidth + 1,
+      };
+    });
+    assert.deepEqual(
+      header.labels,
+      ["Editar trabajo", "Imprimir parte", ""],
+      "Cabecera a " + width,
+    );
+    assert.ok(
+      header.removed &&
+        header.sameRow &&
+        header.closeTopRight &&
+        !header.overflow,
+      "Cabecera limpia a " + width + " " + JSON.stringify(header),
+    );
     assert.equal(layout.details, mobile ? 2 : 4);
     assert.equal(layout.summary, mobile ? 1 : 2);
   }
@@ -2295,9 +2418,7 @@ async function checkManualNotice(page, context, full) {
   await page.screenshot({
     path: path.join(root, "test-results", "hoja-visita-mobile.png"),
   });
-  await page
-    .getByRole("button", { name: "Cerrar hoja de visita", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Cerrar parte", exact: true }).click();
   await page.locator("#exp-sheet-dialog").waitFor({ state: "hidden" });
   assert.equal(await page.locator("#expediente").isVisible(), true);
   assert.equal(await sheet.isVisible(), false);

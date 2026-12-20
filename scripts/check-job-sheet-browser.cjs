@@ -23,7 +23,7 @@ module.exports = async function checkJobSheetPhotos(page) {
   const modal = page.locator("#exp-sheet-dialog");
   const result = modal.locator("#exp-sheet-result");
   const launcher = exp.locator("[data-exp-sheet]");
-  const close = modal.getByRole("button", { name: "Cerrar hoja de visita" });
+  const close = modal.getByRole("button", { name: "Cerrar parte" });
   const generate = modal.getByRole("button", {
     name: "Generar PDF",
     exact: true,

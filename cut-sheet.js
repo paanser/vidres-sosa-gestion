@@ -3,7 +3,28 @@
   const { esc, num } = VSUtils;
   const mm = (v) => Math.round(num(v) * 10);
   const fmt = (n) => n.toLocaleString("es-ES", { maximumFractionDigits: 2 });
-  function fromQuote(q, name = (l) => l.glass) {
+  const QUOTES_KEY = "vs-quote-prototype-v1";
+  function resolveGlassName(l) {
+    let name = l.glass || "";
+    if (!name && l.tariff) {
+      try {
+        name =
+          window.vidresTariffs
+            ?.catalog(VSStorage.read("vs-tariffs-prototype-v1", []))
+            .find((t) => t.id === l.tariff)?.name || "";
+      } catch {
+        name = "";
+      }
+    }
+    return name
+      .replace(/^tarifa\s+[^·]+\s*·\s*/i, "")
+      .replace(
+        /\s*·\s*(MF|Sustituciones|Templado|Precio neto|HE Cortada)\s*$/i,
+        "",
+      )
+      .trim();
+  }
+  function fromQuote(q, name = resolveGlassName) {
     return (q.lines || []).flatMap((l) => {
       const mapfre = VSMapfreTariff.isLine(l),
         entry = mapfre ? VSMapfreTariff.lineDetails(l).entry : null;
@@ -25,22 +46,8 @@
       ];
     });
   }
-  function openFromQuote(q, name) {
-    const job = window.vidresGetJobs().find((j) => j.id === q.job);
-    open(
-      {
-        client: q.client === "Sin cliente" ? "" : q.client,
-        reference: [job?.referencia, q.id].filter(Boolean).join(" · "),
-        delivery: job?.fecha,
-        job: job?.id,
-      },
-      fromQuote(q, name),
-    );
-  }
-  function openFromJob(id) {
-    const job = window.vidresGetJobs().find((j) => j.id === id);
-    if (!job) return;
-    let rows = VSStorage.measurements
+  function measurementRowsForJob(id) {
+    return VSStorage.measurements
       .get()
       .filter((m) => m.trabajo === id && mm(m.ancho) > 0 && mm(m.alto) > 0)
       .map((m) => ({
@@ -52,31 +59,64 @@
           .join(" "),
         note: m.observaciones,
       }));
-    let notice = "";
-    if (!rows.length) {
-      const rank = (q) => ({ Aceptado: 2, Enviado: 1 })[q.status] || 0;
-      const q = VSStorage.read("vs-quote-prototype-v1", [])
-        .filter((q) => q.job === id)
-        .sort(
-          (a, b) =>
-            rank(b) - rank(a) ||
-            String(b.date || b.id).localeCompare(String(a.date || a.id)),
-        )
-        .find((q) => fromQuote(q).length);
-      if (q) {
-        rows = fromQuote(q);
-        notice = "Medidas del presupuesto " + q.id;
-      }
-    }
+  }
+  function quoteGlassForJob(id) {
+    const rank = (q) => ({ Aceptado: 2, Enviado: 1 })[q.status] || 0;
+    const q = VSStorage.read(QUOTES_KEY, [])
+      .filter((q) => q.job === id)
+      .sort(
+        (a, b) =>
+          rank(b) - rank(a) ||
+          String(b.date || b.id).localeCompare(String(a.date || a.id)),
+      )
+      .find((q) => fromQuote(q).length);
+    return q
+      ? {
+          id: q.id,
+          status: q.status || "Borrador",
+          date: q.date || "",
+          rows: fromQuote(q),
+        }
+      : null;
+  }
+  function openFromQuote(q, name) {
+    const job = window.vidresGetJobs().find((j) => j.id === q.job);
+    const rows = fromQuote(q, name);
+    open(
+      {
+        client: q.client === "Sin cliente" ? "" : q.client,
+        reference: [job?.referencia, q.id].filter(Boolean).join(" · "),
+        delivery: job?.fecha,
+        job: job?.id,
+        activeSource: "quote",
+        sources: {
+          quote: { id: q.id, status: q.status || "Borrador", rows },
+          measurements: q.job ? measurementRowsForJob(q.job) : [],
+        },
+      },
+      rows,
+    );
+  }
+  function openFromJob(id) {
+    const job = window.vidresGetJobs().find((j) => j.id === id);
+    if (!job) return;
+    const measurements = measurementRowsForJob(id);
+    const quote = quoteGlassForJob(id);
+    const activeSource = measurements.length
+      ? "measurements"
+      : quote
+        ? "quote"
+        : "";
     open(
       {
         client: job.cliente,
         reference: job.referencia || job.descripcion || job.id,
         delivery: job.fecha,
         job: id,
-        notice,
+        activeSource,
+        sources: { measurements, quote },
       },
-      rows,
+      activeSource === "quote" ? quote.rows : measurements,
     );
   }
   function diagram(s, r) {
@@ -163,7 +203,7 @@
     panel.innerHTML =
       '<header><h2 id="cut-title">Hoja de corte para taller</h2><button type="button" data-back>Volver</button></header><p>' +
       esc(meta.notice || "") +
-      '</p><div class="cut-fields">' +
+      '</p><div data-source></div><div class="cut-fields">' +
       field("Cliente", "cut-client", meta.client) +
       '<div id="cut-client-matches"></div>' +
       field("Referencia / obra", "cut-reference", meta.reference) +
@@ -195,6 +235,52 @@
       pdf = $("[data-pdf]"),
       output = $("[data-result]");
     let result;
+    const sources = meta.sources || {};
+    let source = meta.activeSource || "",
+      dirty = false;
+    function renderSource() {
+      const q = sources.quote;
+      let html = "";
+      if (sources.measurements?.length && q?.rows?.length)
+        html +=
+          '<div class="cut-source-selector" role="group" aria-label="Origen de las medidas">' +
+          '<button type="button" class="cut-source-btn is-definitive" data-source-btn="measurements" aria-pressed="' +
+          (source === "measurements") +
+          '">Medición en obra (Definitivas)</button>' +
+          '<button type="button" class="cut-source-btn is-orientative" data-source-btn="quote" aria-pressed="' +
+          (source === "quote") +
+          '">Presupuesto ' +
+          esc(q.id) +
+          " (Orientativas)</button></div>";
+      if (source === "measurements")
+        html +=
+          '<p class="cut-source-banner is-definitive" role="status">Origen: Medición en obra (Definitivas)</p>';
+      else if (source === "quote")
+        html +=
+          '<p class="cut-source-banner is-orientative" role="status">Origen: Presupuesto ' +
+          esc(q?.id || "") +
+          " (Orientativas — revisar antes de cortar)</p>";
+      $("[data-source]").replaceChildren();
+      $("[data-source]").innerHTML = html;
+    }
+    async function switchSource(next) {
+      if (next === source || !sources[next]) return;
+      if (
+        dirty &&
+        !(await VSUI.confirm(
+          "Has editado el despiece a mano. ¿Sustituirlo por las medidas de este origen?",
+        ))
+      )
+        return;
+      const nextRows =
+        next === "quote" ? sources.quote.rows : sources.measurements;
+      list.replaceChildren();
+      (nextRows.length ? nextRows : [{}]).forEach(add);
+      source = next;
+      dirty = false;
+      renderSource();
+      refresh();
+    }
     function add(p = {}) {
       const row = document.createElement("fieldset");
       row.innerHTML =
@@ -288,8 +374,10 @@
       }
     }
     (rows.length ? rows : [{}]).forEach(add);
+    renderSource();
     refresh();
     panel.oninput = (e) => {
+      if (e.target.closest(".cut-pieces-list")) dirty = true;
       if (e.target.id === "cut-client") {
         const q = e.target.value.trim().toLowerCase();
         $("#cut-client-matches").innerHTML = q
@@ -341,10 +429,14 @@
         $("#cut-client").value = b.dataset.client;
         $("#cut-client-matches").replaceChildren();
         refresh();
+      } else if (b.hasAttribute("data-source-btn")) {
+        switchSource(b.dataset.sourceBtn);
       } else if (b.hasAttribute("data-add")) {
+        dirty = true;
         add().querySelector("input").focus();
         refresh();
       } else if (b.hasAttribute("data-remove")) {
+        dirty = true;
         b.closest("fieldset").remove();
         refresh();
       } else if (b === pdf) {
@@ -355,6 +447,8 @@
                 client: $("#cut-client").value,
                 reference: $("#cut-reference").value,
                 delivery: $("#cut-delivery").value,
+                sourceType: source,
+                quoteId: sources.quote?.id || "",
               }).output("blob"),
             ],
             "hoja-corte.pdf",
@@ -405,5 +499,12 @@
       open({}, [], host);
     }
   });
-  window.VSCutSheet = { open, openFromQuote, openFromJob };
+  window.VSCutSheet = {
+    open,
+    openFromQuote,
+    openFromJob,
+    quoteGlassForJob,
+    measurementRowsForJob,
+    fromQuote,
+  };
 })();

@@ -20,8 +20,34 @@
             doc,
             options,
           );
+    const quoteId = String(meta.quoteId || "").trim();
+    const sourceLabel =
+      meta.sourceLabel ||
+      (meta.sourceType === "measurements"
+        ? "ORIGEN: MEDICIÓN EN OBRA (DEFINITIVA)"
+        : meta.sourceType === "quote"
+          ? (
+              "ORIGEN: PRESUPUESTO " +
+              quoteId +
+              " (ORIENTATIVAS — REVISAR ANTES DE CORTAR)"
+            ).replace(/\s+/g, " ")
+          : "");
+    const orientative = meta.sourceType === "quote";
+    if (sourceLabel) {
+      doc.setFillColor(...(orientative ? [254, 243, 199] : [230, 244, 236]));
+      doc.setDrawColor(...(orientative ? [180, 83, 9] : [19, 78, 59]));
+      doc.rect(14, 26, 182, 7, "FD");
+      doc.setFontSize(9);
+      doc.setFont(undefined, "bold");
+      doc.setTextColor(...(orientative ? [146, 64, 14] : [19, 78, 59]));
+      doc.text(sourceLabel, 16, 30.8);
+      doc.setFont(undefined, "normal");
+      doc.setTextColor(0, 0, 0);
+      doc.setDrawColor(0, 0, 0);
+      doc.setFontSize(18);
+    }
     table({
-      startY: 29,
+      startY: sourceLabel ? 36 : 29,
       theme: "plain",
       styles: { fontSize: 10, fillColor: [237, 247, 242] },
       body: [
@@ -204,7 +230,18 @@
       doc.setPage(i);
       doc.setFontSize(8);
       doc.text(
-        "VIDRES SOSA · Hoja de corte · Página " + i + " / " + pages,
+        "VIDRES SOSA · Hoja de corte · Página " +
+          i +
+          " / " +
+          pages +
+          (meta.sourceType === "measurements"
+            ? " · Medición en obra"
+            : meta.sourceType === "quote"
+              ? (" · Presupuesto " + quoteId + " (orientativas)").replace(
+                  /\s+/g,
+                  " ",
+                )
+              : ""),
         14,
         290,
       );

@@ -29,4 +29,24 @@ test("Plano PDF vectorial del pedido PETER", () => {
   ])
     assert.ok(pdf.includes(s), s);
   assert.doesNotMatch(pdf, /\/Subtype \/Image/);
+  assert.doesNotMatch(pdf, /ORIGEN:/);
+});
+test("PDF indica el origen de las medidas", () => {
+  const r = optimize([{ widthMm: 1000, heightMm: 800, qty: 2, glass: "4+4" }]);
+  const site = create(r, { sourceType: "measurements" }).output();
+  assert.ok(site.includes("ORIGEN: MEDICI"));
+  assert.ok(site.includes("DEFINITIVA"));
+  assert.ok(site.includes("Medici"));
+  assert.doesNotMatch(site, /\/Subtype \/Image/);
+  const quote = create(r, {
+    sourceType: "quote",
+    quoteId: "P-2026-001",
+  }).output();
+  for (const s of [
+    "ORIGEN: PRESUPUESTO P-2026-001",
+    "ORIENTATIVAS",
+    "Presupuesto P-2026-001 \\(orientativas",
+  ])
+    assert.ok(quote.includes(s), s);
+  assert.doesNotMatch(quote, /\/Subtype \/Image/);
 });

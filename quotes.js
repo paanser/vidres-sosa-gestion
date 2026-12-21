@@ -732,15 +732,111 @@
       [...inputs].map((input) => [input.dataset.surchargeRule, input.checked]),
     );
   }
+  function machiningRowHtml(item, idx) {
+    const type = item.type || "escuadra";
+    return `<div class="quote-machining-row" data-machining-row="${idx}">
+      <label class="quote-machining-type">Tipo<select data-machining-field="type">${VSCalculations.machiningTypes
+        .map(
+          (t) =>
+            `<option value="${esc(t.id)}" ${type === t.id ? "selected" : ""}>${esc(t.label)}</option>`,
+        )
+        .join("")}</select></label>
+      ${type === "otro" ? `<label class="quote-machining-label">Descripción<input type="text" maxlength="120" data-machining-field="label" placeholder="Ej.: cajeado especial" value="${esc(item.label || "")}"></label>` : ""}
+      <label class="quote-machining-count">Uds./pieza<input type="number" inputmode="numeric" min="1" max="100" step="1" data-machining-field="count" value="${esc(item.count ?? 1)}"></label>
+      <label class="quote-machining-price">Precio (€/ud.)<input type="text" inputmode="decimal" data-price-input data-machining-field="unitPrice" placeholder="0,00" value="${esc(item.unitPrice ?? "")}"></label>
+      <button type="button" class="quote-machining-remove" data-machining-remove="${idx}" aria-label="Quitar mecanizado">Quitar</button>
+    </div>`;
+  }
+  function machiningFields(line) {
+    const items = Array.isArray(line.machining) ? line.machining : [];
+    return `<div class="quote-machining-block">
+      <div class="quote-machining-header"><strong>Mecanizados por unidad</strong><span class="muted">Escuadras, taladros, muescas o biselado (€/ud. sin IVA)</span></div>
+      ${items.length ? `<div class="quote-machining-list">${items.map((item, idx) => machiningRowHtml(item, idx)).join("")}</div>` : ""}
+      <button type="button" class="quote-machining-add" data-machining-add ${items.length >= 20 ? "disabled" : ""}>+ Añadir mecanizado</button>
+    </div>`;
+  }
+  function readMachiningFields(root, line) {
+    const rows = [...root.querySelectorAll("[data-machining-row]")];
+    if (!rows.length) {
+      if (Array.isArray(line.machining) && !line.machining.length)
+        delete line.machining;
+      return;
+    }
+    line.machining = rows.map((row) => {
+      const type =
+        row.querySelector('[data-machining-field="type"]')?.value || "escuadra";
+      const labelInput = row.querySelector('[data-machining-field="label"]');
+      const count =
+        row.querySelector('[data-machining-field="count"]')?.value ?? "";
+      const rawPrice =
+        row.querySelector('[data-machining-field="unitPrice"]')?.value ?? "";
+      const parsedPrice = VSCalculations.bluntUnitPrice(rawPrice);
+      const item = {
+        type,
+        count,
+        unitPrice: parsedPrice !== null ? parsedPrice : rawPrice,
+      };
+      if (labelInput) item.label = labelInput.value;
+      return item;
+    });
+  }
+  function shapeAndMachiningFields(line, provider) {
+    const legacyShapeNames = [
+      "",
+      "Ángulo distinto de 90°",
+      "Punta roma",
+      "Lado curvo",
+      "Círculo, escuadra o forma regular",
+      "Forma según plantilla",
+      "Forma irregular",
+    ];
+    const hasExplicit = VSCalculations.hasExplicitShapeSurcharges(line);
+    const hasLegacyShape =
+      !line.doubleGlazing && !hasExplicit && Number(line.shape) > 0;
+    const isOpen =
+      line.bluntPricingVersion === 1 ||
+      hasExplicit ||
+      (Array.isArray(line.machining) && line.machining.length > 0);
+    const shapeRules = VSCalculations.shapeRulesForLine(line).filter(
+      (r) =>
+        r.id !== "blunt" &&
+        (r.id !== "drills" || line.surcharge_drills === true),
+    );
+    return `<details class="quote-measures quote-supplements" ${isOpen ? "open" : ""}><summary>Formas y mecanizados de este vidrio</summary><div class="quote-measures-body">
+      ${
+        !line.doubleGlazing
+          ? `<label class="quote-family-select">Familia para los recargos<select data-field="supplementFamily">${[
+              ["", "Automática según vidrio"],
+              ["mono", "Monolítico / Trinit"],
+              ["laminated", "Laminado"],
+              ["double", "Doble acristalamiento"],
+            ]
+              .map(
+                ([v, text]) =>
+                  `<option value="${v}" ${line.supplementFamily === v ? "selected" : ""}>${text}</option>`,
+              )
+              .join("")}</select></label>`
+          : ""
+      }
+      ${hasLegacyShape ? `<p class="muted">Forma anterior conservada: <strong>${esc(legacyShapeNames[Number(line.shape)] || "")}</strong>. Si marcas nuevas opciones abajo, se sustituirá automáticamente.</p>` : ""}
+      <div class="quote-surcharge-rules">${shapeRules
+        .map((r) => {
+          const hint = `${r.percent} %${r.minimum ? ` · mín. ${money(r.minimum)}` : ""}`;
+          return r.count
+            ? `<label><span>${esc(r.label)} <small class="muted">(${hint})</small></span><input type="number" min="0" max="100" step="1" data-field="surcharge_${r.id}" value="${esc(line["surcharge_" + r.id] || 0)}"></label>`
+            : `<label><input type="checkbox" data-field="surcharge_${r.id}" ${line["surcharge_" + r.id] === true ? "checked" : ""}><span>${esc(r.label)} <small class="muted">(${hint})</small></span></label>`;
+        })
+        .join("")}</div>
+      <div class="quote-blunt-section">
+        <label class="quote-blunt-toggle"><input type="checkbox" data-field="surcharge_blunt" ${VSCalculations.bluntSelected(line) ? "checked" : ""}>Punta roma (por unidad)</label>
+        ${bluntFields(line, provider)}
+      </div>
+      ${machiningFields(line)}
+    </div></details>`;
+  }
   function pieceSurchargeFields(line, provider) {
     if (!line.doubleGlazing) return "";
-    return `<details class="quote-measures" ${line.bluntPricingVersion === 1 ? "open" : ""}><summary>Formas y mecanizados de este vidrio</summary><div class="quote-measures-body quote-surcharge-rules">${VSCalculations.surchargeRules
-      .filter((r) => !r.automatic)
-      .map(
-        (r) =>
-          `<label>${r.count ? `${esc(r.label)} · cantidad por pieza<input type="number" min="0" max="100" step="1" data-field="surcharge_${r.id}" value="${esc(line["surcharge_" + r.id] || 0)}">` : `<input type="checkbox" data-field="surcharge_${r.id}" ${line["surcharge_" + r.id] === true ? "checked" : ""}>${esc(r.label)}`}</label>`,
-      )
-      .join("")}</div>${bluntFields(line, provider)}</details>`;
+    return shapeAndMachiningFields(line, provider);
   }
   function bluntResult(blunt) {
     if (!blunt) return "";
@@ -755,15 +851,30 @@
       return "<div>Punta roma: desactivada en este presupuesto</div>";
     return `<div>Punta roma: ${blunt.count} por pieza × ${blunt.qty} ud. × ${money(blunt.unitPrice)}/punta = <strong>${money(blunt.amount)} sin IVA</strong></div>`;
   }
+  function machiningResult(machining) {
+    if (!machining?.items?.length) return "";
+    return machining.items
+      .map((item) =>
+        item.missing
+          ? `<p class="quote-blunt-notice" role="status">${esc(item.label)}: ${esc(item.missing)}</p>`
+          : `<div>${esc(item.label)}: ${item.count} por pieza × ${item.qty} ud. × ${money(item.unitPrice)}/ud. = <strong>${money(item.amount)} sin IVA</strong></div>`,
+      )
+      .join("");
+  }
   function surchargeResult(result) {
-    if (
-      !result.surcharges?.length &&
-      (!result.blunt || result.edgeParts === 1)
-    ) {
-      if (!result.supplementTotal && !result.blunt) return "";
-      return `<div class="quote-surcharge-notice" role="status" aria-live="polite"><strong>Recargos aplicados sin IVA</strong>${result.size ? `<div>Por medidas (${result.sizeRate} %): ${money(result.size)}</div>` : ""}${result.surface ? `<div>Por metraje (${result.areaRate} %): ${money(result.surface)}</div>` : ""}${result.shape ? `<div>Por forma: ${money(result.shape)}</div>` : ""}${bluntResult(result.blunt)}</div>`;
+    const hasMachining = Boolean(result.machining?.items?.length);
+    if (result.edgeParts === 1) {
+      if (
+        !result.supplementTotal &&
+        !result.blunt &&
+        !result.surcharges?.length &&
+        !hasMachining
+      )
+        return "";
+      return `<div class="quote-surcharge-notice" role="status" aria-live="polite"><strong>Recargos aplicados sin IVA</strong>${result.size ? `<div>Por medidas (${result.sizeRate} %): ${money(result.size)}</div>` : ""}${result.surface ? `<div>Por metraje (${result.areaRate} %): ${money(result.surface)}</div>` : ""}${result.shape ? `<div>Por forma: ${money(result.shape)}</div>` : ""}${(result.surcharges || []).map((r) => `<div>${esc(r.label)} · ${r.percent} %${r.count > 1 ? ` × ${r.count}` : ""}: ${money(r.amount)}</div>`).join("")}${bluntResult(result.blunt)}${machiningResult(result.machining)}</div>`;
     }
-    return `<div class="quote-surcharge-notice" role="status" aria-live="polite"><strong>Recargos detectados · doble acristalamiento</strong>${result.surcharges.map((r) => `<div>${esc(r.label)} · ${r.percent} %${r.count > 1 ? ` × ${r.count}` : ""}: ${r.applied ? money(r.amount) : "desactivado en este presupuesto"}</div>`).join("")}${bluntResult(result.blunt)}<strong>Suplemento: ${money(result.surcharge)} sin IVA</strong></div>`;
+    if (!result.surcharges?.length && !result.blunt && !hasMachining) return "";
+    return `<div class="quote-surcharge-notice" role="status" aria-live="polite"><strong>Recargos detectados · doble acristalamiento</strong>${result.surcharges.map((r) => `<div>${esc(r.label)} · ${r.percent} %${r.count > 1 ? ` × ${r.count}` : ""}: ${r.applied ? money(r.amount) : "desactivado en este presupuesto"}</div>`).join("")}${bluntResult(result.blunt)}${machiningResult(result.machining)}<strong>Suplemento: ${money(result.surcharge + (result.machiningTotal || 0))} sin IVA</strong></div>`;
   }
   function energyFields() {
     const p = pricing(draft);
@@ -1434,6 +1545,8 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       line.tariff ||
       line.doubleGlazing ||
       VSCalculations.bluntSelected(line) ||
+      VSCalculations.hasExplicitShapeSurcharges(line) ||
+      (line.machining || []).length > 0 ||
       line.edgePrice ||
       (line.sides || []).length > 0 ||
       Number(line.qty) > 1,
@@ -1655,17 +1768,37 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       line.edgePrice = edgeTariff(line)?.edge ?? "";
     const glassFields = document.querySelector(".quick-double");
     glassFields.querySelectorAll("[data-field]").forEach((input) => {
-      if (input.dataset.field === "shape" && String(line.shape) === input.value)
-        return;
+      const key = input.dataset.field;
+      if (key === "shape" && String(line.shape) === input.value) return;
       if (
-        ["surcharge_blunt", "mixedFaceTariffs"].includes(input.dataset.field) &&
+        key === "surcharge_blunt" &&
         !input.checked &&
-        line[input.dataset.field] == null
+        Number(line.shape) === 2
+      ) {
+        delete line.shape;
+        delete line.surcharge_blunt;
+        return;
+      }
+      if (
+        (key === "mixedFaceTariffs" || key.startsWith("surcharge_")) &&
+        ((input.type === "checkbox" && !input.checked && line[key] == null) ||
+          (input.type === "number" &&
+            (input.value === "" || input.value === "0") &&
+            line[key] == null))
       )
         return;
-      line[input.dataset.field] =
-        input.type === "checkbox" ? input.checked : input.value;
+      if (
+        key === "surcharge_blunt" &&
+        input.checked &&
+        !line.doubleGlazing &&
+        Number(line.shape) === 2 &&
+        line.surcharge_blunt == null
+      )
+        return;
+      line[key] = input.type === "checkbox" ? input.checked : input.value;
     });
+    if (VSCalculations.hasExplicitShapeSurcharges(line)) delete line.shape;
+    readMachiningFields(glassFields, line);
     readBluntFields(glassFields, line, provider, wasBlunt, previousSources);
     if (line.doubleGlazing) readDouble(line, provider);
     fillThickness(line);
@@ -1821,19 +1954,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       .join("")}</div></div></fieldset>`;
   }
   function supplementFields(l, provider) {
-    return `<details class="quote-supplements" ${l.bluntPricingVersion === 1 ? "open" : ""}><summary>Formas y mecanizado</summary><label>Familia para los recargos<select data-field="supplementFamily">${[
-      ["", "Automática según vidrio"],
-      ["mono", "Monolítico / Trinit"],
-      ["laminated", "Laminado"],
-      ["double", "Doble acristalamiento"],
-    ]
-      .map(
-        ([v, text]) =>
-          `<option value="${v}" ${l.supplementFamily === v ? "selected" : ""}>${text}</option>`,
-      )
-      .join(
-        "",
-      )}</select></label><label>Forma (por pieza)<select data-field="shape">${["Sin recargo por forma", "Ángulo distinto de 90°", "Punta roma", "Lado curvo", "Círculo, escuadra o forma regular", "Forma según plantilla", "Forma irregular"].map((text, i) => `<option value="${i}" ${Number(l.shape || 0) === i ? "selected" : ""}>${text}</option>`).join("")}</select></label>${bluntFields(l, provider)}</details>
+    return `${shapeAndMachiningFields(l, provider)}
     <details class="quote-supplements"><summary>Recargos por medidas</summary><label><input type="checkbox" data-field="sizeSupplement" ${l.sizeSupplement !== false ? "checked" : ""}>Aplicar automáticamente</label><p>Todos los tipos de vidrio: 20 % si algún lado supera 2,40 m. En laminado, si algún lado supera 3,21 m, se aplica el 30 %. Se suma al recargo por metraje cuando corresponda.</p></details>
     <details class="quote-supplements"><summary>Recargos por metraje</summary><label><input type="checkbox" data-field="areaSupplement" ${l.areaSupplement !== false ? "checked" : ""}>Aplicar automáticamente</label><p>Superficie real por pieza: más de 4 m², 10 %; más de 6 m², 20 %. Doble: más de 4 m², 25 %; más de 5 m², 50 %; más de 8 m², 100 %. Se aplica el tramo mayor.</p></details>`;
   }
@@ -2984,9 +3105,28 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         }
         if (key === "shape" && String(l.shape) === input.value) return;
         if (
-          ["surcharge_blunt", "mixedFaceTariffs"].includes(key) &&
+          key === "surcharge_blunt" &&
           !input.checked &&
-          l[key] == null
+          Number(l.shape) === 2
+        ) {
+          delete l.shape;
+          delete l.surcharge_blunt;
+          return;
+        }
+        if (
+          (key === "mixedFaceTariffs" || key.startsWith("surcharge_")) &&
+          ((input.type === "checkbox" && !input.checked && l[key] == null) ||
+            (input.type === "number" &&
+              (input.value === "" || input.value === "0") &&
+              l[key] == null))
+        )
+          return;
+        if (
+          key === "surcharge_blunt" &&
+          input.checked &&
+          !l.doubleGlazing &&
+          Number(l.shape) === 2 &&
+          l.surcharge_blunt == null
         )
           return;
         l[key] =
@@ -2996,6 +3136,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
               ? (VSMeasureInput.read(input).cm ?? "")
               : input.value;
       });
+      if (VSCalculations.hasExplicitShapeSurcharges(l)) delete l.shape;
       if (lineProvider(l) === "agc" && selectedAgcGroup !== null) {
         const resolved = selectedAgcGroup
           ? window.vidresTariffs.agcTariffFor(
@@ -3006,6 +3147,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         l.tariff = resolved?.id || "";
         if (resolved) lineAgcModes.set(l, resolved.mode);
       }
+      readMachiningFields(el, l);
       readBluntFields(el, l, lineProvider(l), wasBlunt, previousSources);
       if (l.doubleGlazing) readDouble(l);
       fillThickness(l);
@@ -3248,6 +3390,34 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
                 ? "price"
                 : "source";
           issue(editor?.querySelector(`[data-blunt-${key}]`), blunt.missing);
+        }
+      }
+      const machining = VSCalculations.machiningDetails(line, Number(line.qty));
+      if (machining.missing) {
+        if (glassMode() && index !== quickIdx) hiddenLineInvalid = true;
+        else {
+          const editor = glassMode()
+            ? root
+            : root.querySelector(`.quote-line[data-line="${index}"]`);
+          machining.items.forEach((item, mIdx) => {
+            if (!item.missing) return;
+            const mRow = editor?.querySelector(
+              `[data-machining-row="${mIdx}"]`,
+            );
+            const targetKey = !VSCalculations.machiningTypes.some(
+              (t) => t.id === item.type,
+            )
+              ? "type"
+              : item.type === "otro" && !item.customLabel
+                ? "label"
+                : item.count === null
+                  ? "count"
+                  : "unitPrice";
+            issue(
+              mRow?.querySelector(`[data-machining-field="${targetKey}"]`),
+              item.missing,
+            );
+          });
         }
       }
       if (glassMode() && index !== quickIdx) {
@@ -3777,6 +3947,33 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         line.bluntPricingVersion = 1;
         refreshBluntSource(line, lineProvider(line));
         sync();
+      } else if (b.hasAttribute("data-machining-add")) {
+        const index = Number(b.closest(".quote-line")?.dataset.line);
+        if (glassMode()) readQuickForm();
+        else fromForm();
+        const line = glassMode() ? quickGlassLine() : draft.lines[index];
+        if (glassMode() && quickGlassIndex() === -1) draft.lines.unshift(line);
+        line.machining = Array.isArray(line.machining)
+          ? [...line.machining]
+          : [];
+        if (line.machining.length < 20)
+          line.machining.push({
+            type: "escuadra",
+            count: "1",
+            unitPrice: "",
+          });
+        sync();
+      } else if (b.hasAttribute("data-machining-remove")) {
+        const index = Number(b.closest(".quote-line")?.dataset.line);
+        const mIdx = Number(b.dataset.machiningRemove);
+        if (glassMode()) readQuickForm();
+        else fromForm();
+        const line = glassMode() ? quickGlassLine() : draft.lines[index];
+        if (Array.isArray(line.machining)) {
+          line.machining.splice(mIdx, 1);
+          if (!line.machining.length) delete line.machining;
+        }
+        sync();
       } else if (b.id === "quote-measures-retry") {
         await loadMeasurePhotos(b.closest("#quote-measures"));
       } else if (b.id === "quote-new") {
@@ -4141,6 +4338,12 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       readDocumentFields();
       return;
     }
+    if (e.target.matches('[data-machining-field="type"]')) {
+      if (glassMode()) readQuickForm();
+      else fromForm();
+      sync();
+      return;
+    }
     if (e.target.matches("[data-blunt-source], [data-mapfre-blunt]")) {
       const controls = e.target.closest(".quote-blunt");
       if (!controls?.isConnected || updatingBluntControls.has(controls)) return;
@@ -4398,6 +4601,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         "doubleBase",
         "doubleComposition",
         "mixedFaceTariffs",
+        "supplementFamily",
         "shape",
         "surcharge_blunt",
         "faceOne",
@@ -4545,6 +4749,21 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
             return [
               `Partida ${index + 1} · Punta roma: ${item.count} por pieza${code}`,
             ];
+          }),
+          workDescriptions: (breakdown?.lines ?? []).flatMap((line, index) => {
+            const raw = q.lines[index];
+            if (line.mapfre?.blunt) {
+              const item = line.mapfre.blunt;
+              if (item.missing || item.applied === false) return [];
+              const code = item.entry ? ` · MAPFRE ${item.entry.code}` : "";
+              return [
+                `Partida ${index + 1} · Punta roma: ${item.count} por pieza${code}`,
+              ];
+            }
+            const summary = VSCalculations.glassWorkSummary(raw, line);
+            return summary.length
+              ? [`Partida ${index + 1} · ${summary.join(", ")}`]
+              : [];
           }),
           descriptions: !breakdown
             ? []

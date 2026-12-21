@@ -108,6 +108,28 @@ function validateBluntLine(line) {
   const { missing } = calculations.bluntDetails(line, Number(line.qty));
   if (missing) fail(400, missing);
 }
+function validateMachiningLine(line) {
+  if (line.machining == null) return;
+  if (line.kind != null || mapfre.isLine(line))
+    fail(400, "Mecanizados no válidos en esta partida");
+  if (!Array.isArray(line.machining))
+    fail(400, "Lista de mecanizados no válida");
+  if (line.machining.length > 20)
+    fail(400, "Demasiados mecanizados en una partida");
+  const validTypes = calculations.machiningTypes.map((t) => t.id);
+  for (const item of line.machining) {
+    if (!object(item)) fail(400, "Mecanizado no válido");
+    if (!validTypes.includes(item.type))
+      fail(400, "Tipo de mecanizado no válido");
+    if (item.label != null) text(item.label, 120);
+    if (item.type === "otro" && !String(item.label || "").trim())
+      fail(400, "Escribe la descripción del mecanizado");
+    if (calculations.bluntCount(item.count) === null)
+      fail(400, "Introduce entre 1 y 100 unidades por pieza");
+    if (calculations.bluntUnitPrice(item.unitPrice) === null)
+      fail(400, "Precio de mecanizado no válido");
+  }
+}
 const strings = (v, fields) => {
   for (const [key, max] of Object.entries(fields))
     if (v[key] != null) text(v[key], max);
@@ -487,6 +509,7 @@ export function checked(values) {
           fail(400, "El croquis no coincide con las medidas");
       }
       validateBluntLine(l);
+      validateMachiningLine(l);
       if (mapfre.isLine(l)) {
         const error = mapfre.validationError(l);
         if (error) fail(400, error);

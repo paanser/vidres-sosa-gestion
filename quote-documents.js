@@ -194,7 +194,16 @@
               : []),
             ...a.surcharges
               .filter((r) => r.applied)
-              .map((r) => [r.label, r.amount]),
+              .map((r) => [
+                r.count > 1 ? `${r.label} × ${r.count}` : r.label,
+                r.amount,
+              ]),
+            ...(a.machining?.items || [])
+              .filter((item) => !item.missing && item.amount)
+              .map((item) => [
+                `${item.label} · ${item.count} por pieza × ${item.qty} ud. × ${money(item.unitPrice)}/ud.`,
+                item.amount,
+              ]),
           ].filter(([, amount]) => amount),
         ];
         const adjustment = round(
@@ -443,7 +452,11 @@
                     : money(a.glassSale / (a.area * a.qty)),
                 };
                 const extra = VSCalculations.customerExtra(line, a);
-                return `<tr><td>${drawingHtml(line, options.dimensions)}${esc(glassName(line) || "Vidrio")}</td>${columns.map(([key]) => `<td>${esc(values[key])}</td>`).join("")}<td>${money(sale(i))}</td></tr>${extra ? `<tr class="quote-doc-extra"><td>${esc(extra.description)}</td>${emptyCells}<td>${extra.amount == null ? "" : money(extra.amount)}</td></tr>` : ""}${a.energySale ? `<tr class="quote-doc-energy"><td>Recargo energético</td>${emptyCells}<td>${money(a.energySale)}</td></tr>` : ""}`;
+                const work = VSCalculations.glassWorkSummary(line, a);
+                const workHtml = work.length
+                  ? `<div class="quote-doc-work">Incluye: ${esc(work.join(", "))}</div>`
+                  : "";
+                return `<tr><td>${drawingHtml(line, options.dimensions)}${esc(glassName(line) || "Vidrio")}${workHtml}</td>${columns.map(([key]) => `<td>${esc(values[key])}</td>`).join("")}<td>${money(sale(i))}</td></tr>${extra ? `<tr class="quote-doc-extra"><td>${esc(extra.description)}</td>${emptyCells}<td>${extra.amount == null ? "" : money(extra.amount)}</td></tr>` : ""}${a.energySale ? `<tr class="quote-doc-energy"><td>Recargo energético</td>${emptyCells}<td>${money(a.energySale)}</td></tr>` : ""}`;
               })
               .join("") +
             (adjustment
@@ -510,7 +523,8 @@
               if (isNonGlass(line))
                 return `• ${nonGlassDescription(line)}: ${money(sale(i))}`;
               const extra = VSCalculations.customerExtra(line, result);
-              return `• ${glassName(line) || "Vidrio"} ${measures(result.w, result.h)} (${result.qty} ud.): ${money(sale(i))}${extra ? `\n• ${extra.description}${extra.amount == null ? "" : `: ${money(extra.amount)}`}` : ""}${result.energySale ? `\n• Recargo energético: ${money(result.energySale)}` : ""}`;
+              const work = VSCalculations.glassWorkSummary(line, result);
+              return `• ${glassName(line) || "Vidrio"} ${measures(result.w, result.h)} (${result.qty} ud.): ${money(sale(i))}${work.length ? `\n  Incluye: ${work.join(", ")}` : ""}${extra ? `\n• ${extra.description}${extra.amount == null ? "" : `: ${money(extra.amount)}`}` : ""}${result.energySale ? `\n• Recargo energético: ${money(result.energySale)}` : ""}`;
             }),
             adjustment
               ? `• Ajuste de redondeo del presupuesto: ${money(adjustment / 100)}`

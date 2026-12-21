@@ -6533,6 +6533,94 @@ dialog.home-personalization {
   width: 80px;
   min-width: 60px;
 }
+.quote-family-select {
+  display: block;
+  margin-bottom: var(--vs-space-12);
+}
+.quote-blunt-section {
+  margin-top: var(--vs-space-12);
+  padding-top: var(--vs-space-12);
+  border-top: 1px solid var(--vs-border-soft);
+}
+.quote-blunt-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.quote-machining-block {
+  margin-top: var(--vs-space-12);
+  padding-top: var(--vs-space-12);
+  border-top: 1px solid var(--vs-border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.quote-machining-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+.quote-machining-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.quote-machining-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.4fr) minmax(76px, 0.7fr) minmax(96px, 0.9fr)
+    auto;
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  border: 1px solid var(--vs-border-soft);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface);
+}
+.quote-machining-row label {
+  margin-top: 0;
+  min-width: 0;
+}
+.quote-machining-row input,
+.quote-machining-row select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.quote-machining-label {
+  grid-column: 1 / -1;
+}
+.quote-machining-remove {
+  min-height: 44px;
+  padding: 0 12px;
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+.quote-machining-add {
+  align-self: flex-start;
+  min-height: 44px;
+}
+.quote-doc-work {
+  margin-top: 2px;
+  font-size: 0.85em;
+  color: #4b5563;
+}
+@media (max-width: 640px) {
+  .quote-machining-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quote-machining-type {
+    grid-column: 1 / -1;
+  }
+  .quote-machining-remove {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
 .quote-surcharge-notice {
   margin: var(--vs-space-12) 0;
   padding: var(--vs-space-12);

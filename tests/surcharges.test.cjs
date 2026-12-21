@@ -277,3 +277,190 @@ test("recargos en venta, IVA, tarifa fija y FacturaDirecta", async () => {
     }),
   );
 });
+
+test("formas combinables, punta roma independiente y mecanizados por unidad en simple, laminado y cámara", async () => {
+  const monoBase = {
+    doubleGlazing: false,
+    supplementFamily: "mono",
+    w: 50,
+    h: 50,
+    price: 20,
+    qty: 2,
+    thickness: 4,
+    tariff: "reuglass-1",
+  };
+  // Forma irregular + 1 punta roma en vidrio monolítico
+  const irregularBlunt = C.calc(
+    {
+      ...monoBase,
+      surcharge_irregular: true,
+      surcharge_blunt: true,
+      bluntPricingVersion: 1,
+      bluntCount: 1,
+      bluntUnitPrice: 3.25,
+      bluntTariffId: "reuglass",
+      bluntBaseProvider: "reuglass",
+    },
+    config,
+  );
+  assert.equal(irregularBlunt.shape, 0);
+  assert.equal(irregularBlunt.surcharges.length, 1);
+  assert.equal(irregularBlunt.surcharges[0].id, "irregular");
+  close(irregularBlunt.surcharges[0].amount, 150); // min 75 * 2 ud.
+  assert.equal(irregularBlunt.blunt.amount, 6.5); // 1 * 2 * 3.25
+  assert.deepEqual(
+    C.glassWorkSummary(
+      {
+        ...monoBase,
+        surcharge_irregular: true,
+        surcharge_blunt: true,
+        bluntPricingVersion: 1,
+        bluntCount: 1,
+        bluntUnitPrice: 3.25,
+        bluntTariffId: "reuglass",
+      },
+      irregularBlunt,
+    ),
+    ["forma irregular", "1 punta roma"],
+  );
+
+  // Punta roma + 1 escuadra + 2 taladros en vidrio monolítico
+  const bluntMachiningLine = {
+    ...monoBase,
+    surcharge_blunt: true,
+    bluntPricingVersion: 1,
+    bluntCount: 1,
+    bluntUnitPrice: 3.25,
+    bluntTariffId: "reuglass",
+    bluntBaseProvider: "reuglass",
+    machining: [
+      { type: "escuadra", count: 1, unitPrice: 18 },
+      { type: "taladro", count: 2, unitPrice: 5.5 },
+    ],
+  };
+  const bm = C.calc(bluntMachiningLine, config);
+  assert.equal(bm.blunt.amount, 6.5);
+  assert.equal(bm.machiningTotal, 58); // (1*2*18) + (2*2*5.5) = 36 + 22
+  close(bm.total, 20 + 6.5 + 58); // vidrio 0.5*20*2 = 20 + 6.5 + 58 = 84.5
+  assert.deepEqual(C.glassWorkSummary(bluntMachiningLine, bm), [
+    "1 punta roma",
+    "1 escuadra",
+    "2 taladros",
+  ]);
+
+  // Múltiples ángulos y curvas aditivos en monolítico, laminado y cámara
+  for (const [family, doubleGlazing, angleMin, curveMin] of [
+    ["mono", false, 7, 15],
+    ["laminated", false, 10, 20],
+    ["double", true, 12, 30],
+  ]) {
+    const multi = C.calc(
+      {
+        ...monoBase,
+        doubleGlazing,
+        supplementFamily: family,
+        surcharge_angles: 2,
+        surcharge_curves: 1,
+      },
+      config,
+    );
+    close(multi.surcharge, (angleMin * 2 + curveMin) * 2);
+  }
+
+  // Margen, tarifa fija, beneficio y FacturaDirecta cuadran al céntimo
+  const quote = {
+    id: "P-MEC",
+    client: "Cliente Mecanizados",
+    date: "2026-12-21",
+    lines: [
+      {
+        ...bluntMachiningLine,
+        surcharge_irregular: true,
+      },
+    ],
+    pricing: config,
+  };
+  const details = C.quoteDetails(quote);
+  assert.equal(details.materialCost, 234.5); // 20 + 150 + 6.5 + 58
+  assert.equal(details.totals.base, 281.4); // 234.5 * 1.2
+  assert.equal(C.quoteProfit(details, quote).status, "ready");
+  const { quoteInvoice } = await import("../worker/facturadirecta.js");
+  const inv = quoteInvoice(quote);
+  assert.equal(inv.lines[0].unitPrice, "281.40");
+
+  // Mecanizado incompleto deja beneficio pendiente y bloquea FacturaDirecta
+  const incompleteQuote = {
+    ...quote,
+    lines: [
+      {
+        ...monoBase,
+        machining: [{ type: "otro", label: "", count: 1, unitPrice: 10 }],
+      },
+    ],
+  };
+  const incDetails = C.quoteDetails(incompleteQuote);
+  assert.equal(C.quoteProfit(incDetails, incompleteQuote).status, "pending");
+  assert.throws(() => quoteInvoice(incompleteQuote), /mecanizados/i);
+
+  // Worker valida punta roma combinada con forma en simple y valida machining[]
+  const { checked, KEYS } = await import("../worker/data.js");
+  const save = (glass) =>
+    checked({
+      [KEYS.presupuestos]: [{ ...quote, lines: [glass] }],
+    })[KEYS.presupuestos][0].lines[0];
+  assert.doesNotThrow(() => save(quote.lines[0]));
+  assert.throws(
+    () =>
+      save({
+        ...monoBase,
+        machining: [{ type: "invalido", count: 1, unitPrice: 10 }],
+      }),
+    /Tipo de mecanizado/,
+  );
+  assert.throws(
+    () =>
+      save({
+        ...monoBase,
+        machining: [{ type: "otro", label: "   ", count: 1, unitPrice: 10 }],
+      }),
+    /descripción del mecanizado/,
+  );
+  assert.throws(
+    () =>
+      save({
+        ...monoBase,
+        machining: [{ type: "escuadra", count: 0, unitPrice: 10 }],
+      }),
+    /1 y 100/,
+  );
+  assert.throws(
+    () =>
+      save({
+        ...monoBase,
+        machining: [{ type: "escuadra", count: 1, unitPrice: -5 }],
+      }),
+    /Precio de mecanizado/,
+  );
+  assert.throws(
+    () =>
+      save({
+        ...monoBase,
+        machining: Array.from({ length: 21 }, () => ({
+          type: "taladro",
+          count: 1,
+          unitPrice: 5,
+        })),
+      }),
+    /Demasiados mecanizados/,
+  );
+  assert.throws(
+    () =>
+      save({
+        kind: "aluminum",
+        description: "Marco",
+        amount: 100,
+        machining: [{ type: "escuadra", count: 1, unitPrice: 10 }],
+      }),
+    /Mecanizados no válidos/,
+  );
+});

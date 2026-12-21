@@ -139,8 +139,9 @@ module.exports = async (page) => {
   await page.locator("#quote-close").click();
   await page.locator(".quote-editor").waitFor({ state: "hidden" });
   await checkBluntPricing(page, set);
+  await checkCombinedShapesAndMachining(page, set);
   console.log(
-    "PASS recargos: detección, tramo único, formas históricas, duplicación, punta roma unitaria y MAPFRE en Rápido y Completo",
+    "PASS recargos: detección, tramo único, formas históricas, duplicación, punta roma unitaria, formas combinables, mecanizados y MAPFRE en Rápido y Completo",
   );
 };
 
@@ -164,9 +165,9 @@ async function checkBluntPricing(page, set) {
   await set("#quick-qty", "3");
   const shapes = page
     .locator(".quote-supplements > summary")
-    .filter({ hasText: "Formas y mecanizado" });
+    .filter({ hasText: "Formas y mecanizados" });
   await shapes.click();
-  await page.locator('[data-field="shape"]').selectOption("2");
+  await page.locator('[data-field="surcharge_blunt"]').check();
   assert.equal(await price.inputValue(), "3.25");
   for (const invalid of ["0", "1.5", "", "101"]) {
     await count.fill(invalid);
@@ -311,4 +312,136 @@ async function checkBluntPricing(page, set) {
   assert.equal(await price.inputValue(), "");
   await page.locator("#quick-close").click();
   await page.locator(".quick-quote-editor").waitFor({ state: "hidden" });
+}
+
+async function checkCombinedShapesAndMachining(page, set) {
+  const key = "vs-quote-prototype-v1";
+  const prevViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => vidresNavigate("presupuestos"));
+  await page.locator("#quote-quick").click();
+  await set("#quick-client", "Formas y mecanizados");
+  await set("#quick-w", "1,000");
+  await set("#quick-h", "1,000");
+  await set("#quick-qty", "1");
+  await page
+    .locator("#quick-glass")
+    .selectOption({ index: 1 }, { force: true });
+  await page
+    .locator(".quote-supplements > summary")
+    .filter({ hasText: "Formas y mecanizados" })
+    .click();
+  await page.locator('[data-field="surcharge_irregular"]').check();
+  await page.locator('[data-field="surcharge_blunt"]').check();
+  await page.locator("[data-blunt-count]").fill("1");
+  await page.locator("[data-machining-add]").click();
+  await page
+    .locator('[data-machining-row="0"] [data-machining-field="type"]')
+    .selectOption("escuadra");
+  await page
+    .locator('[data-machining-row="0"] [data-machining-field="count"]')
+    .fill("1");
+  await page
+    .locator('[data-machining-row="0"] [data-machining-field="unitPrice"]')
+    .fill("18");
+  await page.locator("[data-machining-add]").click();
+  await page
+    .locator('[data-machining-row="1"] [data-machining-field="type"]')
+    .selectOption("taladro");
+  await page
+    .locator('[data-machining-row="1"] [data-machining-field="count"]')
+    .fill("2");
+  await page
+    .locator('[data-machining-row="1"] [data-machining-field="unitPrice"]')
+    .fill("5");
+  const quickText = await page.locator("#quick-result").textContent();
+  assert.match(quickText, /Formas irregulares · 200 %/);
+  assert.match(quickText, /Punta roma: 1 por pieza × 1 ud\./);
+  assert.match(quickText, /Escuadra \/ cajeado: 1 por pieza × 1 ud\. × 18,00/);
+  assert.match(quickText, /Taladro: 2 por pieza × 1 ud\. × 5,00/);
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  await page.locator("#quick-save").click();
+  await page.waitForFunction(
+    (k) =>
+      VSStorage.read(k, []).some((q) => q.client === "Formas y mecanizados"),
+    key,
+  );
+  const saved = await page.evaluate(
+    (k) =>
+      VSStorage.read(k, []).findLast(
+        (q) => q.client === "Formas y mecanizados",
+      ),
+    key,
+  );
+  assert.equal(saved.lines[0].surcharge_irregular, true);
+  assert.equal(saved.lines[0].surcharge_blunt, true);
+  assert.equal(saved.lines[0].machining.length, 2);
+  await page.locator(".quote-editor").waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  // PDF cliente: precio integrado + detalle descriptivo sin precios de mecanizados
+  await page.locator("#quote-pdf").click();
+  await page
+    .locator("#quote-pdf-result")
+    .getByText(/PDF preparado/)
+    .waitFor();
+  const clientDoc = await page
+    .locator("#quote-print .quote-doc-items")
+    .textContent();
+  assert.match(
+    clientDoc,
+    /Incluye: forma irregular, 1 punta roma, 1 escuadra, 2 taladros/,
+  );
+  assert.doesNotMatch(clientDoc, /18,00 €\/ud/);
+  // PDF interno: desglose completo con importes
+  await page.locator("#quote-pdf-internal").click();
+  await page
+    .locator("#quote-pdf-result")
+    .getByText(/PDF interno preparado/)
+    .waitFor();
+  const internalDoc = await page
+    .locator("#quote-print .quote-glass-cost")
+    .textContent();
+  assert.match(internalDoc, /Formas irregulares/);
+  assert.match(internalDoc, /Punta roma · 1 por pieza/);
+  assert.match(
+    internalDoc,
+    /Escuadra \/ cajeado · 1 por pieza × 1 ud\. × 18,00/,
+  );
+  assert.match(internalDoc, /Taladro · 2 por pieza × 1 ud\. × 5,00/);
+  // Hoja de corte: notas con formas y mecanizados
+  const cutRows = await page.evaluate(
+    (q) => window.VSCutSheet.fromQuote(q),
+    saved,
+  );
+  assert.match(
+    cutRows[0].note,
+    /forma irregular.*1 punta roma.*1 escuadra.*2 taladros/,
+  );
+  // Expediente: workDescriptions con formas y mecanizados
+  const expSummary = await page.evaluate(async (id) => {
+    const jobId = window.vidresGetJobs()[0]?.id;
+    const k = "vs-quote-prototype-v1";
+    const list = VSStorage.read(k, []).map((q) =>
+      q.id === id ? { ...q, job: jobId } : q,
+    );
+    await VSStorage.write(k, list);
+    return window.vidresQuotesForJob(jobId).find((q) => q.id === id);
+  }, saved.id);
+  assert.match(
+    expSummary.workDescriptions[0],
+    /forma irregular, 1 punta roma, 1 escuadra, 2 taladros/,
+  );
+  await page.locator("#quote-close").click();
+  await page.locator(".quote-editor").waitFor({ state: "hidden" });
+  if (prevViewport) await page.setViewportSize(prevViewport);
 }

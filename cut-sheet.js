@@ -38,7 +38,11 @@
           glass: mapfre ? entry.name : name(l),
           note: [
             Array.isArray(l.sides) && l.sides.length ? "Canto pulido" : "",
-            Number(l.bluntCount) > 0 ? l.bluntCount + " puntas romas" : "",
+            ...(mapfre
+              ? Number(l.bluntCount) > 0
+                ? [l.bluntCount + " puntas romas"]
+                : []
+              : VSCalculations.glassWorkSummary(l)),
           ]
             .filter(Boolean)
             .join(" · "),

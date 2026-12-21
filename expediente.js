@@ -1530,7 +1530,7 @@
         .map(
           (q) => `<article data-exp-quote-summary>
             <h4>Presupuesto <span class="exp-quote-reference">${esc(q.id)}</span></h4>
-            <ul>${[...q.descriptions, ...(q.bluntDescriptions || [])].map((description) => `<li>${esc(description)}</li>`).join("")}</ul>
+            <ul>${[...q.descriptions, ...(q.workDescriptions || q.bluntDescriptions || [])].map((description) => `<li>${esc(description)}</li>`).join("")}</ul>
             <p class="exp-quote-totals">
               <span>Total sin IVA <strong>${quoteAmount(q.base)}</strong></span>
               <span>Total con IVA <strong>${quoteAmount(q.total)}</strong></span>

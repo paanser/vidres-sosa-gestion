@@ -385,6 +385,94 @@
       automatic: true,
     },
   ];
+  const machiningTypes = [
+    {
+      id: "escuadra",
+      label: "Escuadra / cajeado",
+      singular: "escuadra",
+      plural: "escuadras",
+    },
+    {
+      id: "taladro",
+      label: "Taladro",
+      singular: "taladro",
+      plural: "taladros",
+    },
+    {
+      id: "muesca",
+      label: "Muesca bisagra / pomo",
+      singular: "muesca",
+      plural: "muescas",
+    },
+    {
+      id: "bisel",
+      label: "Biselado",
+      singular: "biselado",
+      plural: "biselados",
+    },
+    {
+      id: "otro",
+      label: "Otro mecanizado",
+      singular: "mecanizado",
+      plural: "mecanizados",
+    },
+  ];
+  const shapeSurchargeIds = [
+    "angles",
+    "blunt",
+    "curves",
+    "circles",
+    "drills",
+    "regular",
+    "template",
+    "irregular",
+  ];
+  const familyShapeTables = {
+    mono: {
+      angles: { percent: 12, minimum: 7 },
+      blunt: { percent: 15, minimum: 7 },
+      curves: { percent: 30, minimum: 15 },
+      circles: { percent: 100, minimum: 25 },
+      drills: { percent: 100, minimum: 25 },
+      regular: { percent: 100, minimum: 25 },
+      template: { percent: 150, minimum: 50 },
+      irregular: { percent: 200, minimum: 75 },
+    },
+    laminated: {
+      angles: { percent: 15, minimum: 10 },
+      blunt: { percent: 20, minimum: 10 },
+      curves: { percent: 40, minimum: 20 },
+      circles: { percent: 100, minimum: 30 },
+      drills: { percent: 100, minimum: 30 },
+      regular: { percent: 100, minimum: 30 },
+      template: { percent: 150, minimum: 50 },
+      irregular: { percent: 200, minimum: 75 },
+    },
+  };
+  function effectiveFamily(line) {
+    return (
+      line.supplementFamily ||
+      (line.doubleGlazing
+        ? "double"
+        : /laminad|\+|\b\d{2}[.,][1-9]/i.test(line.glass || "")
+          ? "laminated"
+          : "mono")
+    );
+  }
+  function hasExplicitShapeSurcharges(line) {
+    return shapeSurchargeIds.some((id) =>
+      id === "angles" || id === "curves"
+        ? Math.floor(num(line["surcharge_" + id])) > 0
+        : line["surcharge_" + id] === true,
+    );
+  }
+  function shapeRulesForLine(line) {
+    const family = effectiveFamily(line);
+    const overrides = familyShapeTables[family];
+    return surchargeRules
+      .filter((r) => !r.automatic)
+      .map((r) => (overrides?.[r.id] ? { ...r, ...overrides[r.id] } : r));
+  }
   function bluntCount(value) {
     if (!["number", "string"].includes(typeof value)) return null;
     const raw = String(value ?? "").trim();
@@ -404,9 +492,8 @@
   function bluntSelected(line) {
     return (
       !isNonGlass(line) &&
-      (line.doubleGlazing
-        ? line.surcharge_blunt === true
-        : Number(line.shape) === 2)
+      (line.surcharge_blunt === true ||
+        (!line.doubleGlazing && Number(line.shape) === 2))
     );
   }
   function bluntDetails(line, qty, applied = true) {
@@ -430,14 +517,144 @@
       amount: applied && !missing ? round2(count * qty * unitPrice) : 0,
     };
   }
-  function glassSurcharges(line, config, area, qty) {
+  function machiningDetails(line, qty) {
     if (
-      !line.doubleGlazing ||
       isNonGlass(line) ||
-      num(line.w) <= 0 ||
-      num(line.h) <= 0
+      !Array.isArray(line.machining) ||
+      !line.machining.length
     )
-      return [];
+      return { items: [], total: 0, missing: "" };
+    const hasMeasures = num(line.w) > 0 && num(line.h) > 0;
+    const items = line.machining.map((entry) => {
+      const type = String(entry?.type || "");
+      const meta = machiningTypes.find((t) => t.id === type);
+      const customLabel = String(entry?.label || "").trim();
+      const count = bluntCount(entry?.count);
+      const unitPrice = bluntUnitPrice(entry?.unitPrice);
+      const missing = !meta
+        ? "Selecciona el tipo de mecanizado."
+        : type === "otro" && !customLabel
+          ? "Escribe la descripción del mecanizado."
+          : count === null
+            ? "Introduce entre 1 y 100 unidades por pieza."
+            : unitPrice === null
+              ? "Introduce el precio por unidad del mecanizado."
+              : "";
+      const displayLabel = customLabel || meta?.label || "Mecanizado";
+      const amount =
+        !missing && hasMeasures ? round2(count * qty * unitPrice) : 0;
+      return {
+        type,
+        label: displayLabel,
+        customLabel,
+        count,
+        qty,
+        unitPrice,
+        missing,
+        amount,
+      };
+    });
+    return {
+      items,
+      total: round2(items.reduce((sum, item) => sum + item.amount, 0)),
+      missing: items.find((item) => item.missing)?.missing || "",
+    };
+  }
+  function glassWorkSummary(line, result) {
+    if (!line || isNonGlass(line)) return [];
+    const parts = [];
+    const explicit = hasExplicitShapeSurcharges(line);
+    if (!line.doubleGlazing && !explicit && Number(line.shape) > 0) {
+      const legacyLabels = {
+        1: "ángulo ≠ 90°",
+        2: "punta roma",
+        3: "lado curvo",
+        4: "círculo, escuadra o forma regular",
+        5: "forma s/plantilla",
+        6: "forma irregular",
+      };
+      const code = Number(line.shape);
+      if (legacyLabels[code] && !(code === 2 && line.bluntPricingVersion === 1))
+        parts.push(legacyLabels[code]);
+    } else if (explicit || line.doubleGlazing) {
+      const shapeLabels = {
+        angles: (n) => (n === 1 ? "1 ángulo ≠ 90°" : `${n} ángulos ≠ 90°`),
+        curves: (n) => (n === 1 ? "1 lado curvo" : `${n} lados curvos`),
+        circles: () => "círculo",
+        drills: () => "taquilla / escuadra / taladro",
+        regular: () => "forma regular",
+        template: () => "forma s/plantilla",
+        irregular: () => "forma irregular",
+        blunt: () => "punta roma",
+      };
+      for (const id of shapeSurchargeIds) {
+        if (id === "blunt" && line.bluntPricingVersion === 1) continue;
+        const count =
+          id === "angles" || id === "curves"
+            ? Math.max(0, Math.floor(num(line["surcharge_" + id])))
+            : line["surcharge_" + id] === true
+              ? 1
+              : 0;
+        if (!count) continue;
+        const appliedRule = result?.surcharges?.find((r) => r.id === id);
+        if (appliedRule && appliedRule.applied === false) continue;
+        parts.push(shapeLabels[id](count));
+      }
+    }
+    const blunt =
+      result?.blunt ??
+      (line.bluntPricingVersion === 1 && bluntSelected(line)
+        ? bluntDetails(line, Math.max(1, Math.floor(num(line.qty) || 1)))
+        : null);
+    if (blunt && !blunt.missing && blunt.applied !== false) {
+      parts.push(
+        blunt.count === 1 ? "1 punta roma" : `${blunt.count} puntas romas`,
+      );
+    }
+    const items =
+      result?.machining?.items ??
+      machiningDetails(line, Math.max(1, Math.floor(num(line.qty) || 1))).items;
+    for (const item of items) {
+      if (item.missing || !item.count) continue;
+      const meta = machiningTypes.find((t) => t.id === item.type);
+      if (item.customLabel) {
+        parts.push(
+          item.count === 1
+            ? item.customLabel
+            : `${item.count} × ${item.customLabel}`,
+        );
+      } else if (meta) {
+        parts.push(
+          item.count === 1
+            ? `1 ${meta.singular}`
+            : `${item.count} ${meta.plural}`,
+        );
+      }
+    }
+    return parts;
+  }
+  function glassSurcharges(line, config, area, qty) {
+    if (isNonGlass(line) || num(line.w) <= 0 || num(line.h) <= 0) return [];
+    if (!line.doubleGlazing) {
+      if (!hasExplicitShapeSurcharges(line)) return [];
+      return shapeRulesForLine(line).flatMap((rule) => {
+        if (rule.id === "blunt" && line.bluntPricingVersion === 1) return [];
+        const count = rule.count
+          ? Math.max(0, Math.floor(num(line["surcharge_" + rule.id])))
+          : line["surcharge_" + rule.id] === true
+            ? 1
+            : 0;
+        if (!count) return [];
+        const amount =
+          Math.max(
+            (area * num(line.price) * rule.percent) / 100,
+            rule.minimum || 0,
+          ) *
+          count *
+          qty;
+        return [{ ...rule, count, applied: true, amount }];
+      });
+    }
     const real = Math.round(num(line.w) * num(line.h) * 10000) / 100000000;
     const tier =
       real > 8 ? "area8" : real > 5 ? "area5" : real > 4 ? "area4" : "";
@@ -478,13 +695,7 @@
       num(line.h) <= 0
     )
       return { size: 0, surface: 0, shape: 0, supplementTotal: 0 };
-    const family =
-      line.supplementFamily ||
-      (line.doubleGlazing
-        ? "double"
-        : /laminad|\+|\b\d{2}[.,][1-9]/i.test(line.glass || "")
-          ? "laminated"
-          : "mono");
+    const family = effectiveFamily(line);
     const side = Math.max(num(line.w), num(line.h));
     const real = (num(line.w) * num(line.h)) / 10000;
     const sizeRate =
@@ -535,6 +746,7 @@
             ];
     const rule = rules[Number(line.shape) - 1];
     const shape =
+      !hasExplicitShapeSurcharges(line) &&
       rule &&
       real > 0 &&
       !(Number(line.shape) === 2 && line.bluntPricingVersion === 1)
@@ -593,14 +805,20 @@
     );
     if (blunt && !(w > 0 && h > 0)) blunt.amount = 0;
     const bluntAmount = blunt?.amount ?? 0;
+    const machining = machiningDetails(line, qty);
+    const machiningTotal = machining.total;
     const surcharge =
       surcharges.reduce((sum, item) => sum + item.amount, 0) +
       (line.doubleGlazing ? bluntAmount : 0);
     return {
       ...extras,
       blunt,
+      machining,
+      machiningTotal,
       supplementTotal:
-        extras.supplementTotal + (line.doubleGlazing ? 0 : bluntAmount),
+        extras.supplementTotal +
+        (line.doubleGlazing ? 0 : bluntAmount + surcharge) +
+        machiningTotal,
       surcharges,
       surcharge,
       w,
@@ -622,7 +840,8 @@
         energy +
         surcharge +
         extras.supplementTotal +
-        (line.doubleGlazing ? 0 : bluntAmount),
+        (line.doubleGlazing ? 0 : bluntAmount) +
+        machiningTotal,
     };
   }
   function totals(lines, config = {}) {
@@ -961,6 +1180,7 @@
         (line) =>
           !line ||
           line.blunt?.missing ||
+          line.machining?.missing ||
           line.mapfre?.blunt?.missing ||
           !Number.isFinite(line.sale) ||
           !Number.isFinite(line.materialCost),
@@ -1092,11 +1312,13 @@
     { dimensions = true, quantity = true } = {},
   ) {
     const extra = customerExtra(line, result);
+    const work = glassWorkSummary(line, result);
     return [
       name || "Vidrio",
       dimensions &&
         `${U.formatMeters(result.w)} × ${U.formatMeters(result.h)} m`,
       quantity && `${result.qty} ud.`,
+      work.length && `Incluye: ${work.join(", ")}`,
       extra?.description,
       result.energySale && "Recargo energético",
     ]
@@ -1124,6 +1346,11 @@
     isNonGlass,
     calc,
     surchargeRules,
+    machiningTypes,
+    shapeRulesForLine,
+    hasExplicitShapeSurcharges,
+    machiningDetails,
+    glassWorkSummary,
     bluntCount,
     bluntUnitPrice,
     bluntSelected,

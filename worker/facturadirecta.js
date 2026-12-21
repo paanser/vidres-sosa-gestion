@@ -24,6 +24,8 @@ export function quoteInvoice(quote, tariffs = []) {
     fail(400, "Completa las partidas MAPFRE antes de emitir el documento");
   if (result.lines.some((line) => line.blunt?.missing))
     fail(400, "Completa las puntas romas antes de emitir el documento");
+  if (result.lines.some((line) => line.machining?.missing))
+    fail(400, "Completa los mecanizados antes de emitir el documento");
   const { parents, children, allocations, errors, sale } =
     calculations.customerQuoteLines(quote, result);
   if (errors.size) fail(400, errors.values().next().value);

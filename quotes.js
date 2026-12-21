@@ -164,7 +164,7 @@
     return options;
   }
   const clientCard = (q) =>
-    q.clientSource === "quote"
+    q.clientSource === "quote" || q.clientSource === "quick"
       ? undefined
       : clientOptions().find((c) =>
           q.clientId
@@ -176,7 +176,7 @@
     return `<label>Relacionar con un cliente existente (opcional)<select id="quote-existing-client" data-search-select="Nombre, teléfono o dirección"><option value="">Crear cliente nuevo</option>${clientOptions()
       .map(
         (c, i) =>
-          `<option value="${i}" data-search-text="${esc([c.telefono, c.direccion].join(" "))}" ${(draft.clientId ? draft.clientId === c.id : draft.clientSource !== "quote" && !c.id && draft.client === c.nombre) ? "selected" : ""}>${esc(c.nombre)} · ${esc(c.telefono || c.direccion || "Sin datos de contacto")}</option>`,
+          `<option value="${i}" data-search-text="${esc([c.telefono, c.direccion].join(" "))}" ${(draft.clientId ? draft.clientId === c.id : draft.clientSource !== "quote" && draft.clientSource !== "quick" && !c.id && draft.client === c.nombre) ? "selected" : ""}>${esc(c.nombre)} · ${esc(c.telefono || c.direccion || "Sin datos de contacto")}</option>`,
       )
       .join(
         "",
@@ -222,7 +222,7 @@
   }
   function clientData(q) {
     const c = clientCard(q);
-    return q.clientSource === "quote" || !c
+    return q.clientSource === "quote" || q.clientSource === "quick" || !c
       ? q.clientData || {}
       : {
           taxId: c.nif || c.cif || "",
@@ -233,16 +233,30 @@
   }
   function applyClientProfile() {
     const profile = clientCard(draft)?.priceProfile;
-    draft.pricing.priceMode = profile?.mode === "fixed" ? "fixed" : "markup";
-    draft.pricing.fixedPrice = profile?.mode === "fixed" ? profile.value : "";
-    draft.pricing.margin = profile?.mode === "markup" ? profile.value : "";
+    if (profile?.mode === "fixed") {
+      draft.pricing.priceMode = "fixed";
+      draft.pricing.fixedPrice = profile.value;
+      draft.pricing.margin = "";
+    } else if (profile?.mode === "markup") {
+      draft.pricing.priceMode = "markup";
+      draft.pricing.fixedPrice = "";
+      draft.pricing.margin = profile.value;
+    } else {
+      draft.pricing.priceMode = "markup";
+      draft.pricing.fixedPrice = "";
+      if (!glassMode()) draft.pricing.margin = "";
+    }
     draft.pricing.marginMode = "cost";
     draft.pricing.marginScope = "glass";
   }
   function customerFields() {
     const data = clientData(draft),
-      fromCard = draft.clientSource !== "quote" && clientCard(draft);
-    return `<details class="quote-customer"><summary>Datos del cliente${fromCard ? " · de su ficha" : " · de este presupuesto"}</summary><p class="muted">${fromCard ? "Estos datos se obtienen de la ficha del cliente. Puedes modificarlos en Clientes." : "Al guardar el presupuesto se creará una ficha de cliente con estos datos."}</p><div class="quote-fields">${[
+      fromCard =
+        draft.clientSource !== "quote" &&
+        draft.clientSource !== "quick" &&
+        clientCard(draft),
+      noCard = draft.clientSource === "quick";
+    return `<details class="quote-customer"><summary>Datos del cliente${fromCard ? " · de su ficha" : " · de este presupuesto"}</summary><p class="muted">${fromCard ? "Estos datos se obtienen de la ficha del cliente. Puedes modificarlos en Clientes." : noCard ? "Solo para este presupuesto · no crea ficha en Clientes." : "Al guardar el presupuesto se creará una ficha de cliente con estos datos."}</p><div class="quote-fields">${[
       ["taxId", "CIF/NIF", 100],
       ["phone", "Teléfono", 100],
       ["address", "Dirección", 500],
@@ -254,6 +268,24 @@
       )
       .join("")}</div></details>`;
   }
+  function quickClientOptionsHtml() {
+    const fromCard =
+      draft.clientSource !== "quote" &&
+      draft.clientSource !== "quick" &&
+      clientCard(draft);
+    if (fromCard) return "";
+    const saveCard = draft.clientSource === "quote";
+    return `<div class="quote-quick-client-options"><p class="quote-quick-client-note">Solo para este presupuesto · no crea ficha en Clientes</p><label class="quote-save-client-check"><input type="checkbox" id="quick-save-client" ${saveCard ? "checked" : ""}><span>Añadir también a mi lista de Clientes</span></label>${draft.id && draft.clientSource === "quick" ? '<button type="button" id="quote-promote-client">Crear ficha de cliente</button>' : ""}</div>`;
+  }
+  function promoteClientBanner() {
+    if (
+      clientCard(draft) ||
+      (draft.clientSource !== "quick" &&
+        !(draft.id && draft.client === "Sin cliente"))
+    )
+      return "";
+    return `<div class="quote-promote-client-bar"><p>Solo para este presupuesto · sin ficha en Clientes.</p><button type="button" id="quote-promote-client">Crear ficha de cliente</button></div>`;
+  }
   function documentFields() {
     const options = pdfOptions(draft);
     return `<details class="quote-document-options"><summary>Datos visibles en el PDF para cliente</summary><div class="quote-document-body"><p>Las fotos, los textos manuales y la superficie se muestran por separado. Ocultarlos no cambia el cálculo ni el total. El precio por m² incluye los conceptos integrados en el vidrio.</p><div class="quote-document-checks">${pdfFields.map(([key, label]) => `<label><input type="checkbox" data-pdf-option="${key}" ${options[key] ? "checked" : ""}>${label}</label>`).join("")}</div><label>Observaciones del presupuesto<textarea id="quote-observations" maxlength="3000" rows="3">${esc(draft.observations || "")}</textarea></label></div></details>`;
@@ -263,7 +295,11 @@
     document.querySelectorAll("[data-pdf-option]").forEach((el) => {
       draft.pdfOptions[el.dataset.pdfOption] = el.checked;
     });
-    if (draft.clientSource === "quote" || !clientCard(draft)) {
+    if (
+      draft.clientSource === "quote" ||
+      draft.clientSource === "quick" ||
+      !clientCard(draft)
+    ) {
       draft.clientData = {};
       document
         .querySelectorAll("[data-quote-client]:not([readonly])")
@@ -887,7 +923,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
   }
   function editorClientFields(jobs) {
     return `<div class="quote-fields">${clientPicker()}<label>Cliente · escribe para buscar<input id="quote-client" type="search" autocomplete="off" aria-controls="quote-client-matches" maxlength="100" value="${esc(draft.client)}"></label><div id="quote-client-matches" class="quote-client-matches" role="group" aria-label="Coincidencias de clientes"></div><datalist id="quote-clients">${(window.vidresClientNames?.() || []).map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist><label>Parte relacionado<select id="quote-job" data-search-select="Cliente, referencia o dirección"><option value="">Sin vincular</option>${jobs.map((j) => VSSelectSearch.jobOption(j, draft.job)).join("")}</select></label><label>Estado<select id="quote-status">${statuses.map((s) => `<option ${s === (draft.status || "Borrador") ? "selected" : ""}>${s}</option>`).join("")}</select></label></div>
-      ${customerFields()}`;
+      ${promoteClientBanner()}${customerFields()}`;
   }
   function editorPricingFields(compact = false) {
     return `<div class="quote-margin"><label>Modo de precio del vidrio<select id="quote-price-mode" data-search-select="Margen, recargo o tarifa"><option value="markup" ${pricing(draft).priceMode !== "fixed" ? "selected" : ""}>Margen sobre coste del vidrio</option><option value="fixed" ${pricing(draft).priceMode === "fixed" ? "selected" : ""}>Tarifa de venta por m²</option></select></label><label>Tarifa de venta del vidrio (€/m²)<input id="quote-fixed-price" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).fixedPrice ?? "")}"></label>${compact ? "" : "<p>Perfil copiado del cliente al seleccionarlo; editable solo para esta oferta. La tarifa fija sustituye el precio de venta del vidrio, con cantos, extras y, si está activado, recargo energético aparte.</p>"}<label>Margen sobre coste del vidrio (%)<input id="quote-margin" type="text" inputmode="decimal" data-price-input value="${esc(pricing(draft).margin ?? "")}"></label>${compact ? "" : "<p>Este porcentaje se aplica sobre el coste del cristal, del canto pulido y de los recargos del vidrio. También se usa en los materiales configurados con el margen general. El aluminio tiene su propio margen por partida. La mano de obra y los conceptos libres se cobran por el importe indicado. Los márgenes se muestran en la copia interna.</p>"}${pricing(draft).marginScope !== "glass" && num(pricing(draft).margin) ? "<p>Al editar este presupuesto anterior, el porcentaje se calculará sobre el coste del cristal, del canto pulido y de los recargos.</p>" : ""}</div>${minimumAreaFields()}${energyFields()}`;
@@ -1177,7 +1213,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         <div class="quote-compact-panel-body">${concepts.map(render).join("")}<button type="button" id="quote-add-concept">+ Añadir concepto</button></div>
       </details>
       ${documentFields()}<div class="quote-compact-footer"><div class="quote-total-breakdown">${compactTotals(breakdown)}</div>
-        <div class="quote-toolbar"><button type="button" id="quote-cut-sheet">Hoja de corte</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quote-pdf-internal">PDF interno · Vidres Sosa</button><button type="button" class="primary" id="quote-save">Guardar presupuesto</button></div>
+        <div class="quote-toolbar"><button type="button" id="quote-cut-sheet">Hoja de corte</button><button type="button" id="quote-whatsapp">Enviar por WhatsApp</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quote-pdf-internal">PDF interno · Vidres Sosa</button><button type="button" class="primary" id="quote-save">Guardar presupuesto</button></div>
       </div>
     </section>`;
   }
@@ -1440,10 +1476,6 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     if (draft.job) items.push(`parte vinculado (${draft.job})`);
     if (draft.status && draft.status !== "Borrador")
       items.push(`estado ${draft.status}`);
-    const p = pricing(draft);
-    if (p.priceMode === "fixed" && num(p.fixedPrice))
-      items.push(`tarifa fija ${money(num(p.fixedPrice))}/m²`);
-    else if (num(p.margin) > 0) items.push(`margen ${p.margin} %`);
     if (line && (line.extraDescription?.trim() || num(line.extraAmount)))
       items.push("concepto adicional en el vidrio");
     if (
@@ -1457,6 +1489,18 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       );
     if (!items.length) return "";
     return `<div class="quick-hidden-notice" role="status"><p><strong>Conservado e incluido en el total:</strong> ${esc(items.join(", "))}.</p><button type="button" data-switch-full>Ir a Completo</button></div>`;
+  }
+  function quickPricingFields() {
+    const p = pricing(draft);
+    if (p.priceMode === "fixed") {
+      return `<div class="quote-margin">
+        <label>Tarifa de venta (€/m²)<input id="quote-fixed-price" type="text" inputmode="decimal" data-price-input value="${esc(p.fixedPrice ?? "")}"></label>
+        <button type="button" id="quick-switch-margin" class="quote-inline-link">Cambiar a margen (%)</button>
+      </div>`;
+    }
+    return `<div class="quote-margin">
+      <label>Margen sobre coste del vidrio (%)<input id="quote-margin" type="text" inputmode="decimal" data-price-input value="${esc(p.margin ?? "")}"></label>
+    </div>`;
   }
   function quickSync() {
     const idx = quickGlassIndex(),
@@ -1473,7 +1517,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         <section class="quote-form-section"><h3><span class="quote-step">1</span> Cliente</h3><div class="quote-fields">
           <label>Cliente (opcional)<input id="quick-client" list="quick-quote-clients" maxlength="100" value="${esc(draft.client)}"></label>
           <datalist id="quick-quote-clients">${names.map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist>
-        </div>${customerFields()}</section>
+        </div>${quickClientOptionsHtml()}${customerFields()}</section>
         <section class="quote-form-section"><h3><span class="quote-step">2</span> Medidas y vidrio</h3>
         ${
           provider === "mapfre"
@@ -1487,9 +1531,9 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         <section class="quick-double">${doubleFields(line, provider)}${weightFields(line)}${line.doubleGlazing ? pieceSurchargeFields(line, provider) + surchargeFields() : supplementFields(line, provider)}</section>
         ${edgeFields(line, true)}`
         }</section>
-        <section class="quote-form-section"><h3><span class="quote-step">3</span> Condiciones de cálculo</h3>${minimumAreaFields()}${energyFields()}</section>
+        <section class="quote-form-section"><h3><span class="quote-step">3</span> Condiciones de cálculo</h3>${quickPricingFields()}${minimumAreaFields()}${energyFields()}</section>
         <h3 class="quote-summary-heading">Resumen del presupuesto</h3><div id="quick-result" class="quote-result quick-result">${quickResultHtml()}</div>
-        ${documentFields()}<button type="button" id="quick-to-full" class="quick-upgrade-button">Añadir más partidas o margen · Ir a Completo</button><div class="quote-toolbar"><button type="button" id="quote-cut-sheet">Hoja de corte</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quick-copy">Copiar mensaje</button><button type="button" id="quick-whatsapp">Enviar por WhatsApp</button><button type="button" class="primary" id="quick-save">Guardar como presupuesto</button></div>
+        ${documentFields()}<button type="button" id="quick-to-full" class="quick-upgrade-button">Añadir más partidas · Ir a Completo</button><div class="quote-toolbar"><button type="button" id="quote-cut-sheet">Hoja de corte</button><button type="button" id="quote-pdf">PDF para cliente</button><button type="button" id="quick-copy">Copiar mensaje</button><button type="button" id="quick-whatsapp">Enviar por WhatsApp</button><button type="button" class="primary" id="quick-save">Guardar como presupuesto</button></div>
       </section>${quoteList.showingAwaitingReply() ? savedPanel() : ""}`;
     initMeasures();
     if (quoteList.showingAwaitingReply()) initSavedFilters(quotes());
@@ -1514,12 +1558,51 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     readMinimumArea();
     readSurchargeRules();
     readEnergyFields();
+    const marginInput = document.querySelector("#quote-margin");
+    if (marginInput) {
+      draft.pricing ||= { ...pricing(draft) };
+      if (String(draft.pricing.margin ?? "") !== marginInput.value) {
+        draft.pricing.marginMode = "cost";
+        draft.pricing.marginScope = "glass";
+      }
+      draft.pricing.margin = marginInput.value;
+    }
+    const fixedInput = document.querySelector("#quote-fixed-price");
+    if (fixedInput) {
+      draft.pricing ||= { ...pricing(draft) };
+      draft.pricing.fixedPrice = fixedInput.value;
+    }
     const previousClient = draft.client;
     draft.client = client.value.trim();
     if (previousClient !== draft.client) {
-      delete draft.clientId;
-      draft.clientSource = "quote";
+      const prevMode = pricing(draft).priceMode;
+      const matched = clientOptions().find(
+        (c) => clientNameKey(c.nombre) === clientNameKey(draft.client),
+      );
+      if (matched) {
+        draft.clientId = matched.id || "";
+        delete draft.clientSource;
+      } else {
+        delete draft.clientId;
+        const saveCard = document.querySelector("#quick-save-client")?.checked;
+        draft.clientSource = saveCard ? "quote" : "quick";
+      }
       applyClientProfile();
+      const quickMargin = document.querySelector(
+        ".quick-quote-editor .quote-margin",
+      );
+      if (quickMargin && prevMode !== pricing(draft).priceMode) {
+        quickMargin.outerHTML = quickPricingFields();
+      } else {
+        const nextMargin = document.querySelector("#quote-margin");
+        if (nextMargin) nextMargin.value = pricing(draft).margin ?? "";
+        const nextFixed = document.querySelector("#quote-fixed-price");
+        if (nextFixed) nextFixed.value = pricing(draft).fixedPrice ?? "";
+      }
+      const customerBox = document.querySelector(
+        ".quick-quote-editor .quote-customer",
+      );
+      if (customerBox) customerBox.outerHTML = customerFields();
     }
     if (mapfreRoot) {
       readMapfreFields(mapfreRoot, line);
@@ -1614,38 +1697,68 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
   const phoneForQuote = (q) => normalizePhone(clientData(q).phone);
   let messageTarget = null,
     messageKind = "quote",
+    messageFormat = "pdf",
     messagePdf = null;
-  function openQuoteMessage(q, kind = "quote") {
+  function prepareQuotePdf(q) {
+    const dialog = document.querySelector("#quote-message-dialog");
+    const attachment = dialog.querySelector("#quote-message-attachment");
+    const share = dialog.querySelector("#quote-message-share");
+    const submit = dialog.querySelector('[type="submit"]');
+    const status = attachment.querySelector("[role=status]");
+    share.replaceChildren();
+    try {
+      if (!messagePdf) {
+        const host = document.createElement("section");
+        renderQuoteDocument(host, q);
+        messagePdf = VSQuotePDF.create(host, quotePdfName(q));
+      }
+      status.textContent = `Archivo: ${messagePdf.name}. Pulsa Compartir PDF y elige WhatsApp. Si abres el chat con el número indicado, adjunta el PDF descargado como documento.`;
+      share.append(VSSharePDF(messagePdf, null, status));
+      submit.disabled = false;
+    } catch (error) {
+      status.textContent = "No se pudo preparar el PDF. " + error.message;
+      submit.disabled = true;
+    }
+  }
+  function applyMessageFormat(format) {
+    const dialog = document.querySelector("#quote-message-dialog");
+    const formatGroup = dialog.querySelector("#quote-message-format");
+    const attachment = dialog.querySelector("#quote-message-attachment");
+    const share = dialog.querySelector("#quote-message-share");
+    const submit = dialog.querySelector('[type="submit"]');
+    messageFormat = messageKind === "quote" ? format : "text";
+    const withPdf = messageKind === "quote" && messageFormat === "pdf";
+    formatGroup.hidden = messageKind !== "quote";
+    formatGroup.querySelectorAll("[data-message-format]").forEach((btn) => {
+      btn.setAttribute(
+        "aria-pressed",
+        String(btn.dataset.messageFormat === messageFormat),
+      );
+    });
+    attachment.hidden = !withPdf;
+    submit.textContent = withPdf
+      ? "Descargar PDF y abrir WhatsApp"
+      : "Abrir WhatsApp";
+    submit.classList.toggle("primary", !withPdf);
+    if (withPdf && messageTarget) {
+      prepareQuotePdf(messageTarget);
+    } else {
+      share.replaceChildren();
+      submit.disabled = false;
+    }
+  }
+  function openQuoteMessage(q, kind = "quote", options = {}) {
     if (kind === "quote") {
       const { errors } = VSCalculations.customerQuoteLines(q, details(q));
       if (errors.size) return VSUI.notice(errors.values().next().value);
     }
     messageTarget = q;
     messageKind = kind;
-    const dialog = document.querySelector("#quote-message-dialog");
-    const attachment = dialog.querySelector("#quote-message-attachment");
-    const share = dialog.querySelector("#quote-message-share");
-    const submit = dialog.querySelector('[type="submit"]');
     messagePdf = null;
-    attachment.hidden = kind !== "quote";
-    share.replaceChildren();
-    submit.textContent =
-      kind === "quote" ? "Descargar PDF y abrir WhatsApp" : "Abrir WhatsApp";
-    submit.disabled = false;
-    submit.classList.toggle("primary", kind !== "quote");
-    if (kind === "quote") {
-      const status = attachment.querySelector("[role=status]");
-      try {
-        const host = document.createElement("section");
-        renderQuoteDocument(host, q);
-        messagePdf = VSQuotePDF.create(host, quotePdfName(q));
-        status.textContent = `Archivo: ${messagePdf.name}. Pulsa Compartir PDF y elige WhatsApp. Si abres el chat con el número indicado, adjunta el PDF descargado como documento.`;
-        share.append(VSSharePDF(messagePdf, null, status));
-      } catch (error) {
-        status.textContent = "No se pudo preparar el PDF. " + error.message;
-        submit.disabled = true;
-      }
-    }
+    const dialog = document.querySelector("#quote-message-dialog");
+    const initialFormat =
+      kind === "quote" ? (options.format === "text" ? "text" : "pdf") : "text";
+    applyMessageFormat(initialFormat);
     dialog.querySelector('[name="mensaje"]').value =
       kind === "followup"
         ? `Hola${q.client && q.client !== "Sin cliente" ? " " + q.client : ""}, ¿has podido revisar el presupuesto ${q.id}? Si tienes cualquier duda, estamos a tu disposición.\n\n${config().company?.name || "Vidres Sosa"}`
@@ -3075,7 +3188,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     const hasFilledLine = draft.lines.some(
       (line, index) => !blankGlass(line, index),
     );
-    if (!glassMode() && !draft.client.trim())
+    if (!glassMode() && !aluminumEditorActive() && !draft.client.trim())
       issue(
         root.querySelector("#quote-client"),
         "Escribe el nombre del cliente.",
@@ -3381,16 +3494,84 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       );
     }
   }
+  async function promoteQuickClient(quote) {
+    if (!quote) return false;
+    const name = String(quote.client || "").trim();
+    if (!name || name === "Sin cliente") {
+      VSUI.notice("Escribe un nombre de cliente antes de crear su ficha.");
+      document.querySelector("#quote-client, #quick-client")?.focus();
+      return false;
+    }
+    const clients = VSStorage.read("vidres-clientes-v1", []);
+    const existing = clients.find(
+      (c) => clientNameKey(c.nombre) === clientNameKey(name),
+    );
+    let id = existing?.id || quote.clientId || crypto.randomUUID();
+    if (!existing) {
+      const data = clientData(quote);
+      await VSStorage.write("vidres-clientes-v1", [
+        ...clients,
+        {
+          id,
+          nombre: name,
+          telefono: data.phone || "",
+          direccion: data.address || "",
+          nif: data.taxId || "",
+          email: data.email || "",
+        },
+      ]);
+    }
+    quote.clientId = id;
+    delete quote.clientSource;
+    if (quote.id) {
+      await VSStorage.updateValues((state) => {
+        const list = (state[Q] ??= []);
+        const saved = list.find((item) => item.id === quote.id);
+        if (saved) {
+          saved.clientId = id;
+          delete saved.clientSource;
+        }
+      });
+    }
+    if (draft && (!quote.id || draft.id === quote.id)) {
+      draft.clientId = id;
+      delete draft.clientSource;
+    }
+    sync();
+    VSUI.notice(
+      existing
+        ? `Presupuesto vinculado a la ficha de ${existing.nombre}.`
+        : `Ficha de cliente creada para ${name}.`,
+    );
+    return true;
+  }
+  async function offerClientPromotion(quote, previous) {
+    if (
+      !quote ||
+      quote.status !== "Aceptado" ||
+      previous === "Aceptado" ||
+      quote.clientSource !== "quick" ||
+      !quote.client?.trim() ||
+      quote.client === "Sin cliente"
+    )
+      return;
+    if (await VSUI.confirm(`¿Añadir a ${quote.client} a tu lista de Clientes?`))
+      await promoteQuickClient(quote);
+  }
   async function saveDraft() {
     fromForm();
     if (glassMode()) readQuickForm();
-    if (glassMode() && !draft.client.trim()) draft.client = "Sin cliente";
+    if ((glassMode() || aluminumEditorActive()) && !draft.client.trim()) {
+      draft.client = "Sin cliente";
+      draft.clientSource = "quick";
+    }
     if (!(await valid())) return;
     const task = async () => {
       const list = quotes(),
         old = list.find((q) => q.id === draft.id);
       if (!draft.id) draft.id = await nextId();
       if (
+        draft.clientSource !== "quick" &&
         draft.client.trim() &&
         draft.client !== "Sin cliente" &&
         !VSStorage.read("vidres-clientes-v1", []).some(
@@ -3450,6 +3631,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         else current[index] = copy;
       });
       await offerJobStatus(copy, previous);
+      await offerClientPromotion(copy, previous);
       if (glassMode()) editorMode = "full";
       editorOpen = true;
       sync();
@@ -3602,10 +3784,23 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       } else if (b.id === "quote-quick") {
         if (await discard()) {
           setEditor(fresh());
-          draft.clientSource = "quote";
+          draft.clientSource = "quick";
           editorMode = "glass";
           sync();
         }
+      } else if (b.id === "quick-switch-margin") {
+        readQuickForm();
+        draft.pricing ||= { ...pricing(draft) };
+        draft.pricing.priceMode = "markup";
+        draft.pricing.fixedPrice = "";
+        draft.pricing.marginMode = "cost";
+        draft.pricing.marginScope = "glass";
+        sync();
+        document.querySelector("#quote-margin")?.focus();
+      } else if (b.id === "quote-promote-client") {
+        if (glassMode()) readQuickForm();
+        else fromForm();
+        await promoteQuickClient(draft);
       } else if (
         b.id === "quote-mode-full" ||
         b.id === "quick-to-full" ||
@@ -3633,7 +3828,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       } else if (b.id === "quick-whatsapp") {
         updateQuickResult();
         if (!(await valid(true))) return;
-        openQuoteMessage(draft);
+        openQuoteMessage(draft, "quote", { format: "text" });
       } else if (b.id === "quick-save") {
         await saveDraft();
       } else if (b.id === "quote-energy-refresh") {
@@ -3685,7 +3880,12 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
       } else if (b.id === "quote-save") await saveDraft();
       else if (b.id === "quote-whatsapp") {
         fromForm();
-        if (await valid(true)) openQuoteMessage(draft);
+        if (await valid(true))
+          openQuoteMessage(
+            draft,
+            "quote",
+            aluminumEditorActive() ? { format: "text" } : undefined,
+          );
       } else if (b.dataset.whatsapp) {
         const quote = quotes().find(
           (item) => String(item.id) === b.dataset.whatsapp,
@@ -3920,6 +4120,17 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
         input.disabled = false;
         input.value = "";
       }
+      return;
+    }
+    if (e.target.id === "quick-save-client") {
+      draft.clientSource = e.target.checked ? "quote" : "quick";
+      const note = document.querySelector(
+        ".quick-quote-editor .quote-customer > p.muted",
+      );
+      if (note)
+        note.textContent = e.target.checked
+          ? "Al guardar el presupuesto se creará una ficha de cliente con estos datos."
+          : "Solo para este presupuesto · no crea ficha en Clientes.";
       return;
     }
     if (
@@ -4385,6 +4596,13 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
   document
     .querySelector("#quote-message-cancel")
     .addEventListener("click", () => messageDialog.close());
+  messageDialog
+    .querySelector("#quote-message-format")
+    .addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-message-format]");
+      if (!btn || messageKind !== "quote") return;
+      applyMessageFormat(btn.dataset.messageFormat);
+    });
   messageDialog.addEventListener("close", () => {
     if (messageDialog.open) return;
     messagePdf = null;
@@ -4423,7 +4641,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
           : "Introduce un teléfono válido con prefijo internacional.",
       );
       if (!messageForm.reportValidity()) return;
-      if (messageKind === "quote") {
+      if (messageKind === "quote" && messageFormat === "pdf") {
         if (!messagePdf) return;
         VSDownloadFile(messagePdf);
       }
@@ -4514,5 +4732,6 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     });
     if (draft?.id === id) draft.status = status;
     await offerJobStatus(quote, previous);
+    await offerClientPromotion(quote, previous);
   };
 })();

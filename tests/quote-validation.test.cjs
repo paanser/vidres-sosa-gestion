@@ -73,6 +73,11 @@ test("servidor: conserva datos del cliente, presentación del PDF y logo, y rech
   };
   const validate = (quote) => checked({ [KEYS.presupuestos]: [quote] });
   assert.deepEqual(validate(q)[KEYS.presupuestos][0], q);
+  assert.equal(
+    validate({ ...q, clientSource: "quick" })[KEYS.presupuestos][0]
+      .clientSource,
+    "quick",
+  );
   for (const patch of [
     { clientSource: "otro" },
     { clientData: [] },

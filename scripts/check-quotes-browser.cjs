@@ -1096,14 +1096,32 @@ module.exports = async function checkQuotes(page, context, root) {
     await page.locator(".quick-hidden-notice").textContent(),
     /1 vidrio adicional.*1 partida sin vidrio/,
   );
-  assert.match(
+  assert.doesNotMatch(
     await page.locator(".quick-hidden-notice").textContent(),
     /margen 25 %/,
   );
+  assert.equal(await page.locator("#quote-margin").isVisible(), true);
+  assert.equal(await page.locator("#quote-margin").inputValue(), "25");
   assert.equal(
     await page.locator("#quick-result .quote-grand-total").textContent(),
     fullTotalText,
   );
+  // Margen editable en vivo en Rápido (móvil 390px y escritorio 1280px).
+  await set("#quote-margin", "35");
+  const withMargin35 = await page
+    .locator("#quick-result .quote-grand-total")
+    .textContent();
+  assert.notEqual(withMargin35, fullTotalText);
+  await page.setViewportSize({ width: 1280, height: 844 });
+  assert.equal(await page.locator("#quote-margin").isVisible(), true);
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    true,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await set("#quote-margin", "25");
   assert.match(
     await page.locator("#quick-result").textContent(),
     /Margen sobre materiales \(\+25,01 %\)8,71[\s\S]*Mano de obra y conceptos adicionales40,00/,
@@ -1206,6 +1224,71 @@ module.exports = async function checkQuotes(page, context, root) {
     await page.evaluate(() => document.activeElement?.id),
     "quote-fixed-price",
   );
+
+  // 5b. Presupuesto rápido sin crear ficha de cliente + WhatsApp solo texto por defecto + promoción manual.
+  await page.locator("#quote-close").click();
+  const discardBtn = page.locator("#vs-question [data-question-accept]");
+  if (await discardBtn.isVisible()) await discardBtn.click();
+  const clientsBeforeQuick = await page.evaluate(
+    () => VSStorage.read("vidres-clientes-v1", []).length,
+  );
+  await page.locator("#quote-quick").click();
+  await page.locator("#quick-client").waitFor();
+  assert.equal(await page.locator("#quick-save-client").isChecked(), false);
+  await set("#quick-client", "Sra. balcón sin ficha");
+  await page.locator(".quick-quote-editor .quote-customer summary").click();
+  await set('[data-quote-client="phone"]', "699887766");
+  await set("#quick-w", "1.000");
+  await set("#quick-h", "1.000");
+  await selectBySearch(page, "#quick-glass", quickTariffId);
+  await page.locator("#quick-whatsapp").click();
+  assert.equal(
+    await page
+      .locator('[data-message-format="text"]')
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await page.locator("#quote-message-attachment").isHidden(),
+    true,
+  );
+  assert.equal(
+    await page.locator('#quote-message-form [type="submit"]').textContent(),
+    "Abrir WhatsApp",
+  );
+  await page.locator("#quote-message-cancel").click();
+  await page.locator("#quick-save").click();
+  await page.locator("#quote-promote-client").waitFor();
+  assert.equal(
+    await page.evaluate(() => VSStorage.read("vidres-clientes-v1", []).length),
+    clientsBeforeQuick,
+  );
+  const quickSavedId = await page.evaluate(
+    () =>
+      VSStorage.read("vs-quote-prototype-v1", []).find(
+        (q) => q.client === "Sra. balcón sin ficha",
+      )?.id,
+  );
+  assert.ok(quickSavedId);
+  await page.locator("#quote-promote-client").click();
+  await page.locator("#quote-promote-client").waitFor({ state: "detached" });
+  assert.equal(
+    await page.evaluate(() => VSStorage.read("vidres-clientes-v1", []).length),
+    clientsBeforeQuick + 1,
+  );
+  await page.evaluate(async (id) => {
+    await VSStorage.write(
+      "vs-quote-prototype-v1",
+      VSStorage.read("vs-quote-prototype-v1", []).filter((q) => q.id !== id),
+    );
+    await VSStorage.write(
+      "vidres-clientes-v1",
+      VSStorage.read("vidres-clientes-v1", []).filter(
+        (c) => c.nombre !== "Sra. balcón sin ficha",
+      ),
+    );
+  }, quickSavedId);
+  await page.locator("#quote-close").click();
 
   // 6. Control Glass 2026 separado de Reuglass en Consultor, Ajustes y Presupuestos (Rápido y Completo).
   await page.evaluate(() => window.vidresNavigate("consultor"));

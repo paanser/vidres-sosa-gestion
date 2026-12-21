@@ -101,8 +101,64 @@ module.exports = async (page) => {
     await page.locator('#quote-message-form [name="telefono"]').inputValue(),
     "",
   );
+  // Cambio a Solo texto: oculta adjunto, no descarga PDF y abre WhatsApp directo.
+  await page.locator('[data-message-format="text"]').click();
+  assert.equal(
+    await page
+      .locator('[data-message-format="text"]')
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await page.locator("#quote-message-attachment").isHidden(),
+    true,
+  );
+  assert.equal(
+    await page.locator('#quote-message-form [type="submit"]').textContent(),
+    "Abrir WhatsApp",
+  );
+  await page.evaluate(() => {
+    window.__waTextOpened = [];
+    window.__origOpen2 = window.open;
+    window.__origConfirm2 = window.confirm;
+    window.open = (url) => window.__waTextOpened.push(url);
+    window.confirm = () => false;
+  });
+  let unexpectedDownload = false;
+  const onDownload = () => {
+    unexpectedDownload = true;
+  };
+  page.on("download", onDownload);
+  await page.locator('#quote-message-form [type="submit"]').click();
+  page.off("download", onDownload);
+  assert.equal(unexpectedDownload, false);
+  assert.match(
+    await page.evaluate(() => window.__waTextOpened[0]),
+    /^https:\/\/wa\.me\/34612345678\?text=/,
+  );
+  await page.evaluate(() => {
+    window.open = window.__origOpen2;
+    window.confirm = window.__origConfirm2;
+    delete window.__waTextOpened;
+    vidresQuoteWhatsApp("HITO-Q");
+  });
+  await page.locator('[data-message-format="text"]').click();
+  assert.equal(
+    await page.locator("#quote-message-attachment").isHidden(),
+    true,
+  );
+  await page.locator('[data-message-format="pdf"]').click();
+  assert.equal(
+    await page.locator("#quote-message-attachment").isHidden(),
+    false,
+  );
+  assert.equal(
+    await page.locator('#quote-message-form [type="submit"]').textContent(),
+    "Descargar PDF y abrir WhatsApp",
+  );
   await page.locator("#quote-message-cancel").click();
   await page.evaluate(() => vidresQuoteFollowupWhatsApp("HITO-Q"));
+  assert.equal(await page.locator("#quote-message-format").isHidden(), true);
   assert.equal(
     await page.locator('#quote-message-form [type="submit"]').textContent(),
     "Abrir WhatsApp",
@@ -113,6 +169,6 @@ module.exports = async (page) => {
   );
   await page.locator("#quote-message-cancel").click();
   console.log(
-    "PASS WhatsApp: PDF del cliente como adjunto o descarga y seguimiento por texto",
+    "PASS WhatsApp: solo texto sin PDF, PDF del cliente como adjunto o descarga y seguimiento por texto",
   );
 };

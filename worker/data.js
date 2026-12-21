@@ -402,7 +402,7 @@ export function checked(values) {
       !["included", "separate"].includes(q.materialExtraMode)
     )
       fail(400, "Presentación del material no válida");
-    if (q.clientSource != null && q.clientSource !== "quote")
+    if (q.clientSource != null && !["quote", "quick"].includes(q.clientSource))
       fail(400, "Origen de cliente no válido");
     if (q.clientData != null) {
       if (!object(q.clientData)) fail(400, "Datos de cliente no válidos");

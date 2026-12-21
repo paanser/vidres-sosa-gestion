@@ -767,6 +767,20 @@
       <form id="quote-message-form">
         <h2 id="quote-message-title">Mensaje de WhatsApp</h2>
         <p class="muted">Puedes corregir el texto antes de enviarlo.</p>
+        <div
+          id="quote-message-format"
+          class="quote-message-format"
+          role="group"
+          aria-label="Formato de envío"
+          hidden
+        >
+          <button type="button" data-message-format="text" aria-pressed="false">
+            Solo texto
+          </button>
+          <button type="button" data-message-format="pdf" aria-pressed="true">
+            Texto + PDF
+          </button>
+        </div>
         <label
           >¿A qué número quieres enviarlo?<select name="destinatario">
             <option value="card">Número de la ficha</option>
@@ -1395,8 +1409,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261221-corte-origen"></script>
-    <script src="pwa.js?v=20261221-corte-origen"></script>
-    <script src="loader.js?v=20261221-corte-origen"></script>
+    <script src="auth.js?v=20261221-rapido-whatsapp"></script>
+    <script src="pwa.js?v=20261221-rapido-whatsapp"></script>
+    <script src="loader.js?v=20261221-rapido-whatsapp"></script>
   </body>
 </html>

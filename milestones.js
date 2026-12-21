@@ -75,6 +75,7 @@
       record.id,
       record.cliente,
       record.client,
+      record.clientData?.phone,
       query && VSUtils.jobReference(source(record, kind).record),
       date,
       date.slice(0, 10).split("-").reverse().join("/"),

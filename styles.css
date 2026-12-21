@@ -2727,6 +2727,27 @@ textarea:focus {
   min-height: 18rem;
   font-size: 1rem;
 }
+.quote-message-format {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 8px;
+}
+.quote-message-format[hidden] {
+  display: none;
+}
+.quote-message-format button {
+  min-height: 44px;
+  font-weight: 650;
+  border: 1px solid var(--vs-border-strong);
+  background: var(--vs-surface-subtle);
+  color: var(--vs-green);
+}
+.quote-message-format button[aria-pressed="true"] {
+  background: var(--vs-green);
+  border-color: var(--vs-green);
+  color: #fff;
+}
 .followup-list {
   display: grid;
   gap: 0.75rem;
@@ -6700,16 +6721,84 @@ dialog.home-personalization {
 .quick-quote-editor .quote-edge-panel label {
   line-height: 1.25;
 }
-.quote-editor .quote-margin {
+.quote-editor .quote-margin,
+.quick-quote-editor .quote-margin {
   gap: var(--vs-space-20);
   padding: var(--vs-space-20);
   background: var(--vs-surface-subtle);
 }
-.quote-editor .quote-margin label {
+.quote-editor .quote-margin label,
+.quick-quote-editor .quote-margin label {
   color: var(--quote-accent);
   font-weight: 750;
 }
+.quick-quote-editor .quote-margin input {
+  min-height: 48px;
+  font-size: max(16px, 1em);
+}
+.quote-inline-link {
+  justify-self: start;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--vs-border-strong);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface);
+  color: var(--vs-green);
+  font-weight: 650;
+}
+.quote-quick-client-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+.quote-quick-client-note {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--vs-muted);
+}
+.quote-save-client-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.quote-promote-client-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--vs-border-strong);
+  border-radius: var(--vs-radius-8);
+  background: var(--vs-surface-subtle);
+}
+.quote-promote-client-bar p {
+  margin: 0;
+  color: var(--vs-muted);
+}
+.quote-promote-client-bar button {
+  min-height: 44px;
+}
+.quote-no-card-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--vs-border);
+  background: var(--vs-surface-subtle);
+  color: var(--vs-muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  vertical-align: middle;
+}
 .quote-editor .quote-margin p,
+.quick-quote-editor .quote-margin p,
 .quote-editor .quote-energy p,
 .quick-quote-editor .quote-energy p {
   color: var(--vs-aux-text);

@@ -24,6 +24,7 @@ class NoRedirect(http.HTTPRedirectHandler):
 
 
 client = http.build_opener(http.ProxyHandler({}), NoRedirect())
+client.addheaders = [("User-Agent", "VidresSosaVoz/1.0")]
 
 
 def post(url, body, local=False):
@@ -108,6 +109,6 @@ if __name__ == "__main__":
             post(HOST + job["id"] + "/result", result)
             del job, result
         except Exception as error:
-            state.write_text("Sin conexión " + type(error).__name__, encoding="utf-8")
+            state.write_text("Sin conexión " + type(error).__name__ + " " + str(getattr(error, "code", "")), encoding="utf-8")
             last = 0
             time.sleep(15)

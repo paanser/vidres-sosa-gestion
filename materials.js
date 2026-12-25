@@ -638,6 +638,7 @@
             <input id="supplier-search" aria-label="Buscar proveedor" type="search" placeholder="Buscar proveedor…" autocomplete="off">
           </div>
           <div class="supplier-catalog-actions">
+            <button type="button" data-go="stock">Stock y retales</button>
             <button type="button" id="material-all">Todos los materiales</button>
             <button type="button" class="primary" id="material-new-supplier">Nuevo proveedor</button>
           </div>

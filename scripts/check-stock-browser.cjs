@@ -6,6 +6,24 @@ if (require.main === module) {
 module.exports = async (page) => {
   page.setDefaultTimeout(6000);
   const el = (s) => page.locator(s);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await el('#nav [data-page="proveedores"]').click();
+    const stock = el('#supplier-directory [data-go="stock"]');
+    await stock.waitFor();
+    assert.equal(await stock.innerText(), "Stock y retales");
+    const box = await stock.boundingBox();
+    assert.ok(
+      box.x >= 0 && box.x + box.width <= width && box.y + box.height <= 844,
+    );
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await stock.click();
+    await el("#stock-new").waitFor();
+  }
   await page.evaluate(() => vidresNavigate("presupuestos"));
   await el('[data-go="stock"]').first().click();
   await el("#stock-new").click();

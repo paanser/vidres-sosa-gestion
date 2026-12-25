@@ -218,7 +218,7 @@ export default {
             minuteLimit,
             now + 120000,
           ],
-          ["ai-month:" + month, 500, now + 3456000000],
+          ["ai-month:" + month, 2000, now + 3456000000],
         ];
         // A failed quota reservation rolls back the entire transaction, before calling OpenAI.
         await atomic(

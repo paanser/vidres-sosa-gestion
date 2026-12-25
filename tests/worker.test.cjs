@@ -2625,6 +2625,21 @@ test("voz cloud: permisos, bytes, contexto mínimo, salida MP3 y cuota", async (
     assert.equal(r.headers.get("content-type"), "audio/mpeg");
     assert.equal(await r.text(), "ID3");
     assert.equal(calls, 9);
+    const db = env.DB.db;
+    const monthly = () =>
+      db.prepare("SELECT count FROM quotas WHERE key LIKE 'ai-month:%'").get()
+        .count;
+    assert.equal(monthly(), 9);
+    db.exec("UPDATE quotas SET count=1999 WHERE key LIKE 'ai-month:%'");
+    const speak = (token) =>
+      worker.fetch(
+        req("/ai/speak", "POST", { text: "Revisa el parte." }, token),
+        env,
+      );
+    assert.equal((await speak(e.token)).status, 200);
+    assert.equal((await speak(a.token)).status, 429);
+    assert.equal(monthly(), 2000);
+    assert.equal(calls, 10);
   } finally {
     global.fetch = old;
   }

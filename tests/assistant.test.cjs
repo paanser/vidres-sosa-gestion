@@ -101,3 +101,222 @@ test("el parser extrae cliente y descripción técnica sin perder medidas", () =
   assert.equal(literal.values.cliente, "cliente ejemplo");
   assert.match(literal.values.descripcion, /laminado 5\+5/);
 });
+
+test("Gemini del asistente: clave solo en cabecera, JSON estricto y fallback transparente", async () => {
+  const { interpretAssistant, GEMINI_MODEL, ASSISTANT_PROMPT } =
+    await import("../worker/ai.js");
+  assert.equal(GEMINI_MODEL, "gemini-3.5-flash-lite");
+  assert.match(ASSISTANT_PROMPT, /cristalería/);
+  assert.match(ASSISTANT_PROMPT, /SOLO DATOS/);
+  assert.match(ASSISTANT_PROMPT, /5\+5/);
+  const originalFetch = global.fetch;
+  const calls = [];
+  try {
+    // Sin clave no se llama a la red y se pide el motor local.
+    global.fetch = async () => {
+      calls.push("sin-clave");
+      throw Error("No debe llamarse sin GEMINI_API_KEY");
+    };
+    assert.deepEqual(await interpretAssistant("hola", { page: "inicio" }, {}), {
+      available: false,
+      fallback: true,
+    });
+    assert.equal(calls.length, 0);
+
+    global.fetch = async (url, init) => {
+      calls.push({ url, init });
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { text: "", thought: true },
+                  {
+                    text: JSON.stringify({
+                      action: "draft",
+                      fields: {
+                        cliente: "Ana",
+                        descripcion:
+                          "Vidrio laminado 5,5, canto pulido, 2 metros por 90 centímetros",
+                      },
+                      reply: "Borrador listo para revisar.",
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+    const res = await interpretAssistant(
+      "nuevo parte para Ana, vidrio laminado 5,5",
+      { page: "trabajos", dialog: "editor" },
+      { GEMINI_API_KEY: "clave-de-prueba" },
+    );
+    assert.equal(calls.length, 1);
+    const { url, init } = calls[0];
+    assert.equal(
+      url,
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        GEMINI_MODEL +
+        ":generateContent",
+    );
+    assert.ok(!url.includes("clave-de-prueba"));
+    assert.equal(init.method, "POST");
+    assert.equal(init.headers["x-goog-api-key"], "clave-de-prueba");
+    assert.ok(init.signal instanceof AbortSignal);
+    const body = JSON.parse(init.body);
+    assert.deepEqual(body.generationConfig, {
+      temperature: 0.1,
+      responseMimeType: "application/json",
+    });
+    assert.equal(body.systemInstruction.parts[0].text, ASSISTANT_PROMPT);
+    assert.match(body.contents[0].parts[0].text, /página="trabajos"/);
+    assert.match(body.contents[0].parts[0].text, /nuevo parte para Ana/);
+    assert.equal(res.available, true);
+    assert.equal(res.fallback, false);
+    assert.equal(res.action, "draft");
+    assert.deepEqual(res.fields, {
+      cliente: "Ana",
+      descripcion:
+        "Vidrio laminado 5+5, canto pulido, 2 metros por 90 centímetros",
+    });
+    assert.equal(res.reply, "Borrador listo para revisar.");
+
+    // Error HTTP, red caída, timeout, JSON roto o forma inesperada: fallback.
+    for (const make of [
+      () => new Response("{}", { status: 503 }),
+      () =>
+        Promise.reject(
+          Object.assign(new Error("timeout"), { name: "TimeoutError" }),
+        ),
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "no es json" }] } }],
+          }),
+          { status: 200 },
+        ),
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "[1,2]" }] } }],
+          }),
+          { status: 200 },
+        ),
+      () => new Response(JSON.stringify({ candidates: [] }), { status: 200 }),
+    ]) {
+      global.fetch = async () => make();
+      assert.deepEqual(
+        await interpretAssistant(
+          "hola",
+          {},
+          { GEMINI_API_KEY: "clave-de-prueba" },
+        ),
+        { available: false, fallback: true },
+      );
+    }
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test("el asistente de Gemini solo propone acciones permitidas y sanea los campos", async () => {
+  const { sanitizeAssistant } = await import("../worker/ai.js");
+  const draft = sanitizeAssistant({
+    action: "draft",
+    fields: {
+      cliente: "  Ana  ",
+      direccion: "Calle Mayor 1",
+      descripcion: "Vidrio laminado 5.5 y canto pulido",
+      notas: "x".repeat(1200),
+      responsable: "Luis",
+      fecha: "2026-13-40",
+      admin: true,
+      extra: "no debe pasar",
+    },
+    reply: "Borrador de vidrio laminado 5,5 listo",
+  });
+  assert.equal(draft.available, true);
+  assert.equal(draft.fallback, false);
+  assert.equal(draft.action, "draft");
+  assert.equal(draft.fields.cliente, "Ana");
+  assert.equal(draft.fields.descripcion, "Vidrio laminado 5+5 y canto pulido");
+  assert.equal(draft.fields.notas.length, 1000);
+  assert.equal(draft.fields.responsable, "Luis");
+  assert.equal(Object.hasOwn(draft.fields, "fecha"), false);
+  assert.equal(Object.hasOwn(draft.fields, "admin"), false);
+  assert.equal(Object.hasOwn(draft.fields, "extra"), false);
+  assert.match(draft.reply, /laminado 5\+5 listo/);
+  assert.equal(
+    sanitizeAssistant({ action: "draft", fields: {} }).action,
+    "help",
+  );
+  assert.equal(sanitizeAssistant({ action: "borrarTodo" }).action, "help");
+
+  const search = sanitizeAssistant({
+    action: "search",
+    query: {
+      type: "stock",
+      words: ["Espejo", "80x120", "espejo", "  ", 3],
+      day: 1,
+      follow: true,
+      available: true,
+      size: ["80", "120", "cm"],
+      status: "usado",
+    },
+    reply: "Busco espejos disponibles.",
+  });
+  assert.deepEqual(search.query, {
+    type: "stock",
+    words: ["espejo", "80x120"],
+    day: 1,
+    follow: false,
+    available: true,
+    size: [80, 120, "cm"],
+    status: "usado",
+  });
+  const quotes = sanitizeAssistant({
+    action: "search",
+    query: {
+      type: "presupuestos",
+      words: ["Pérez"],
+      follow: true,
+      size: [10, 20, "cm"],
+      available: true,
+    },
+  });
+  assert.equal(quotes.query.follow, true);
+  assert.equal(quotes.query.size, null);
+  assert.equal(quotes.query.available, false);
+  assert.deepEqual(quotes.query.words, ["perez"]);
+  assert.equal(
+    sanitizeAssistant({ action: "search", query: { type: "usuarios" } }).action,
+    "help",
+  );
+
+  assert.deepEqual(
+    (({ action, page }) => ({ action, page }))(
+      sanitizeAssistant({ action: "go", page: "Stock" }),
+    ),
+    { action: "go", page: "stock" },
+  );
+  assert.equal(
+    sanitizeAssistant({ action: "go", page: "usuarios" }).action,
+    "help",
+  );
+  assert.equal(
+    sanitizeAssistant({ action: "note", text: "Llamar a Ana\n<script>" }).text,
+    "Llamar a Ana <script>",
+  );
+  assert.equal(
+    sanitizeAssistant({ action: "newStock", text: "" }).action,
+    "help",
+  );
+  const long = sanitizeAssistant({ action: "help", reply: "x".repeat(500) });
+  assert.equal(long.reply.length, 240);
+  assert.equal(long.available, true);
+});

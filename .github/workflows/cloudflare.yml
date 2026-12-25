@@ -28,6 +28,7 @@ jobs:
       FACTURADIRECTA_CLASSIC_ENABLED: "false"
       ADMIN_INITIAL_PASSWORD: ${{ secrets.ADMIN_INITIAL_PASSWORD }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       WRANGLER_SEND_METRICS: "false"
       CI: "true"
     steps:

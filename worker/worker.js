@@ -12,7 +12,7 @@ import {
 } from "./data.js";
 import { D1Files } from "./d1-files.js";
 import { maintenance } from "./maintenance.js";
-import { readMeasurePhoto, readStockPhoto } from "./ai.js";
+import { interpretAssistant, readMeasurePhoto, readStockPhoto } from "./ai.js";
 import { facturadirectaRoute } from "./facturadirecta.js";
 import { notificationsRoute, notifyJobs, sendNotice } from "./notifications.js";
 export default {
@@ -298,6 +298,32 @@ export default {
         }
         await reserveAiQuota("ai-vision-minute:", 6);
         return json(await readMeasurePhoto(image, note, env));
+      }
+      if (path === "/ai/assistant") {
+        if (req.method !== "POST") fail(405, "Método no permitido");
+        const b = await readJSON(req, 8192);
+        const text = typeof b?.text === "string" ? b.text.trim() : "";
+        if (!text || text.length > 1000) fail(400, "Consulta no válida");
+        const rawContext =
+          b?.context &&
+          typeof b.context === "object" &&
+          !Array.isArray(b.context)
+            ? b.context
+            : {};
+        const context = {
+          page:
+            typeof rawContext.page === "string"
+              ? rawContext.page.trim().toLowerCase().slice(0, 40)
+              : "",
+          dialog:
+            typeof rawContext.dialog === "string"
+              ? rawContext.dialog.trim().toLowerCase().slice(0, 60)
+              : "",
+        };
+        // Sin clave de Gemini no se gasta cuota: el navegador usa su motor local.
+        if (env.GEMINI_API_KEY)
+          await reserveAiQuota("ai-assistant-minute:", 12);
+        return json(await interpretAssistant(text, context, env));
       }
       return json({ error: "Ruta o método no permitido" }, 404);
     } catch (error) {

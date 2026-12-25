@@ -179,6 +179,8 @@ async function main() {
     );
   if (!secretNames.has("OPENAI_API_KEY") && process.env.OPENAI_API_KEY)
     await putSecret("OPENAI_API_KEY", process.env.OPENAI_API_KEY);
+  if (!secretNames.has("GEMINI_API_KEY") && process.env.GEMINI_API_KEY)
+    await putSecret("GEMINI_API_KEY", process.env.GEMINI_API_KEY);
   say(
     "Secretos necesarios configurados sin mostrar sus valores; secretos existentes conservados.",
   );
@@ -190,9 +192,12 @@ async function main() {
     "/admin/users",
     "/ai/interpretar",
     "/ai/leer-medidas",
+    "/ai/assistant",
   ]) {
     const isAiPost =
-      route === "/ai/interpretar" || route === "/ai/leer-medidas";
+      route === "/ai/interpretar" ||
+      route === "/ai/leer-medidas" ||
+      route === "/ai/assistant";
     const response = await fetch(endpoint + route, {
       method: isAiPost ? "POST" : "GET",
       redirect: "error",
@@ -200,7 +205,7 @@ async function main() {
         ...origin,
         ...(isAiPost ? { "Content-Type": "application/json" } : {}),
       },
-      ...(route === "/ai/interpretar"
+      ...(route === "/ai/interpretar" || route === "/ai/assistant"
         ? { body: JSON.stringify({ text: "Parte ficticio de comprobación" }) }
         : route === "/ai/leer-medidas"
           ? {

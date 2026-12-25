@@ -8,6 +8,9 @@ on:
       - scripts/check-browser.cjs
       - scripts/check-assistant-browser.cjs
       - scripts/check-voice-browser.cjs
+      - assistant.js
+      - assistant-engine.js
+      - voice.js
       - scripts/check-quotes-browser.cjs
       - scripts/check-aluminum-browser.cjs
       - scripts/check-job-sheet-browser.cjs
@@ -59,6 +62,9 @@ on:
       - scripts/check-browser.cjs
       - scripts/check-assistant-browser.cjs
       - scripts/check-voice-browser.cjs
+      - assistant.js
+      - assistant-engine.js
+      - voice.js
       - scripts/check-quotes-browser.cjs
       - scripts/check-aluminum-browser.cjs
       - scripts/check-job-sheet-browser.cjs

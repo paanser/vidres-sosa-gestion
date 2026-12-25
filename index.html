@@ -221,44 +221,138 @@
         </p>
       </div>
     </section>
-    <dialog id="vs-assistant-dialog" aria-label="Asistente de Vidres Sosa">
-      <header>
-        <div>
-          <small id="vsa-context"></small>
-          <h2>Asistente de voz</h2>
+    <dialog
+      id="vs-assistant-dialog"
+      aria-label="Asistente de Vidres Sosa"
+      data-state="idle"
+    >
+      <div class="vsa-shell">
+        <div class="vsa-aurora" aria-hidden="true">
+          <span></span><span></span><span></span>
         </div>
-        <button type="button" id="vsa-close">Cerrar</button>
-      </header>
-      <div class="vsa-bar">
-        <button type="button" id="vsa-live">Modo conversación</button
-        ><button type="button" id="vsa-sound">Silenciar</button
-        ><button type="button" id="vsa-stop-speech">Parar voz</button>
+        <header class="vsa-head">
+          <div class="vsa-brand">
+            <span class="vsa-branddot" aria-hidden="true"></span>
+            <div>
+              <h2 id="vsa-title">¿En qué te ayudo?</h2>
+              <small id="vsa-context">Asistente · Vidres Sosa</small>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="vsa-close"
+            aria-label="Cerrar asistente"
+            title="Cerrar (Esc)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </header>
+        <div class="vsa-stage">
+          <div class="vsa-orbwrap" aria-hidden="true">
+            <span class="vsa-halo"></span>
+            <span class="vsa-ring"></span>
+            <div id="vsa-orb"><span class="vsa-core"></span></div>
+          </div>
+          <span id="vsa-state" class="vsa-state">Listo</span>
+          <p id="vsa-heard" class="vsa-heard" hidden></p>
+          <p id="vsa-out" class="vsa-out" role="status" aria-live="polite"></p>
+          <div
+            id="vsa-actions"
+            class="vsa-actions"
+            role="group"
+            aria-label="Acciones sugeridas"
+          ></div>
+        </div>
+        <div id="vsa-textrow" class="vsa-textrow" hidden>
+          <textarea
+            rows="2"
+            maxlength="2000"
+            id="vsa-text"
+            placeholder="Escribe lo que necesitas…"
+            aria-label="Escribe tu consulta"
+          ></textarea>
+          <button
+            type="button"
+            id="vsa-send"
+            aria-label="Enviar consulta"
+            title="Enviar"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12h13M13 6l6 6-6 6" />
+            </svg>
+          </button>
+        </div>
+        <div class="vsa-dock" role="group" aria-label="Controles del asistente">
+          <button
+            type="button"
+            id="vsa-keyboard"
+            class="vsa-dockbtn"
+            aria-label="Escribir consulta"
+            aria-expanded="false"
+            aria-controls="vsa-textrow"
+            title="Escribir"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="6" width="18" height="12" rx="3" />
+              <path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            id="vsa-mic"
+            class="vsa-mic"
+            aria-label="Hablar con el asistente"
+            aria-pressed="false"
+            title="Hablar"
+          >
+            <svg class="vsa-ic-mic" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" />
+            </svg>
+            <svg class="vsa-ic-stop" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="7" y="7" width="10" height="10" rx="2.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            id="vsa-sound"
+            class="vsa-dockbtn"
+            aria-label="Silenciar voz"
+            aria-pressed="true"
+            title="Silenciar voz"
+          >
+            <svg class="vsa-ic-on" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" />
+              <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" />
+            </svg>
+            <svg class="vsa-ic-off" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" />
+              <path d="M16 9.5l5 5M21 9.5l-5 5" />
+            </svg>
+          </button>
+        </div>
+        <button
+          type="button"
+          id="vsa-whisper"
+          class="vsa-sr"
+          tabindex="-1"
+          aria-hidden="true"
+        >
+          Dictado
+        </button>
+        <button
+          type="button"
+          id="vsa-stop"
+          class="vsa-sr"
+          tabindex="-1"
+          aria-hidden="true"
+          disabled
+        >
+          Detener dictado
+        </button>
       </div>
-      <button
-        type="button"
-        id="vsa-orb"
-        aria-label="Hablar con el asistente"
-      ></button>
-      <p id="vsa-heard"></p>
-      <p id="vsa-out" role="status"></p>
-      <div id="vsa-actions" class="vsa-bar"></div>
-      <label
-        >Tu consulta<textarea
-          rows="2"
-          maxlength="2000"
-          id="vsa-text"
-          placeholder="Escribe o pulsa Hablar"
-        ></textarea>
-      </label>
-      <div class="vsa-bar">
-        <button type="button" id="vsa-mic" class="primary">Hablar</button
-        ><button type="button" id="vsa-stop" disabled>Detener</button
-        ><button type="button" id="vsa-send">Consultar</button>
-      </div>
-      <small
-        >Hasta 20 s de audio vía Cloudflare. Transcripción en la empresa. La
-        lectura requiere una voz local en español.</small
-      >
     </dialog>
     <div class="layout" hidden inert>
       <aside>
@@ -1460,8 +1554,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261225-voz-mejorada"></script>
-    <script src="pwa.js?v=20261225-voz-mejorada"></script>
-    <script src="loader.js?v=20261225-voz-mejorada"></script>
+    <script src="auth.js?v=20261225-gemini-live"></script>
+    <script src="pwa.js?v=20261225-gemini-live"></script>
+    <script src="loader.js?v=20261225-gemini-live"></script>
   </body>
 </html>

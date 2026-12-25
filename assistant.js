@@ -6,76 +6,200 @@
     out = $("#vsa-out"),
     actions = $("#vsa-actions"),
     mic = $("#vsa-mic"),
+    whisperBtn = $("#vsa-whisper"),
+    stopBtn = $("#vsa-stop"),
     send = $("#vsa-send"),
     synth = window.speechSynthesis,
     toggle = $("#vsa-sound"),
-    liveBtn = $("#vsa-live"),
-    orb = $("#vsa-orb"),
-    heard = $("#vsa-heard");
+    keyboard = $("#vsa-keyboard"),
+    textrow = $("#vsa-textrow"),
+    heard = $("#vsa-heard"),
+    stateEl = $("#vsa-state");
   const allowed = () =>
     ["empleado", "administrador"].includes(VSAuth.user?.rol) &&
     !VSAuth.user.cambioObligatorio &&
-    !$(".layout").hidden;
-  let liveOn = false,
-    idles = 0,
+    !$(".layout").hidden &&
+    !$(".layout").inert;
+  const PAGES = {
+    inicio: "Inicio",
+    trabajos: "Trabajos",
+    calendario: "Calendario",
+    clientes: "Clientes",
+    presupuestos: "Presupuestos",
+    proveedores: "Proveedores",
+    mediciones: "Mediciones",
+    stock: "Stock",
+  };
+  const ROUTES = [
+    "inicio",
+    "trabajos",
+    "calendario",
+    "stock",
+    "clientes",
+    "presupuestos",
+    "proveedores",
+    "mediciones",
+  ];
+  const SEARCH_TYPES = [
+    "trabajos",
+    "clientes",
+    "notas",
+    "pedidosProveedores",
+    "presupuestos",
+    "stock",
+  ];
+  const JOB_KEYS = [
+    "cliente",
+    "direccion",
+    "descripcion",
+    "notas",
+    "responsable",
+    "fecha",
+  ];
+  const STATE_LABELS = {
+    idle: "Listo",
+    listening: "Escuchando",
+    thinking: "Pensando",
+    speaking: "Hablando",
+  };
+  const GREETING =
+    "¿Qué necesitas? Prueba «trabajos de hoy», «stock espejo» o «abre un parte para Ana».";
+  const DEFAULT_HELP =
+    "Puedes pedirme «trabajos de mañana», «busca cliente García», «presupuestos», «pedidos», «notas» o «stock espejo». Para crear, di «abrir un parte de trabajo para Ana, cambiar vidrio», «nota llamar a Ana» o «nuevo retal de espejo».";
+  const DEFAULT_HELP_SPOKEN =
+    "Puedo consultar datos y preparar partes, notas y fichas de stock.";
+
+  let state = "idle",
     tok = 0,
     seq = 0,
     context,
     sound = true,
     owner;
-  const setState = (s) => (panel.dataset.state = s);
+  // Dictado: "speech" (Web Speech API) o "whisper" (VSRecorder local).
+  let recMode = "none",
+    recognition = null,
+    recFinal = "",
+    recInterim = "",
+    speechStopping = false,
+    recTimer = 0;
+
+  const STATE_ICONS = (s) =>
+    s === "listening"
+      ? "Detener escucha"
+      : s === "thinking"
+        ? "Pensando"
+        : "Hablar con el asistente";
+  function setState(next) {
+    state = next;
+    panel.dataset.state = next;
+    if (stateEl) stateEl.textContent = STATE_LABELS[next] || "Listo";
+    mic.setAttribute("aria-pressed", next === "listening" ? "true" : "false");
+    mic.setAttribute("aria-label", STATE_ICONS(next));
+    mic.title = next === "listening" ? "Detener escucha" : "Hablar";
+    if (next !== "listening") setLevel(0);
+  }
+  function setLevel(value) {
+    panel.style.setProperty(
+      "--vsa-level",
+      Math.max(0, Math.min(1, value)).toFixed(3),
+    );
+  }
+
+  // Medidor opcional: hace que el orbe respire con la voz mientras escucha.
+  let meterStream = null,
+    meterCtx = null,
+    meterRaf = 0;
+  function stopMeter() {
+    if (meterRaf) cancelAnimationFrame(meterRaf);
+    meterRaf = 0;
+    if (meterStream) meterStream.getTracks().forEach((t) => t.stop());
+    meterStream = null;
+    if (meterCtx) meterCtx.close?.().catch(() => {});
+    meterCtx = null;
+  }
+  async function startMeter() {
+    if (!navigator.mediaDevices?.getUserMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      if (recMode !== "speech" || !recognition) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      meterStream = stream;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      meterCtx = new Ctx();
+      const analyser = meterCtx.createAnalyser();
+      analyser.fftSize = 256;
+      meterCtx.createMediaStreamSource(stream).connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      let smooth = 0;
+      const tick = () => {
+        if (!meterStream || recMode !== "speech") return;
+        analyser.getByteFrequencyData(data);
+        let sum = 0;
+        for (const v of data) sum += v;
+        const target = Math.min(1, sum / data.length / 70);
+        smooth = smooth * 0.72 + target * 0.28;
+        setLevel(smooth);
+        meterRaf = requestAnimationFrame(tick);
+      };
+      meterRaf = requestAnimationFrame(tick);
+    } catch {
+      // Sin medidor seguimos: el orbe mantiene su animación de escucha.
+    }
+  }
+
+  function renderHeard(finalText, interimText) {
+    const finalPart = String(finalText || "").trim(),
+      interimPart = String(interimText || "").trim();
+    heard.replaceChildren();
+    if (!finalPart && !interimPart) {
+      heard.hidden = true;
+      return;
+    }
+    heard.hidden = false;
+    if (finalPart) {
+      const span = document.createElement("span");
+      span.className = "vsa-final";
+      span.textContent = finalPart;
+      heard.append(span);
+    }
+    if (interimPart) {
+      if (finalPart) heard.append(" ");
+      const span = document.createElement("span");
+      span.className = "vsa-interim";
+      span.textContent = interimPart;
+      heard.append(span);
+    }
+  }
+
   function cancel() {
     tok++;
-    synth?.cancel();
-    if (panel.dataset.state === "speaking") setState("idle");
+    synth?.cancel?.();
+    if (state === "speaking") setState("idle");
   }
-  function listen() {
-    if (!liveOn || !panel.open || !allowed() || mic.disabled) return;
-    mic.click();
-  }
-  function after() {
-    if (!liveOn || !panel.open) return;
-    if (actions.children.length) return setState("idle");
-    setState("idle");
-    setTimeout(listen, 700);
-  }
-  function exitLive() {
-    liveOn = false;
-    idles = 0;
-    panel.classList.remove("vsa-live");
-    liveBtn.textContent = "Modo conversación";
-    setState("idle");
-  }
-  liveBtn.onclick = () => {
-    if (liveOn) {
-      cancel();
-      $("#vsa-stop").click();
-      return exitLive();
-    }
-    liveOn = true;
-    idles = 0;
-    panel.classList.add("vsa-live");
-    liveBtn.textContent = "Salir de conversación";
-    listen();
-  };
-  orb.onclick = () => {
-    if (panel.dataset.state === "listening") return $("#vsa-stop").click();
-    cancel();
-    if (!liveOn) liveBtn.click();
-    else listen();
-  };
+
   function voice() {
-    return synth
-      ?.getVoices()
-      .find((v) => v.localService && /^es[-_]?/i.test(v.lang));
+    return (synth?.getVoices?.() || []).find(
+      (v) => v.localService && /^es[-_]?/i.test(v.lang),
+    );
   }
   function soundLabel() {
-    toggle.textContent = !sound
-      ? "Activar voz"
-      : voice()
-        ? "Silenciar"
-        : "Sin voz local";
-    toggle.disabled = !voice();
+    const available = !!voice();
+    toggle.disabled = !available;
+    const muted = !sound || !available;
+    toggle.classList.toggle("is-muted", muted);
+    toggle.setAttribute("aria-pressed", sound && available ? "true" : "false");
+    const label = !available
+      ? "Sin voz local en este dispositivo"
+      : sound
+        ? "Silenciar voz"
+        : "Activar voz";
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
   }
   synth?.addEventListener?.("voiceschanged", soundLabel);
   toggle.onclick = () => {
@@ -83,32 +207,36 @@
     cancel();
     soundLabel();
   };
-  $("#vsa-stop-speech").onclick = cancel;
+
   function reply(message, safe) {
     out.textContent = message;
+    out.classList.toggle("vsa-list", message.includes("\n"));
     cancel();
     soundLabel();
-    if (!safe) setState(/…$/.test(message) ? "thinking" : "idle");
-    let spoken = false;
-    if (
-      sound &&
-      safe &&
-      voice() &&
-      panel.open &&
-      window.SpeechSynthesisUtterance
-    ) {
-      const u = new SpeechSynthesisUtterance(safe);
-      u.voice = voice();
-      u.lang = u.voice.lang;
-      const t = tok;
-      u.onstart = () => t === tok && setState("speaking");
-      u.onend = u.onerror = () => t === tok && after();
-      setState("speaking");
-      spoken = true;
-      synth.speak(u);
+    if (!safe) {
+      setState(/…$/.test(message) ? "thinking" : "idle");
+      return;
     }
-    if (safe && !spoken) after();
+    const v = voice();
+    // La voz solo lee la frase de confirmación, nunca la transcripción ni
+    // secuencias largas de dígitos (teléfonos, referencias...).
+    const spokenText = sound ? String(safe).replace(/\b\d{6,}\b/g, "") : "";
+    if (spokenText && v && panel.open && window.SpeechSynthesisUtterance) {
+      const u = new SpeechSynthesisUtterance(spokenText);
+      u.voice = v;
+      u.lang = v.lang;
+      const t = tok;
+      u.onstart = () => t === tok && panel.open && setState("speaking");
+      u.onend = u.onerror = () => {
+        if (t === tok && panel.open && state === "speaking") setState("idle");
+      };
+      setState("speaking");
+      synth.speak(u);
+      return;
+    }
+    setState("idle");
   }
+
   function option(label, fn) {
     const b = document.createElement("button"),
       id = seq;
@@ -132,6 +260,7 @@
     allowed() &&
     owner === VSAuth.user.id &&
     context.page === window.vidresQuotePage;
+
   function navigate(fn) {
     if (
       context.dialog ||
@@ -141,33 +270,69 @@
     )
       return reply(
         "Termina o guarda el formulario abierto antes de cambiar de pantalla.",
+        "Termina o guarda el formulario abierto antes de cambiar de pantalla.",
       );
     panel.close();
     fn();
   }
-  function jobPreview(text) {
+
+  function applyJobField(form, key, value) {
+    const field = form.elements[key];
+    if (!field || field.disabled || field.readOnly) return false;
+    let next = value;
+    if (field.options) {
+      const wanted = String(value).trim().toLowerCase();
+      const hit = [...field.options].find(
+        (o) =>
+          o.value.toLowerCase() === wanted ||
+          o.textContent.trim().toLowerCase() === wanted,
+      );
+      if (!hit) return false;
+      next = hit.value;
+    }
+    if (key === "fecha" && !/^\d{4}-\d{2}-\d{2}$/.test(next)) return false;
+    if (field.maxLength > 0 && next.length > field.maxLength) return false;
+    field.value = next;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+
+  function jobPreview(text, prepared, replyText) {
     if (context.dialog && context.dialog !== "editor")
-      return reply("Cierra el formulario actual antes de abrir un parte.");
-    const { values, uncertain } = VSPartParser(text);
-    const fields = Object.entries(values).filter(
-      ([k, v]) =>
-        v &&
-        [
-          "cliente",
-          "direccion",
-          "descripcion",
-          "notas",
-          "responsable",
-          "fecha",
-        ].includes(k),
-    );
-    reply(
+      return reply(
+        "Cierra el formulario actual antes de abrir un parte.",
+        "Cierra el formulario actual antes de abrir un parte.",
+      );
+    let fields = [],
+      uncertain = [];
+    if (prepared && typeof prepared === "object") {
+      fields = JOB_KEYS.filter(
+        (k) => typeof prepared[k] === "string" && prepared[k].trim(),
+      ).map((k) => [k, prepared[k].trim()]);
+      if (!fields.length)
+        return reply(
+          replyText ||
+            "No he podido extraer datos del parte. Prueba a dictarlo con más detalle.",
+          "Prueba a dictar el parte con más detalle.",
+        );
+    } else {
+      const parsed = VSPartParser(text),
+        values = parsed.values || {};
+      fields = Object.entries(values).filter(
+        ([k, v]) => v && JOB_KEYS.includes(k),
+      );
+      uncertain = parsed.uncertain || [];
+    }
+    const intro =
+      replyText ||
       (context.dialog
         ? "Parte abierto · Se sustituirán los campos indicados"
-        : "Nuevo parte") +
+        : "Nuevo parte");
+    reply(
+      intro +
         "\n" +
         fields.map(([k, v]) => k + " → " + v).join("\n") +
-        (uncertain?.length ? "\nRevisa: " + uncertain.join(", ") : "") +
+        (uncertain.length ? "\nRevisa: " + uncertain.join(", ") : "") +
         "\nRevisa el borrador antes de guardar.",
       "Revisa los campos del parte en pantalla.",
     );
@@ -175,22 +340,11 @@
       if (!context.dialog) window.vidresOpenJobEditor(null);
       const form = $("#form");
       if (!$("#editor").open) return;
-      for (const [k, v] of fields) {
-        const f = form.elements[k];
-        if (
-          !f ||
-          f.disabled ||
-          f.readOnly ||
-          (f.options && ![...f.options].some((o) => o.value === v)) ||
-          (f.maxLength > 0 && v.length > f.maxLength)
-        )
-          continue;
-        f.value = v;
-        f.dispatchEvent(new Event("input", { bubbles: true }));
-      }
+      for (const [k, v] of fields) applyJobField(form, k, v);
       panel.close();
     });
   }
+
   const labels = {
     trabajos: (i) => [
       i.id,
@@ -248,37 +402,147 @@
       await VSStock.refresh().catch(() => {});
     });
   }
-  async function run() {
-    if (!allowed() || !panel.open || !input.value.trim() || send.disabled)
-      return;
-    const id = ++seq,
-      text = input.value.trim(),
-      q = VSAssistantEngine.intent(text, context.page);
+
+  function cleanQuery(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const type = SEARCH_TYPES.includes(raw.type) ? raw.type : "";
+    if (!type) return null;
+    const words = Array.isArray(raw.words)
+      ? raw.words
+          .filter((w) => typeof w === "string" && w.trim())
+          .map((w) => w.trim().toLowerCase())
+          .slice(0, 12)
+      : [];
+    const size =
+      type === "stock" &&
+      Array.isArray(raw.size) &&
+      raw.size.length >= 2 &&
+      Number(raw.size[0]) > 0 &&
+      Number(raw.size[1]) > 0
+        ? [Number(raw.size[0]), Number(raw.size[1]), raw.size[2] || undefined]
+        : null;
+    return {
+      action: "search",
+      type,
+      words,
+      day: raw.day === 0 || raw.day === 1 ? raw.day : null,
+      follow: raw.follow === true,
+      available: raw.available === true,
+      size,
+      status: ["reservado", "usado"].includes(raw.status) ? raw.status : "",
+    };
+  }
+
+  async function run(rawText) {
+    if (!allowed() || !panel.open) return;
+    const text = String(rawText ?? input.value)
+      .trim()
+      .slice(0, 1000);
+    if (!text) return;
+    const id = ++seq;
     actions.replaceChildren();
     cancel();
-    if (!valid(id)) return panel.close();
-    if (q.action === "go") {
+    if (!valid(id)) return;
+    setState("thinking");
+    out.textContent = "";
+    out.classList.remove("vsa-list");
+    // 1) Gemini en el Worker (si está configurado y responde a tiempo).
+    let ai = null;
+    try {
+      const res = await VSAuth.json("/ai/assistant", "POST", {
+        text,
+        context: { page: context.page, dialog: context.dialog },
+      });
+      if (
+        res &&
+        res.available === true &&
+        res.fallback !== true &&
+        typeof res.action === "string"
+      )
+        ai = res;
+    } catch {
+      // Sin red, sin clave o error del Worker: caída transparente al motor local.
+    }
+    if (!valid(id)) return;
+    if (ai) {
+      let handled = null;
+      if (ai.action === "search")
+        handled = cleanQuery(ai.query) || {
+          action: "help",
+        };
+      else if (
+        ai.action === "draft" &&
+        ai.fields &&
+        typeof ai.fields === "object"
+      )
+        handled = { action: "draft", fields: ai.fields };
+      else if (ROUTES.includes(ai.action === "go" ? ai.page : ""))
+        handled = { action: "go", page: ai.page };
+      else if (
+        ai.action === "note" &&
+        typeof ai.text === "string" &&
+        ai.text.trim()
+      )
+        handled = { action: "note", text: ai.text.trim() };
+      else if (
+        ai.action === "newStock" &&
+        typeof ai.text === "string" &&
+        ai.text.trim()
+      )
+        handled = { action: "newStock", text: ai.text.trim() };
+      else handled = { action: "help" };
+      handled.reply = typeof ai.reply === "string" ? ai.reply.trim() : "";
+      return handle(handled, id, text, true);
+    }
+    // 2) Motor local: intención + analizador de partes de Vidres Sosa.
+    return handle(
+      VSAssistantEngine.intent(text, context.page),
+      id,
+      text,
+      false,
+    );
+  }
+
+  function handle(q, id, text, viaAi) {
+    const replyText = viaAi && q.reply ? q.reply : "";
+    if (q.action === "go" && ROUTES.includes(q.page)) {
       reply(
-        "¿Ir a " + q.page + "? Guarda primero los cambios pendientes.",
+        (replyText ? replyText + "\n" : "") +
+          "¿Ir a " +
+          q.page +
+          "? Guarda primero los cambios pendientes.",
         "Confirma para cambiar de pantalla.",
       );
       return option("Ir a " + q.page, () =>
         navigate(() => vidresNavigate(q.page)),
       );
     }
-    if (q.action === "note") {
+    if (q.action === "note" && typeof q.text === "string" && q.text.trim()) {
       reply(
-        "Nota rápida\n" + q.text + "\nPodrás modificarla antes de guardar.",
+        (replyText ? replyText + "\n" : "") +
+          "Nota rápida\n" +
+          q.text +
+          "\nPodrás modificarla antes de guardar.",
         "Revisa el borrador de la nota.",
       );
       return option("Preparar nota", () =>
         navigate(() => window.vidresAssistantNote(q.text)),
       );
     }
-    if (q.action === "draft") return jobPreview(q.text);
-    if (q.action === "newStock") {
+    if (q.action === "draft")
+      return jobPreview(
+        viaAi ? text : q.text || text,
+        viaAi ? q.fields : null,
+        replyText,
+      );
+    if (
+      q.action === "newStock" &&
+      typeof q.text === "string" &&
+      q.text.trim()
+    ) {
       reply(
-        "Alta en stock · " +
+        (replyText ? replyText + "\n" : "") +
+          "Alta en stock · " +
           q.text +
           "\nCompleta medidas, ubicación y valor en la ficha.",
         "Revisa la ficha antes de guardar.",
@@ -294,17 +558,18 @@
         }),
       );
     }
-    if (q.action !== "search")
-      return reply(
-        "Puedes pedirme «trabajos de mañana», «busca cliente García», «presupuestos», «pedidos», «notas» o «stock espejo». Para crear, di «abrir un parte de trabajo para Ana, cambiar vidrio», «nota llamar a Ana» o «nuevo retal de espejo».",
-        "Puedo consultar datos y preparar partes, notas y fichas de stock.",
-      );
+    if (q.action !== "search" || !labels[q.type])
+      return reply(replyText || DEFAULT_HELP, DEFAULT_HELP_SPOKEN);
     if (q.size && !q.size[2])
       return reply(
         "¿En centímetros o milímetros? Añade cm o mm a la consulta.",
         "Indica centímetros o milímetros.",
       );
     reply("Buscando…");
+    return search(q, id, replyText);
+  }
+
+  async function search(q, id, replyText) {
     try {
       const list =
         q.type === "stock"
@@ -319,7 +584,8 @@
       );
       if (!matches.length)
         return reply(
-          "No he encontrado resultados. Prueba, por ejemplo: «abrir un parte para García», «trabajos de hoy» o «stock espejo».",
+          replyText ||
+            "No he encontrado resultados. Prueba, por ejemplo: «abrir un parte para García», «trabajos de hoy» o «stock espejo».",
           "No encuentro coincidencias.",
         );
       const summary =
@@ -328,7 +594,8 @@
           : matches.length + " coincidencias";
       const results = matches.slice(0, 6);
       reply(
-        summary +
+        (replyText ? replyText + "\n" : "") +
+          summary +
           (matches.length > 6
             ? " · Primeras seis. Concreta la búsqueda."
             : "") +
@@ -376,53 +643,206 @@
         reply("No se pudo consultar la información. Comprueba la conexión.");
     }
   }
+
+  // Grabador Whisper local (VSRecorder): se usa como respaldo automático cuando
+  // el navegador no soporta SpeechRecognition o el dictado en vivo falla.
   window.VSRecorder(
     panel,
-    mic,
-    $("#vsa-stop"),
+    whisperBtn,
+    stopBtn,
     send,
     send,
     input,
     (msg) => {
-      out.textContent = msg;
-      setState(
-        /^Escuchando/.test(msg)
-          ? "listening"
-          : /^(Transcribiendo|Comprobando)/.test(msg)
-            ? "thinking"
-            : "idle",
-      );
+      if (!panel.open) return;
+      if (/^Escuchando/.test(msg)) {
+        setState("listening");
+        out.textContent = "";
+        out.classList.remove("vsa-list");
+      } else if (/^(Transcribiendo|Comprobando)/.test(msg)) {
+        setState("thinking");
+        out.textContent = "Un momento…";
+        out.classList.remove("vsa-list");
+      } else {
+        if (recMode === "whisper") recMode = "none";
+        setState("idle");
+        out.textContent = msg;
+        out.classList.remove("vsa-list");
+      }
     },
     () => {
-      idles = 0;
-      heard.textContent = input.value;
+      if (!panel.open) return;
+      recMode = "none";
+      renderHeard(input.value, "");
+      out.textContent = "";
       queueMicrotask(run);
     },
     {
-      auto: () => liveOn,
-      onIdle: (kind) => {
-        if (!liveOn) return;
-        if (kind === "silence" && ++idles < 2) return setTimeout(listen, 400);
-        exitLive();
+      auto: () => false,
+      onIdle: () => {
+        if (recMode === "whisper") recMode = "none";
+        if (panel.open) setState("idle");
       },
     },
   );
+
+  function cleanupSpeech() {
+    clearTimeout(recTimer);
+    stopMeter();
+    const r = recognition;
+    recognition = null;
+    if (r) {
+      r.onresult = r.onerror = r.onend = null;
+      try {
+        r.abort();
+      } catch {}
+    }
+    speechStopping = false;
+    if (recMode === "speech") recMode = "none";
+  }
+
+  function startSpeech() {
+    const Impl = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Impl) return startWhisper();
+    cleanupSpeech();
+    let r;
+    try {
+      r = new Impl();
+    } catch {
+      return startWhisper();
+    }
+    recMode = "speech";
+    recFinal = "";
+    recInterim = "";
+    speechStopping = false;
+    recognition = r;
+    r.lang = "es-ES";
+    r.interimResults = true;
+    r.continuous = false;
+    r.maxAlternatives = 1;
+    r.onresult = (event) => {
+      if (recognition !== r) return;
+      // Reconstruimos todo el dictado en cada evento: así no se duplican los
+      // fragmentos ya confirmados cuando el navegador reenvía la lista completa.
+      let finalPart = "",
+        interimPart = "";
+      const results = event?.results || [];
+      for (let i = 0; i < results.length; i++) {
+        const result = results[i];
+        const piece = result?.[0]?.transcript || "";
+        if (result.isFinal) finalPart += piece;
+        else interimPart += piece;
+      }
+      recFinal = finalPart.trim();
+      recInterim = interimPart.trim();
+      renderHeard(recFinal, speechStopping ? "" : recInterim);
+    };
+    r.onerror = (event) => {
+      if (recognition !== r) return;
+      const error = event?.error || "";
+      cleanupSpeech();
+      if (error === "aborted") return;
+      if (error === "no-speech") {
+        setState("idle");
+        out.textContent = "No te he oído. Toca el micrófono para repetir.";
+        return;
+      }
+      // Red, permisos o servicio del navegador: pasamos a Whisper sin fricción.
+      startWhisper();
+    };
+    r.onend = () => {
+      if (recognition !== r) return;
+      const text = (recFinal || recInterim).trim();
+      const cancelled = speechStopping;
+      cleanupSpeech();
+      if (!text) {
+        setState("idle");
+        if (!cancelled)
+          out.textContent = "No te he oído. Toca el micrófono para repetir.";
+        return;
+      }
+      renderHeard(text, "");
+      input.value = text;
+      queueMicrotask(run);
+    };
+    setState("listening");
+    try {
+      r.start();
+    } catch {
+      cleanupSpeech();
+      return startWhisper();
+    }
+    startMeter();
+    recTimer = setTimeout(() => {
+      if (recognition !== r) return;
+      speechStopping = true;
+      try {
+        r.stop();
+      } catch {}
+    }, 15000);
+  }
+
+  function startWhisper() {
+    cleanupSpeech();
+    recMode = "whisper";
+    renderHeard("", "");
+    actions.replaceChildren();
+    out.textContent = "";
+    out.classList.remove("vsa-list");
+    setState("listening");
+    whisperBtn.click();
+  }
+
+  function onMic() {
+    if (!panel.open || !allowed()) return;
+    if (recMode === "speech") {
+      if (speechStopping) return;
+      speechStopping = true;
+      if (recognition) {
+        try {
+          recognition.stop();
+        } catch {}
+      }
+      return;
+    }
+    if (recMode === "whisper") {
+      if (!stopBtn.disabled) stopBtn.click();
+      return;
+    }
+    cancel();
+    seq++;
+    actions.replaceChildren();
+    out.textContent = "";
+    out.classList.remove("vsa-list");
+    input.value = "";
+    renderHeard("", "");
+    const Impl = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (Impl) startSpeech();
+    else startWhisper();
+  }
+  mic.onclick = onMic;
+
+  keyboard.onclick = () => {
+    const open = textrow.hidden;
+    textrow.hidden = !open;
+    keyboard.classList.toggle("is-active", open);
+    keyboard.setAttribute("aria-expanded", open ? "true" : "false");
+    keyboard.setAttribute(
+      "aria-label",
+      open ? "Ocultar teclado" : "Escribir consulta",
+    );
+    if (open) setTimeout(() => input.focus(), 0);
+  };
+
   function clear() {
     seq++;
     cancel();
     actions.replaceChildren();
     out.textContent = "";
+    out.classList.remove("vsa-list");
   }
-  mic.addEventListener(
-    "click",
-    () => {
-      clear();
-      input.value = "";
-    },
-    true,
-  );
   input.addEventListener("input", clear);
-  send.onclick = run;
+  send.onclick = () => run();
   input.onkeydown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -432,15 +852,22 @@
   $("#vsa-close").onclick = () => panel.close();
   panel.addEventListener("close", () => {
     clear();
-    exitLive();
-    heard.textContent = "";
+    cleanupSpeech();
+    if (recMode === "whisper") {
+      if (!stopBtn.disabled) stopBtn.click();
+      recMode = "none";
+    }
+    renderHeard("", "");
+    setState("idle");
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       cancel();
+      cleanupSpeech();
       if (panel.open) panel.close();
     }
   });
+
   function show(e) {
     if (!allowed() || panel.open) return;
     const parent = e.currentTarget.closest("dialog");
@@ -449,13 +876,28 @@
       page: window.vidresQuotePage,
       dialog: parent ? parent.id || "modal" : "",
     };
-    $("#vsa-context").textContent =
-      parent?.querySelector("h2")?.textContent || context.page;
+    const title =
+      parent?.querySelector("h2")?.textContent?.trim() ||
+      PAGES[context.page] ||
+      "Asistente";
+    $("#vsa-context").textContent = title + " · Asistente";
     input.value = "";
+    textrow.hidden = true;
+    keyboard.classList.remove("is-active");
+    keyboard.setAttribute("aria-expanded", "false");
+    keyboard.setAttribute("aria-label", "Escribir consulta");
     clear();
+    cleanupSpeech();
+    recMode = "none";
+    renderHeard("", "");
     panel.showModal();
+    for (const node of [panel, $(".vsa-shell"), $(".vsa-stage")]) {
+      if (node) node.scrollTop = node.scrollLeft = 0;
+    }
+    setState("idle");
     soundLabel();
-    reply("¿Qué necesitas? Prueba «trabajos de hoy» o «stock espejo».");
+    out.textContent = GREETING;
+    out.classList.remove("vsa-list");
   }
   $("#vsa-launch").onclick = show;
   function mount(d) {

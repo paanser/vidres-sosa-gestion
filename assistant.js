@@ -56,6 +56,7 @@
   ];
   const STATE_LABELS = {
     idle: "Listo",
+    starting: "Iniciando",
     listening: "Escuchando",
     thinking: "Pensando",
     speaking: "Hablando",
@@ -270,7 +271,8 @@
   };
   function setState(next) {
     state = next;
-    send.disabled = next === "thinking" || next === "listening";
+    send.disabled =
+      next === "starting" || next === "thinking" || next === "listening";
     cut.hidden = next === "idle";
     cut.textContent =
       next === "listening"
@@ -283,68 +285,20 @@
     panel.dataset.state = next;
     if (stateEl) stateEl.textContent = STATE_LABELS[next] || "Listo";
     mic.setAttribute("aria-pressed", next === "listening" ? "true" : "false");
-    mic.disabled = recMode === "whisper" && next === "thinking";
+    mic.disabled =
+      recMode === "whisper" && (next === "thinking" || next === "starting");
     mic.title =
-      next === "listening" ? "Pausar" : input.value ? "Continuar" : "Hablar";
+      next === "starting"
+        ? "Cancelar"
+        : next === "listening"
+          ? "Pausar"
+          : input.value
+            ? "Continuar"
+            : "Hablar";
     mic.setAttribute("aria-label", mic.title);
     $("#vsa-caption").textContent = mic.title;
     if (next === "idle" && input.value && edited)
       stateEl.textContent = "En pausa";
-
-    if (next !== "listening") setLevel(0);
-  }
-  function setLevel(value) {
-    panel.style.setProperty(
-      "--vsa-level",
-      Math.max(0, Math.min(1, value)).toFixed(3),
-    );
-  }
-
-  // Medidor opcional: hace que el orbe respire con la voz mientras escucha.
-  let meterStream = null,
-    meterCtx = null,
-    meterRaf = 0;
-  function stopMeter() {
-    if (meterRaf) cancelAnimationFrame(meterRaf);
-    meterRaf = 0;
-    if (meterStream) meterStream.getTracks().forEach((t) => t.stop());
-    meterStream = null;
-    if (meterCtx) meterCtx.close?.().catch(() => {});
-    meterCtx = null;
-  }
-  async function startMeter(session) {
-    if (!navigator.mediaDevices?.getUserMedia) return;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-      });
-      if (recMode !== "speech" || recognition !== session) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      meterStream = stream;
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      meterCtx = new Ctx();
-      const analyser = meterCtx.createAnalyser();
-      analyser.fftSize = 256;
-      meterCtx.createMediaStreamSource(stream).connect(analyser);
-      const data = new Uint8Array(analyser.frequencyBinCount);
-      let smooth = 0;
-      const tick = () => {
-        if (!meterStream || recMode !== "speech") return;
-        analyser.getByteFrequencyData(data);
-        let sum = 0;
-        for (const v of data) sum += v;
-        const target = Math.min(1, sum / data.length / 70);
-        smooth = smooth * 0.72 + target * 0.28;
-        setLevel(smooth);
-        meterRaf = requestAnimationFrame(tick);
-      };
-      meterRaf = requestAnimationFrame(tick);
-    } catch {
-      // Sin medidor seguimos: el orbe mantiene su animación de escucha.
-    }
   }
 
   function renderHeard(finalText, interimText) {
@@ -1047,7 +1001,7 @@
     item.text = input.value;
     recMode = "whisper";
     input.readOnly = true;
-    setState("thinking");
+    setState("starting");
     out.textContent = "Comprobando el servidor de voz…";
     const capture = window.VSRecorder({
       pause: () => Number(pause.value),
@@ -1057,7 +1011,13 @@
         item.status = msg;
         if (!activeCapture(item)) return;
         const listening = msg.startsWith("Escuchando");
-        setState(listening ? "listening" : "thinking");
+        setState(
+          listening
+            ? "listening"
+            : msg.startsWith("Comprobando")
+              ? "starting"
+              : "thinking",
+        );
         if (listening) stateEl.textContent = "Grabando";
         out.textContent = listening
           ? "Whisper · Habla ahora. El texto aparecerá tras cada pausa."
@@ -1084,11 +1044,11 @@
     }
 
     clearTimeout(recTimer);
-    stopMeter();
+
     const r = recognition;
     recognition = null;
     if (r) {
-      r.onresult = r.onerror = r.onend = null;
+      r.onstart = r.onaudiostart = r.onresult = r.onerror = r.onend = null;
       try {
         r.abort();
       } catch {}
@@ -1099,6 +1059,12 @@
 
   function finishSpeech() {
     if (!recognition) return;
+    if (state === "starting") {
+      cleanupSpeech();
+      setState("idle");
+      out.textContent = "Inicio cancelado. Se conserva el texto.";
+      return;
+    }
     speechStopping = true;
     clearTimeout(recTimer);
     const r = recognition;
@@ -1111,6 +1077,47 @@
       r.onend?.();
     }
   }
+  async function noTranscript(message) {
+    enableLoop(false);
+    out.textContent = message;
+    if (
+      closing ||
+      !navigator.mediaDevices?.getUserMedia ||
+      !window.MediaRecorder ||
+      !window.VSRecorder
+    )
+      return;
+    const id = seq;
+    const current = () => valid(id) && recMode === "none" && state === "idle";
+    try {
+      const permission = await navigator.permissions?.query({
+        name: "microphone",
+      });
+      if (permission?.state === "denied") {
+        if (current())
+          out.textContent =
+            "Permiso de micrófono denegado. Revisa los permisos o escribe.";
+        return;
+      }
+    } catch {
+      /* Algunos navegadores solo preguntan al grabar. */
+    }
+    if (!current()) return;
+    const ctrl = new AbortController();
+    const limit = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const status = await VSAuth.json("/ai/voz", "GET", undefined, {
+        signal: ctrl.signal,
+      });
+      if (!current() || !status?.online) return;
+      option("Repetir con Whisper", startWhisper);
+    } catch {
+      /* El micrófono y el teclado siguen disponibles. */
+    } finally {
+      clearTimeout(limit);
+    }
+  }
+
   function startSpeech() {
     const Impl = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Impl) return startWhisper();
@@ -1130,6 +1137,19 @@
     r.interimResults = true;
     r.continuous = true;
     r.maxAlternatives = 1;
+    // El reconocimiento gestiona su propio micrófono. No abrir otra pista para el orbe.
+    let started = false;
+    const ready = () => {
+      if (started || recognition !== r || speechStopping || !valid(seq)) return;
+      started = true;
+      clearTimeout(recTimer);
+      setState("listening");
+      out.textContent = "Habla ahora. Pulsa Pausar para revisar.";
+      recTimer = setTimeout(() => {
+        if (recognition === r) finishSpeech();
+      }, 15000);
+    };
+    r.onstart = r.onaudiostart = ready;
     r.onresult = (event) => {
       if (recognition !== r || !valid(seq)) return;
       // Reconstruimos todo el dictado en cada evento: así no se duplican los
@@ -1143,6 +1163,8 @@
         if (result.isFinal) finalPart += " " + piece.trim();
         else interimPart += " " + piece.trim();
       }
+      if (!finalPart.trim() && !interimPart.trim()) return;
+      ready();
       recFinal = finalPart.trim();
       recInterim = interimPart.trim();
       input.value = [prefix, recFinal, recInterim].filter(Boolean).join(" ");
@@ -1167,26 +1189,20 @@
           "Dictado interrumpido. Revisa lo recogido antes de enviar.";
         return;
       }
-      if (wasClosing || error === "aborted") return;
-      if (
-        ["not-allowed", "service-not-allowed", "audio-capture"].includes(error)
-      ) {
+      if (wasClosing) return;
+      if (error === "not-allowed" || error === "audio-capture") {
         enableLoop(false);
         out.textContent =
-          "Micrófono no disponible. Revisa los permisos o escribe la consulta.";
+          error === "not-allowed"
+            ? "Permiso de micrófono denegado. Revisa los permisos o escribe."
+            : "Micrófono no disponible. Comprueba si otra aplicación lo usa.";
         return;
       }
-      if (error === "no-speech") {
-        setState("idle");
-        out.textContent = "Sin transcripción. Puedes repetir con Whisper.";
-        option("Repetir con Whisper", () => {
-          prefix = input.value.trim();
-          startWhisper();
-        });
-        return;
-      }
-      // Red, permisos o servicio del navegador: pasamos a Whisper sin fricción.
-      startWhisper();
+      noTranscript(
+        error === "no-speech"
+          ? "No se detectó voz. Vuelve a dictar."
+          : "Reconocimiento interrumpido. Vuelve a dictar.",
+      );
     };
     r.onend = () => {
       if (recognition !== r) return;
@@ -1198,11 +1214,11 @@
       cleanupSpeech();
       setState("idle");
       if (!recFinal && !recInterim) {
-        out.textContent = "Sin transcripción. Puedes repetir con Whisper.";
-        option("Repetir con Whisper", () => {
-          prefix = input.value.trim();
-          startWhisper();
-        });
+        noTranscript(
+          started
+            ? "Sin transcripción. Vuelve a dictar."
+            : "El reconocimiento no arrancó. Vuelve a intentarlo.",
+        );
         return;
       }
       input.value = text;
@@ -1213,21 +1229,20 @@
         ? "Revisa el último fragmento provisional antes de enviar."
         : "Pulsa Continuar o Enviar.";
     };
-    setState("listening");
+    setState("starting");
+    out.textContent = "Esperando al micrófono y al permiso del navegador…";
+    recTimer = setTimeout(() => {
+      if (recognition === r && !started) r.onend?.();
+    }, 8000);
     try {
       r.start();
-    } catch {
-      cleanupSpeech();
-      return startWhisper();
+    } catch (e) {
+      r.onerror?.({
+        error: ["NotAllowedError", "SecurityError"].includes(e.name)
+          ? "not-allowed"
+          : "start",
+      });
     }
-    if (recognition !== r) return;
-    startMeter(r);
-    out.textContent =
-      "Si no aparece texto, pulsa Pausar para revisar el dictado.";
-    recTimer = setTimeout(() => {
-      if (recognition !== r) return;
-      finishSpeech();
-    }, 15000);
   }
 
   function onMic() {

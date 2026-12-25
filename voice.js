@@ -172,7 +172,8 @@
   }
   window.VSPartParser = parse;
   window.VSRecorder = function ({ setMessage, onDone, valid, pause, onIdle }) {
-    let silent = false;
+    let silent = false,
+      started = false;
     let generation = 0,
       recorder,
       timer,
@@ -190,6 +191,7 @@
       }
     }
     function release() {
+      started = false;
       clearTimeout(timer);
       if (recorder?.state === "recording") recorder.stop();
       stream?.getTracks().forEach((t) => t.stop());
@@ -247,8 +249,8 @@
       an.fftSize = 1024;
       ctx.createMediaStreamSource(input).connect(an);
       let heard = false;
-      const start = Date.now();
-      let last = start;
+      if (ctx.state === "suspended") ctx.resume?.().catch(() => {});
+      let start, last;
       const tick = setInterval(() => {
         if (!live(id) || recorder?.state !== "recording") {
           clearInterval(tick);
@@ -260,11 +262,11 @@
         let m = 0;
         for (const v of buf) m = Math.max(m, Math.abs(v - 128));
         const now = Date.now();
+        start ??= now;
         if (m > 12) {
           heard = true;
           last = now;
         }
-        silent = !heard;
         if (
           (heard && now - last > (pause() || 2000)) ||
           (!heard && now - start > 7000)
@@ -313,27 +315,43 @@
             send(id, new Blob(parts));
           }
         };
-        recorder.start();
-
-        {
+        const active = recorder;
+        const failed = () => {
+          if (!live(id) || recorder !== active) return;
+          generation++;
+          release();
+          setMessage(
+            "No se pudo iniciar o mantener la grabación. Vuelve a intentarlo.",
+          );
+          onIdle("error");
+        };
+        active.onerror = failed;
+        active.onstart = () => {
+          if (!live(id) || recorder !== active) return;
+          started = true;
+          clearTimeout(timer);
           try {
             autoStop(input, id);
           } catch {
             /* parada manual */
           }
-        }
-        setMessage(
-          "Escuchando… Pulsa Detener al terminar. Máximo 20 segundos.",
-        );
-        timer = setTimeout(release, 20000);
+          setMessage(
+            "Escuchando… Pulsa Pausar al terminar. Máximo 20 segundos.",
+          );
+          timer = setTimeout(release, 20000);
+        };
+        timer = setTimeout(failed, 8000);
+        active.start();
       } catch (e) {
         if (live(id)) {
           release();
 
           setMessage(
-            (e.name === "Error"
-              ? e.message
-              : "No se pudo acceder al micrófono.") +
+            (e.name === "NotAllowedError"
+              ? "Permiso de micrófono denegado."
+              : e.name === "Error"
+                ? e.message
+                : "No se pudo acceder al micrófono.") +
               " Puedes escribir o dictar con el teclado.",
           );
           onIdle("error");
@@ -345,7 +363,7 @@
       start,
       stop: release,
       get recording() {
-        return recorder?.state === "recording";
+        return started && recorder?.state === "recording";
       },
       cancel() {
         generation++;

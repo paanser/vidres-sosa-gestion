@@ -128,7 +128,9 @@ module.exports = async (page, root) => {
     }),
   );
   await page.evaluate(() => {
+    window.micCount = 0;
     navigator.mediaDevices.getUserMedia = async () => {
+      window.micCount++;
       const context = new AudioContext(),
         dest = context.createMediaStreamDestination(),
         osc = context.createOscillator();
@@ -186,8 +188,38 @@ module.exports = async (page, root) => {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await click("#vsa-launch");
+  await el("#vsa-text").fill("Texto previo");
+  await page.evaluate(() => {
+    window.savedTimer = window.setTimeout;
+    window.setTimeout = (fn, ms, ...a) =>
+      savedTimer(fn, ms === 8000 ? 500 : ms, ...a);
+    window.permissionsQuery = navigator.permissions.query;
+    navigator.permissions.query = async () => ({ state: "prompt" });
+  });
+  await click("#vsa-mic");
+  assert.equal(await el("#vsa-state").textContent(), "Iniciando");
+  assert.ok(await el("#vsa-send").isDisabled());
+  await el("#vsa-actions button").waitFor();
+  assert.equal(
+    await el("#vsa-actions button").textContent(),
+    "Repetir con Whisper",
+  );
+  assert.equal(await page.evaluate(() => __srList.at(-1).aborted), true);
+  await page.evaluate(() => {
+    window.setTimeout = savedTimer;
+  });
+  await click("#vsa-mic");
+  await page.evaluate(() => {
+    const r = __srList.at(-1);
+    r.onstart();
+    r.onerror({ error: "no-speech" });
+  });
+  await el("#vsa-actions button").waitFor();
+  assert.equal(await el("#vsa-text").inputValue(), "Texto previo");
+  assert.equal(await page.evaluate(() => micCount), 1);
   await el("#vsa-text").fill("");
   await click("#vsa-mic");
+  await page.evaluate(() => __srList.at(-1).onaudiostart());
   assert.equal(
     await el("#vs-assistant-dialog").evaluate((d) => d.dataset.state),
     "listening",
@@ -341,7 +373,7 @@ module.exports = async (page, root) => {
   await click("#cancel");
   assert.equal(await el("#editor").evaluate((d) => d.open), false);
 
-  // 4. Fallo del reconocimiento en vivo: salta solo a Whisper (VSRecorder).
+  // 4. Fallo del reconocimiento en vivo: ofrece Whisper sin activar otra captura.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
     class FailingSpeechRecognition {
@@ -357,13 +389,14 @@ module.exports = async (page, root) => {
   await click("#vsa-launch");
   await el("#vsa-text").fill("");
   await click("#vsa-mic");
+  await click("#vsa-actions button");
   await page.waitForFunction(
     () => document.querySelector("#vsa-state").textContent === "Grabando",
   );
-  assert.equal(
-    await el("#vs-assistant-dialog").evaluate((d) => d.dataset.state),
-    "listening",
-  );
+  assert.equal(await page.evaluate(() => micCount), 2);
+  await page.evaluate(() => {
+    navigator.permissions.query = permissionsQuery;
+  });
   await page.waitForTimeout(250);
   await click("#vsa-mic");
   await page.waitForFunction(() =>

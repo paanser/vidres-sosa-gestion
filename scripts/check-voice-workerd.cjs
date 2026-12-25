@@ -31,7 +31,11 @@ return Response.json(path.startsWith("/agent/")?await agent(r,DB,path,{LOCAL_AI_
     await db.exec(
       "CREATE TABLE users(id TEXT PRIMARY KEY,active INTEGER,name TEXT); INSERT INTO users VALUES('test',1,'Pau'); CREATE TABLE records(collection TEXT,data TEXT,ordinal INTEGER); CREATE TABLE mutation_guards(id TEXT,token_hash TEXT,revision INTEGER,admin_only INTEGER,allow_change INTEGER,import_id TEXT);",
     );
-    for (let name of ["0002_d1_files", "0010_local_ai_jobs"])
+    for (let name of [
+      "0002_d1_files",
+      "0010_local_ai_jobs",
+      "0011_voice_model",
+    ])
       await db.exec(
         fs
           .readFileSync("worker/migrations/" + name + ".sql", "utf8")
@@ -60,8 +64,29 @@ return Response.json(path.startsWith("/agent/")?await agent(r,DB,path,{LOCAL_AI_
       assert.equal((await api(path, data)).offline, true);
     const claim = () => api("/agent/ai-jobs/claim", {});
     await claim();
+    assert.deepEqual(await api("/ai/voz"), {
+      online: true,
+      model: "",
+      fallback: false,
+    });
+    await api("/agent/ai-jobs/claim", { model: "small", fallback: false });
+    assert.deepEqual(await api("/ai/voz"), {
+      online: true,
+      model: "small",
+      fallback: false,
+    });
+    await api("/agent/ai-jobs/claim", { model: "base", fallback: true });
+    assert.deepEqual(await api("/ai/voz"), {
+      online: true,
+      model: "base",
+      fallback: true,
+    });
     for (let [path, data, result] of [
-      ["/ai/transcribe", audio, { transcript: "Pau" }],
+      [
+        "/ai/transcribe",
+        audio,
+        { transcript: "Pau", model: "base", fallback: true },
+      ],
       [
         "/ai/speak",
         { text: "Hola" },
@@ -80,7 +105,12 @@ return Response.json(path.startsWith("/agent/")?await agent(r,DB,path,{LOCAL_AI_
         (await api("/agent/ai-jobs/" + jobId + "/result", result)).ok,
         true,
       );
-      assert.equal((await api("/ai/jobs/" + jobId)).status, "done");
+      const final = await api("/ai/jobs/" + jobId);
+      assert.equal(final.status, "done");
+      if (job.audio) {
+        assert.equal(final.result.model, "base");
+        assert.equal(final.result.fallback, true);
+      } else assert.equal(final.result.model, undefined);
     }
     assert.equal(
       (await db.prepare("SELECT COUNT(*) n FROM file_chunks").first()).n,

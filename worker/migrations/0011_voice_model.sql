@@ -1,0 +1,2 @@
+ALTER TABLE voice_heartbeat ADD COLUMN model TEXT;
+ALTER TABLE voice_heartbeat ADD COLUMN fallback INTEGER NOT NULL DEFAULT 0;

@@ -225,10 +225,10 @@
         release();
       }
     }
-    function error(msg) {
+    function error(msg, status) {
       const notify = live();
       cancel();
-      if (notify) onError(msg);
+      if (notify) onError(msg, status);
     }
     async function upload(parts, mime) {
       release();
@@ -249,11 +249,15 @@
           body: blob,
           signal: ctrl.signal,
         });
-        const { transcript: text } = await VSVoiceResult(r, ctrl.signal);
+        const {
+          transcript: text,
+          model,
+          fallback,
+        } = await VSVoiceResult(r, ctrl.signal);
         if (!live()) return;
         if (!text?.trim()) return error("No se ha oído voz. Vuelve a grabar.");
         closed = true;
-        onDone(text.trim());
+        onDone(text.trim(), { online: true, model, fallback });
       } catch (e) {
         error(
           ctrl.signal.aborted
@@ -265,6 +269,7 @@
                 : e.status === 422
                   ? "No se ha oído voz. Repite el tramo."
                   : "No se pudo transcribir. Comprueba la conexión o usa el teclado.",
+          e.status,
         );
       } finally {
         clearTimeout(timer);

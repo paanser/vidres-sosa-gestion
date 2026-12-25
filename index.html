@@ -256,8 +256,11 @@
             ><span id="vsa-time">0:00 / 2:00</span>
           </div>
           <div id="vsa-textrow">
-            <label for="vsa-text">Tu dictado</label
-            ><textarea
+            <div class="vsa-dictation-header">
+              <label for="vsa-text">Tu dictado</label
+              ><span id="vsa-stt-model" role="status"></span>
+            </div>
+            <textarea
               rows="3"
               id="vsa-text"
               placeholder="Habla o escribe aquí. Puedes editar antes de enviar."
@@ -1432,8 +1435,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261225-voz-local"></script>
-    <script src="pwa.js?v=20261225-voz-local"></script>
-    <script src="loader.js?v=20261225-voz-local"></script>
+    <script src="auth.js?v=20261225-voz-modelo"></script>
+    <script src="pwa.js?v=20261225-voz-modelo"></script>
+    <script src="loader.js?v=20261225-voz-modelo"></script>
   </body>
 </html>

@@ -941,6 +941,48 @@
     }
   }
 
+  const sttBadge = $("#vsa-stt-model");
+  let modelRequest;
+  function showModel(info) {
+    modelRequest?.abort();
+    modelRequest = null;
+    sttBadge.toggleAttribute("data-offline", !info?.online);
+    const name = info?.model;
+    sttBadge.textContent = !info
+      ? "Sin conexión"
+      : !info.online
+        ? "Sin servidor · Usa el teclado"
+        : !name
+          ? "Whisper (local)"
+          : "Whisper " +
+            name[0].toUpperCase() +
+            name.slice(1) +
+            (info.fallback ? " (respaldo)" : "");
+  }
+  async function refreshModel() {
+    modelRequest?.abort();
+    const ctrl = (modelRequest = new AbortController());
+    sttBadge.textContent = "Consultando modelo…";
+    sttBadge.removeAttribute("data-offline");
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const data = await (
+        await VSAuth.request("/ai/voz", { signal: ctrl.signal })
+      ).json();
+      if (modelRequest === ctrl && panel.open) showModel(data);
+    } catch (e) {
+      if (modelRequest === ctrl && panel.open)
+        showModel(e.status === 503 ? { online: false } : null);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  window.addEventListener("offline", () => {
+    if (panel.open) showModel(null);
+  });
+  window.addEventListener("online", () => {
+    if (panel.open) refreshModel();
+  });
   function finishRecording(item, msg) {
     item.capture = null;
     if (item !== memory || !panel.open) return;
@@ -993,7 +1035,8 @@
           out.textContent = msg;
         }
       },
-      onDone(text) {
+      onDone(text, info) {
+        if (item === memory && panel.open) showModel(info);
         item.text = [append ? item.text.trim() : "", text]
           .filter(Boolean)
           .join(" ");
@@ -1001,7 +1044,11 @@
         item.edited = true;
         finishRecording(item, "Revisa el texto. Añade más o pulsa Enviar.");
       },
-      onError: (msg) => finishRecording(item, msg),
+      onError(msg, status) {
+        if (item === memory && panel.open && status === 503)
+          showModel({ online: false });
+        finishRecording(item, msg);
+      },
     });
     recorder = item.capture = capture;
     capture.start();
@@ -1058,6 +1105,8 @@
     mic.focus();
   };
   function finishPanel() {
+    modelRequest?.abort();
+    modelRequest = null;
     if (panel.open || !memory) return;
     remember();
 
@@ -1132,6 +1181,7 @@
     historyView();
 
     panel.showModal();
+    refreshModel();
     mic.focus();
     for (const node of [panel, $(".vsa-shell"), $(".vsa-stage")]) {
       if (node) node.scrollTop = node.scrollLeft = 0;

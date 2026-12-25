@@ -13,6 +13,17 @@ import { atomic, equal, fail, digest, text, readJSON } from "./security.js";
 // Solo la huella pública del secreto aleatorio. La clave permanece protegida por Windows.
 const agentFingerprint =
   "c97b2242367d8b1c54adb6fbbc2dbc9c5d25e5c97855944623e4a77c7e1434df";
+function modelInfo(body) {
+  const name = body.model === "turbo" ? "large-v3-turbo" : body.model;
+  const model =
+    typeof name === "string" &&
+    /^(tiny|base|small|medium|large(?:-v[123])?|large-v3-turbo|distil-large-v[23])$/.test(
+      name,
+    )
+      ? name
+      : "";
+  return { model, fallback: !!model && body.fallback === true };
+}
 export async function agent(req, db, path, env) {
   const secret = req.headers
     .get("Authorization")
@@ -25,12 +36,15 @@ export async function agent(req, db, path, env) {
     fail(401, "Agente no autorizado");
   const now = Date.now();
   if (path === "/agent/ai-jobs/claim") {
+    const { model, fallback } = modelInfo(
+      req.body ? await readJSON(req, 512) : {},
+    );
     const [, , , lease] = await db.batch([
       db
         .prepare(
-          "INSERT INTO voice_heartbeat VALUES(1,?) ON CONFLICT(id) DO UPDATE SET seen=excluded.seen WHERE seen<?",
+          "INSERT INTO voice_heartbeat(id,seen,model,fallback) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET seen=excluded.seen,model=excluded.model,fallback=excluded.fallback WHERE seen<? OR model IS NOT excluded.model OR fallback<>excluded.fallback",
         )
-        .bind(now, now - 20000),
+        .bind(now, model, Number(fallback), now - 20000),
       expireAudio(db, now),
       db.prepare("DELETE FROM ai_jobs WHERE expires<=?").bind(now),
       db
@@ -91,6 +105,7 @@ export async function agent(req, db, path, env) {
     : tts
       ? { audio: body.audio, mime: body.mime }
       : {
+          ...modelInfo(body),
           transcript: text(body.transcript, 6000, 1),
           fields: {},
           reviewRequired: true,
@@ -138,11 +153,17 @@ export async function voice(req, db, auth, path) {
       result: job.result ? JSON.parse(job.result) : null,
     };
   }
-  const online = !!(await db
-    .prepare("SELECT 1 FROM voice_heartbeat WHERE seen>?")
+  const heartbeat = await db
+    .prepare("SELECT model,fallback FROM voice_heartbeat WHERE seen>?")
     .bind(now - 45000)
-    .first());
-  if (path === "/ai/voz" && req.method === "GET") return { online };
+    .first();
+  const online = !!heartbeat;
+  if (path === "/ai/voz" && req.method === "GET")
+    return {
+      online,
+      model: heartbeat?.model || "",
+      fallback: !!heartbeat?.fallback,
+    };
   if (req.method !== "POST") fail(405, "Método no permitido");
   if (!online)
     return {

@@ -58,6 +58,9 @@ module.exports = async (page, root) => {
   await page.route("**/ai/speak", (route) =>
     route.fulfill({ status: 202, json: { jobId: "tts" } }),
   );
+  await page.route("**/ai/voz", (r) =>
+    r.fulfill({ json: { online: true, model: "small" } }),
+  );
   let count = 0;
   await page.route("**/ai/transcribe", (route) => {
     assert.ok(route.request().postDataBuffer().length > 16);
@@ -72,7 +75,11 @@ module.exports = async (page, root) => {
               audio:
                 "UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA",
             }
-          : { transcript: ["Pau Sosa", "vidrio", "templado"][count++ % 3] },
+          : {
+              model: "base",
+              fallback: true,
+              transcript: ["Pau Sosa", "vidrio", "templado"][count++ % 3],
+            },
       },
     }),
   );
@@ -104,6 +111,10 @@ module.exports = async (page, root) => {
         () => !document.querySelector("#vsa-text").readOnly,
       );
       assert.ok(await page.evaluate(() => streams.every((s) => !s.active)));
+      assert.equal(
+        await el("#vsa-stt-model").textContent(),
+        "Whisper Base (respaldo)",
+      );
     }
     assert.equal(
       await el("#vsa-text").inputValue(),
@@ -144,6 +155,7 @@ module.exports = async (page, root) => {
         "Pau Sosa vidrio templado",
       );
     }
+    assert.match(await el("#vsa-stt-model").textContent(), /Sin servidor/);
     await page.evaluate(() => (window.deny = true));
     await click("#vsa-add");
     await page.waitForFunction(() =>

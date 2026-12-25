@@ -9506,6 +9506,26 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
   padding: 6px 0;
   border-top: 1px solid var(--vsa-line);
 }
+.vsa-dictation-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+}
+#vsa-stt-model {
+  background: #113443;
+  color: #a6f2de;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 12px;
+}
+#vsa-stt-model[data-offline] {
+  background: #42342b;
+  color: #ffdea4;
+}
 #vsa-textrow label {
   color: #cee1ef;
   font-weight: 600;

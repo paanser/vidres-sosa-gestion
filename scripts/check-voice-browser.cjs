@@ -6,6 +6,8 @@ if (require.main === module) {
 module.exports = async (page) => {
   page.setDefaultTimeout(5000);
   const el = (s) => page.locator(s);
+  let current = { online: true, model: "small" };
+  await page.route("**/ai/voz", (route) => route.fulfill({ json: current }));
   await el('#nav [data-page="trabajos"]').click();
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
@@ -134,6 +136,28 @@ module.exports = async (page) => {
   };
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
+    for (const global of [false, true]) {
+      for (const [data, label] of [
+        [{ online: true, model: "small" }, "Whisper Small"],
+        [
+          { online: true, model: "base", fallback: true },
+          "Whisper Base (respaldo)",
+        ],
+        [{ online: false }, "Sin servidor · Usa el teclado"],
+        [{ online: true }, "Whisper (local)"],
+      ]) {
+        current = data;
+        await openJob("VS-0123", global);
+        await page.waitForFunction(
+          (label) =>
+            document.querySelector("#vsa-stt-model").textContent === label,
+          label,
+        );
+        assert.ok(await el("#vsa-stt-model").isVisible());
+        await closeJob();
+      }
+    }
+    current = { online: true, model: "small" };
     await openJob("VS-0123");
     await el("#vsa-text").fill("");
     await el("#vsa-mic").click();

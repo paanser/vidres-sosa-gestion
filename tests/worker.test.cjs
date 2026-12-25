@@ -623,6 +623,22 @@ test("voz local: agente, privacidad, cuota, purga y caducidad sin API de pago", 
     call(env, "/ai/voz", "POST", { audio: "UklGRgAAAABXQVZF" }, e.token);
   assert.equal((await enqueue()).status, 503);
   assert.equal((await claim(a.token)).status, 401);
+  const info = async () =>
+    (await call(env, "/ai/voz", "GET", undefined, e.token)).data;
+  assert.deepEqual(await info(), { online: false, model: "", fallback: false });
+  for (const [model, fallback, want, backup] of [
+    ["small", false, "small", false],
+    ["base", true, "base", true],
+    ["turbo", "true", "large-v3-turbo", false],
+    ["<script>", true, "", false],
+  ]) {
+    await call(env, "/agent/ai-jobs/claim", "POST", { model, fallback }, key);
+    assert.deepEqual(await info(), {
+      online: true,
+      model: want,
+      fallback: backup,
+    });
+  }
   assert.equal((await claim()).data.job, null);
   assert.equal(
     (await call(env, "/ai/voz", "POST", { audio: "invalid" }, e.token)).status,
@@ -642,12 +658,18 @@ test("voz local: agente, privacidad, cuota, purga y caducidad sin API de pago", 
       "POST",
       {
         transcript: "cliente Ana",
+        model: "<html>",
+        fallback: true,
         fields: { cliente: "Ana", estado: "Finalizado" },
       },
       key,
     );
   assert.equal((await result()).status, 200);
   assert.equal((await result()).status, 404);
+  assert.equal(
+    (await call(env, url, "GET", undefined, e.token)).data.result.model,
+    "",
+  );
   assert.equal(
     env.DB.db.prepare("select audio from ai_jobs").get().audio,
     null,

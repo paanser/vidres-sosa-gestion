@@ -141,6 +141,7 @@ if __name__ == "__main__":
     for size in dict.fromkeys([MODEL, "small", "base"]):
         try:
             model = load(size)
+            active_model = {"model": size, "fallback": size != MODEL}
             break
         except Exception as exc:
             log.error("STT %s", type(exc).__name__)
@@ -150,7 +151,7 @@ if __name__ == "__main__":
     last = active = 0
     while True:
         try:
-            job = post(HOST + "claim", {})["job"]
+            job = post(HOST + "claim", active_model)["job"]
             if time.monotonic() - last > 20 or not last:
                 state.write_text("Conectado · STT+TTS", encoding="utf-8")
                 last = time.monotonic()
@@ -160,6 +161,8 @@ if __name__ == "__main__":
             start = time.monotonic()
             try:
                 result = process(job)
+                if job.get("audio") and "transcript" in result:
+                    result.update(active_model)
             except Exception as exc:
                 log.error("Proceso %s", type(exc).__name__)
                 result = {"failed": True}

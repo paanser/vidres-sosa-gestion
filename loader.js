@@ -56,6 +56,8 @@ function loadAsset(element, start, label) {
     "cut-optimizer",
     "cut-sheet-pdf",
     "cut-sheet",
+    "stock-matching",
+    "stock",
     "quotes",
     "sketch",
     "job-measures",

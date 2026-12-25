@@ -9179,3 +9179,126 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
     white-space: normal;
   }
 }
+
+.stock-page,
+.stock-page fieldset,
+.stock-page article,
+.stock-match-banner {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.stock-page fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.stock-page legend {
+  font-weight: 750;
+  padding-bottom: 12px;
+}
+.stock-page header,
+.stock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.stock-page header {
+  justify-content: space-between;
+}
+.stock-page :is(h2, h3, p) {
+  margin: 0;
+}
+.stock-page input,
+.stock-page textarea,
+.stock-page select,
+.stock-page label {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+}
+.stock-page label {
+  display: grid;
+  gap: 5px;
+}
+.stock-page button,
+.stock-match-banner button {
+  min-height: 44px;
+}
+.stock-main,
+.stock-grid,
+#stock-list {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+}
+.stock-main {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.stock-main label,
+.stock-main input {
+  font-size: 18px;
+  font-weight: 650;
+}
+.stock-main input {
+  min-height: 50px;
+}
+#stock-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.stock-page article header strong,
+.stock-match-banner strong {
+  font-size: 19px;
+  color: #07543e;
+}
+.stock-page article header small {
+  background: #eef3f1;
+  padding: 6px;
+  border-radius: 6px;
+}
+.stock-page .stock-upload,
+.stock-match-banner {
+  background: #e5f7ee;
+  color: #123e31;
+  padding: 16px;
+  border: 1px dashed #338065;
+  border-radius: 14px;
+}
+.stock-match-banner {
+  grid-column: 1/-1;
+  border: 1px solid #93d4b8;
+  border-left: 5px solid #11865c;
+  margin: 12px 0;
+  gap: 8px;
+}
+.stock-match-banner button,
+.stock-page .stock-actions button:not(.primary) {
+  background: white;
+  color: #174e3f;
+  border: 1px solid #b5cfc4;
+}
+.stock-page img,
+.stock-viewer img {
+  max-width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+}
+.stock-viewer {
+  max-width: min(94vw, 800px);
+  border: 0;
+  border-radius: 16px;
+}
+.stock-viewer::backdrop {
+  background: #10251caa;
+}
+#stock-form {
+  min-width: 0;
+  scroll-margin-top: 90px;
+}
+#stock-status {
+  color: #784417;
+}

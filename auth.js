@@ -52,6 +52,7 @@
     document.querySelector("#content").replaceChildren();
     window.VSStorage?.clear?.();
     window.VSFiles?.clear?.();
+    window.VSStock?.clear?.();
   }
   function forgetSession() {
     token = "";

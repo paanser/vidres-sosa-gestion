@@ -83,6 +83,11 @@
       settingsBack() +
       '<section class="panel"><h2>Herramientas de consulta</h2><div class="tool-tiles">' +
       tile(
+        "stock",
+        "Stock y retales",
+        "Consultar piezas y registrar sobrantes",
+      ) +
+      tile(
         "hoja-corte",
         "Hoja de corte para taller",
         "Despiece y planos en milímetros",
@@ -107,6 +112,7 @@
   }
   function settingsHome() {
     const entries = [
+      ["stock", "Stock y retales", "Inventario de nave"],
       [
         "hoja-corte",
         "Hoja de corte para taller",

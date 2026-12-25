@@ -972,6 +972,12 @@ async function checkManualNotice(page, context, full) {
     await browser.close();
     return;
   }
+  if (process.env.STOCK_ONLY === "1") {
+    await require("./check-stock-browser.cjs")(page);
+    assert.deepEqual(errors, []);
+    await browser.close();
+    return;
+  }
   if (process.env.SURCHARGES_ONLY === "1") {
     await require("./check-surcharges-browser.cjs")(page);
     assert.deepEqual(errors, []);

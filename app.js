@@ -1193,6 +1193,7 @@ window.vidresAppReady = (async () => {
       mount: mountQuotes,
       layout: layouts.presupuestos,
     },
+    stock: { title: "Stock y retales", mount: (host) => VSStock.mount(host) },
     herramientas: {
       title: "Herramientas",
       active: "ajustes",

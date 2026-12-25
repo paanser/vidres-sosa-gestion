@@ -43,6 +43,8 @@ const ASSETS = [
   "cut-optimizer.js",
   "cut-sheet-pdf.js",
   "cut-sheet.js",
+  "stock-matching.js",
+  "stock.js",
   "quotes.js",
   "sketch.js",
   "job-measures.js",

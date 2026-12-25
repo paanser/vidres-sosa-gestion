@@ -982,7 +982,7 @@
     return `<div class="quote-toolbar quote-navigation">
       <button type="button" class="quick-quote-button" id="quote-quick">${VSUtils.icon("rayo")}<span>Presupuesto rápido</span></button>
       <button type="button" class="primary" id="quote-new">${VSUtils.icon("anadir")}<span>Nuevo presupuesto</span></button>
-${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<span>Nuevo con croquis</span></button>` : ""}<button type="button" id="quote-settings">${VSUtils.icon("documento")}<span>Tarifas de vidrio</span></button>
+${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<span>Nuevo con croquis</span></button>` : ""}${list ? '<button type="button" data-go="stock"><span>Stock y retales</span></button>' : ""}<button type="button" id="quote-settings">${VSUtils.icon("documento")}<span>Tarifas de vidrio</span></button>
       ${editorOpen ? `<button type="button" id="quote-close">${VSUtils.icon("volver")}<span>${returnToJob ? "Volver al expediente" : "Volver a presupuestos"}</span></button>` : ""}
     </div>`;
   }
@@ -1524,6 +1524,22 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     });
     if (glassMode()) warnVector(quickGlassLine());
     else draft.lines.forEach(warnVector);
+    window.VSStock?.watch(
+      editor,
+      () => {
+        const rows = glassMode()
+          ? [[editor.querySelector("#quick-result"), quickGlassLine()]]
+          : Array.from(
+              editor.querySelectorAll(".quote-line[data-line]"),
+              (row) => [row, draft.lines[Number(row.dataset.line)]],
+            );
+        return rows.map(([row, l]) => [
+          row,
+          l && !isNonGlass(l) ? { ...l, glass: glassName(l) } : l,
+        ]);
+      },
+      draft.id,
+    );
     editorSnapshot = editorValues();
   }
   function quickGlassIndex() {
@@ -1820,6 +1836,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
     warnVector(quickGlassLine());
     const host = document.querySelector("#quick-result");
     if (host) host.innerHTML = quickResultHtml();
+    window.VSStock?.update();
   }
   function normalizePhone(value) {
     let phone = String(value || "").replace(/[^+0-9]/g, "");
@@ -4657,6 +4674,7 @@ ${list ? `<button type="button" id="quote-new-vector">${VSUtils.icon("anadir")}<
           )
         : undefined,
     );
+    window.VSStock?.update();
     const editedRow = event?.target?.closest(".quote-line");
     if (editedRow) warnVector(draft.lines[Number(editedRow.dataset.line)]);
     if (event?.target?.id === "quote-client") {

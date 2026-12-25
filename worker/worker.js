@@ -1,3 +1,4 @@
+import { stockRoute } from "./stock.js";
 import { authenticate, atomic, fail, readJSON, digest } from "./security.js";
 import { login, authRoute, usersRoute } from "./auth.js";
 import {
@@ -10,7 +11,7 @@ import {
 } from "./data.js";
 import { D1Files } from "./d1-files.js";
 import { maintenance } from "./maintenance.js";
-import { interpret, readMeasurePhoto } from "./ai.js";
+import { interpret, readMeasurePhoto, readStockPhoto } from "./ai.js";
 import { facturadirectaRoute } from "./facturadirecta.js";
 import { notificationsRoute, notifyJobs, sendNotice } from "./notifications.js";
 export default {
@@ -166,21 +167,24 @@ export default {
       const photos =
         path === "/api/product-photos" ||
         path.startsWith("/api/product-photos/");
-      if (photos || path.startsWith("/api/files")) {
+      const stock = path === "/api/stock" || path.startsWith("/api/stock/");
+      if (stock || photos || path.startsWith("/api/files")) {
         const storageEnv = { ...env, FILES: env.FILES || new D1Files(db) };
-        const r = await (photos ? productPhotosRoute : filesRoute)(
-          req,
-          storageEnv,
-          db,
-          auth,
-          path,
-        );
+        const r = stock
+          ? await stockRoute(req, storageEnv.FILES, db, auth, path)
+          : await (photos ? productPhotosRoute : filesRoute)(
+              req,
+              storageEnv,
+              db,
+              auth,
+              path,
+            );
         if (r instanceof Response) {
           const h = new Headers(r.headers);
           for (const [k, v] of Object.entries(headers)) h.set(k, v);
           return new Response(r.body, { status: r.status, headers: h });
         }
-        if (r) return json(r);
+        if (r) return json(r, stock && req.method === "POST" ? 201 : 200);
       }
       const reserveAiQuota = async (minutePrefix, minuteLimit) => {
         const now = Date.now(),
@@ -222,52 +226,75 @@ export default {
         await reserveAiQuota("ai-minute:", 10);
         return json(await interpret(input, env));
       }
-      if (path === "/ai/leer-medidas" && req.method === "POST") {
+      const stockAI = path === "/ai/leer-retal";
+      if ((stockAI || path === "/ai/leer-medidas") && req.method === "POST") {
         if (!env.OPENAI_API_KEY) fail(503, "La IA no está configurada");
-        const b = await readJSON(req, 2_200_000);
-        const image = typeof b.image === "string" ? b.image : "";
-        const match =
-          image.length <= 2_050_000
-            ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(
-                image,
-              )
-            : null;
-        if (!match) fail(400, "Imagen no válida para lectura con IA");
-        const mime = match[1];
-        const b64 = match[2];
-        let head = "";
-        try {
-          head = atob(b64.slice(0, 24));
-        } catch {
-          fail(400, "Imagen no válida para lectura con IA");
+        const b = await readJSON(req, stockAI ? 2_700_000 : 2_200_000);
+        const image = typeof b?.image === "string" ? b.image : "";
+        if (
+          stockAI &&
+          (!b ||
+            (b.note != null &&
+              (typeof b.note !== "string" || b.note.length > 300)))
+        )
+          fail(400, "Nota no válida");
+        if (!stockAI || image) {
+          const match =
+            image.length <= (stockAI ? 2666668 : 2_050_000)
+              ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+                  image,
+                )
+              : null;
+          if (!match) fail(400, "Imagen no válida para lectura con IA");
+          const mime = match[1];
+          const b64 = match[2];
+          if (
+            stockAI &&
+            (b64.length % 4 ||
+              b64.length * 0.75 -
+                (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0) >
+                2000000)
+          )
+            fail(400, "Imagen no válida");
+          let head = "";
+          try {
+            head = atob(b64.slice(0, 24));
+          } catch {
+            fail(400, "Imagen no válida para lectura con IA");
+          }
+          const bytes = Array.from(head, (c) => c.charCodeAt(0));
+          const validSignature =
+            (mime === "image/jpeg" &&
+              bytes[0] === 0xff &&
+              bytes[1] === 0xd8 &&
+              bytes[2] === 0xff) ||
+            (mime === "image/png" &&
+              bytes[0] === 0x89 &&
+              bytes[1] === 0x50 &&
+              bytes[2] === 0x4e &&
+              bytes[3] === 0x47 &&
+              bytes[4] === 0x0d &&
+              bytes[5] === 0x0a &&
+              bytes[6] === 0x1a &&
+              bytes[7] === 0x0a) ||
+            (mime === "image/webp" &&
+              head.slice(0, 4) === "RIFF" &&
+              head.slice(8, 12) === "WEBP");
+          if (!validSignature)
+            fail(400, "El contenido de la imagen no coincide con su formato");
         }
-        const bytes = Array.from(head, (c) => c.charCodeAt(0));
-        const validSignature =
-          (mime === "image/jpeg" &&
-            bytes[0] === 0xff &&
-            bytes[1] === 0xd8 &&
-            bytes[2] === 0xff) ||
-          (mime === "image/png" &&
-            bytes[0] === 0x89 &&
-            bytes[1] === 0x50 &&
-            bytes[2] === 0x4e &&
-            bytes[3] === 0x47 &&
-            bytes[4] === 0x0d &&
-            bytes[5] === 0x0a &&
-            bytes[6] === 0x1a &&
-            bytes[7] === 0x0a) ||
-          (mime === "image/webp" &&
-            head.slice(0, 4) === "RIFF" &&
-            head.slice(8, 12) === "WEBP");
-        if (!validSignature)
-          fail(400, "El contenido de la imagen no coincide con su formato");
         const note =
           typeof b.note === "string"
             ? b.note
                 .replace(/\u0000/g, "")
                 .trim()
-                .slice(0, 200)
+                .slice(0, stockAI ? 300 : 200)
             : "";
+        if (stockAI) {
+          if (!image && !note) fail(400, "Añade foto o nota");
+          await reserveAiQuota("ai-stock-minute:", 6);
+          return json(await readStockPhoto(image, note, env));
+        }
         await reserveAiQuota("ai-vision-minute:", 6);
         return json(await readMeasurePhoto(image, note, env));
       }

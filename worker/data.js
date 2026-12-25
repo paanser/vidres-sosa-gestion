@@ -1014,40 +1014,7 @@ export async function productPhotosRoute(req, env, db, auth, path) {
     return { ok: true };
   }
   if (req.method !== "PUT") fail(405, "Método no permitido");
-  const limit = 300 * 1024;
-  if (Number(req.headers.get("content-length")) > limit)
-    fail(413, "La foto supera 300 KB");
-  const reader = req.body?.getReader();
-  if (!reader) fail(400, "Foto vacía");
-  const chunks = [];
-  let size = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > limit) {
-      await reader.cancel();
-      fail(413, "La foto supera 300 KB");
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  const starts = (signature, start = 0) =>
-    signature.every((v, i) => bytes[start + i] === v);
-  const mime = starts([255, 216, 255])
-    ? "image/jpeg"
-    : starts([137, 80, 78, 71, 13, 10, 26, 10])
-      ? "image/png"
-      : starts([82, 73, 70, 70]) && starts([87, 69, 66, 80], 8)
-        ? "image/webp"
-        : "";
-  if (!mime || mime !== req.headers.get("content-type"))
-    fail(415, "Formato de foto no válido");
+  const { bytes, size, mime } = await readPhoto(req, 300 * 1024);
   const hash = await digest(bytes);
   const key = "product-photos/" + random(16);
   await env.FILES.put(key, bytes);
@@ -1407,4 +1374,41 @@ export async function reserveQuoteNumber(req, db, auth) {
     numeracion: sequence,
     revision: body.revision + 1,
   };
+}
+
+export async function readPhoto(req, limit) {
+  if (Number(req.headers.get("content-length")) > limit)
+    fail(413, "Foto demasiado grande");
+  const reader = req.body?.getReader();
+  if (!reader) fail(400, "Foto vacía");
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) {
+      await reader.cancel();
+      fail(413, "Foto demasiado grande");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  const starts = (signature, start = 0) =>
+    signature.every((v, i) => bytes[start + i] === v);
+  const mime = starts([255, 216, 255])
+    ? "image/jpeg"
+    : starts([137, 80, 78, 71, 13, 10, 26, 10])
+      ? "image/png"
+      : starts([82, 73, 70, 70]) && starts([87, 69, 66, 80], 8)
+        ? "image/webp"
+        : "";
+  if (!mime || mime !== req.headers.get("content-type"))
+    fail(415, "Formato de foto no válido");
+  return { bytes, size, mime };
 }

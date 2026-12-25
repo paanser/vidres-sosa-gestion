@@ -8,11 +8,6 @@
     transcript = document.querySelector("#voice-transcript"),
     message = document.querySelector("#voice-message");
   const aiButton = document.querySelector("#voice-ai");
-  const Recognition =
-    window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null,
-    listening = false,
-    base = "";
   const setMessage = (s) => (message.textContent = s);
   const clean = (s) =>
     String(s || "")
@@ -120,14 +115,6 @@
       );
       if (m && !street.test(m[0])) values.cliente = clean(m[2]);
     }
-    if (values.estado) {
-      const s = values.estado.toLowerCase();
-      const options = [...form.elements.estado.options].map((o) => o.value);
-      values.estado =
-        options.find((v) => v.toLowerCase() === s) ||
-        options.find((v) => s.includes(v.toLowerCase())) ||
-        "";
-    }
     if (values.fecha) {
       const v = values.fecha.trim(),
         es = v.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
@@ -146,210 +133,241 @@
     for (const k of ["cliente", "direccion", "descripcion"]) {
       if (values[k] && values[k].length > form.elements[k].maxLength) {
         uncertain.push(k);
-        values[k] = values[k].slice(0, form.elements[k].maxLength);
+        delete values[k];
       }
     }
     if (!values.descripcion && text.trim()) uncertain.push("descripción");
     return { values, uncertain };
   }
-  function stopListening() {
-    if (recognition && listening) recognition.stop();
-    listening = false;
-    button.disabled = false;
+  let generation = 0,
+    recorder,
+    timer,
+    stream,
+    suggestion = null;
+  function busy(active) {
+    button.disabled =
+      apply.disabled =
+      aiButton.disabled =
+      transcript.readOnly =
+        active;
+    stop.disabled = !active || recorder?.state !== "recording";
+  }
+  function release() {
+    clearTimeout(timer);
+    if (recorder?.state === "recording") recorder.stop();
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+    recorder = null;
     stop.disabled = true;
   }
-  button.addEventListener("click", () => {
-    if (!Recognition) {
-      setMessage(
-        "Este navegador no ofrece reconocimiento automático. Usa el micrófono del teclado para dictar en el cuadro de texto.",
-      );
-      transcript.focus();
-      return;
-    }
-    base = transcript.value.trim();
-    recognition = new Recognition();
-    recognition.lang = "es-ES";
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.onresult = (event) => {
-      let final = "",
-        interim = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const part = event.results[i][0].transcript;
-        if (event.results[i].isFinal) final += part + " ";
-        else interim += part;
-      }
-      if (final) base = (base + " " + final).trim();
-      transcript.value = (base + " " + interim).trim();
-    };
-    recognition.onerror = (event) => {
-      setMessage(
-        event.error === "not-allowed"
-          ? "Permiso de micrófono denegado."
-          : "No se pudo reconocer la voz (" +
-              event.error +
-              "). Puedes dictar con el teclado.",
-      );
-      stopListening();
-    };
-    recognition.onend = () => {
-      listening = false;
-      button.disabled = false;
-      stop.disabled = true;
-    };
+  const live = (id) => id === generation && dialog.open;
+  async function send(id, blob) {
     try {
-      recognition.start();
-      listening = true;
-      button.disabled = true;
-      stop.disabled = false;
-      setMessage("Escuchando. Detén el dictado cuando termines.");
-    } catch {
-      setMessage(
-        "No se pudo activar el micrófono. Usa el dictado del teclado.",
-      );
-    }
-  });
-  stop.addEventListener("click", stopListening);
-  aiButton.addEventListener("click", async () => {
-    stopListening();
-    const endpoint = window.VIDRES_AI_ENDPOINT;
-    if (!endpoint) {
-      setMessage(
-        "La IA todavía no está conectada. Falta configurar el servidor Cloudflare. Puedes usar «Rellenar campos para revisar» mientras tanto.",
-      );
-      return;
-    }
-    const text = transcript.value.trim();
-    if (text.length < 5) {
-      setMessage("Primero dicta un parte de al menos cinco caracteres.");
-      return;
-    }
-    aiButton.disabled = true;
-    setMessage("Interpretando el parte con IA…");
-    try {
-      const response = await VSAuth.request("/ai/interpretar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+      if (!live(id)) return;
+      if (!blob.size || blob.size > 786432)
+        throw Error(
+          "Grabación vacía o demasiado larga. Prueba con una frase corta.",
+        );
+      setMessage("Transcribiendo en el equipo de la empresa…");
+      const audio = await new Promise((ok, fail) => {
+        const reader = new FileReader();
+        reader.onload = () => ok(reader.result.split(",")[1]);
+        reader.onerror = () => fail(Error("No se pudo leer el audio"));
+        reader.readAsDataURL(blob);
       });
-      const raw = await response.text();
-      let result;
-      try {
-        result = JSON.parse(raw);
-      } catch {
-        throw new Error(
-          "El servidor respondió HTTP " +
-            response.status +
-            " con una respuesta no válida.",
+      if (!live(id)) return;
+      const { jobId } = await VSAuth.json("/ai/voz", "POST", { audio });
+      for (let i = 0; i < 55; i++) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        if (!live(id)) return;
+        const { status, result } = await VSAuth.json(
+          "/ai/jobs/" + jobId,
+          "GET",
         );
-      }
-      if (!response.ok) {
-        throw new Error(
-          "HTTP " +
-            response.status +
-            ": " +
-            (result.error || "No se pudo interpretar"),
-        );
-      }
-      let count = 0;
-      for (const k of [
-        "cliente",
-        "descripcion",
-        "direccion",
-        "responsable",
-        "fecha",
-        "estado",
-        "notas",
-      ]) {
-        const field = form.elements[k],
-          value = result.fields?.[k];
-        if (field && typeof value === "string" && value.trim()) {
-          if (k === "fecha" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) continue;
-          if (
-            k === "estado" &&
-            ![...field.options].some((o) => o.value === value)
-          )
-            continue;
-          field.value = value.slice(
-            0,
-            field.maxLength > 0 ? field.maxLength : 1000,
+        if (!live(id)) return;
+        if (status === "failed")
+          throw Error("No se entendió el dictado. Repite o escribe el texto.");
+        if (status === "done") {
+          suggestion = transcript.value.trim() ? null : result.fields;
+          transcript.value = [transcript.value.trim(), result.transcript]
+            .filter(Boolean)
+            .join(". ");
+          setMessage(
+            "Revisa el texto y elige abrir un parte o rellenar el borrador.",
           );
-          count++;
+          return;
         }
       }
-      try {
-        const key = "vidres-ai-success-" + new Date().toISOString().slice(0, 7);
-        localStorage.setItem(
-          key,
-          String(Number(localStorage.getItem(key) || 0) + 1),
-        );
-        window.dispatchEvent(new Event("vidres-ai-usage"));
-      } catch {}
-      setMessage(
-        "IA: " +
-          count +
-          " campos identificados. Revisa cliente, dirección, medidas y fecha antes de pulsar Guardar.",
-      );
-    } catch (err) {
-      const network =
-        err instanceof TypeError ||
-        /Load failed|Failed to fetch|NetworkError/i.test(err.message);
-      setMessage(
-        network
-          ? "Error de conexión con Cloudflare (no es necesariamente la contraseña). Comprueba la URL del Worker y los registros de peticiones. Detalle: " +
-              err.message
-          : "No se ha podido usar la IA: " +
-              err.message +
-              ". Puedes utilizar el método básico.",
-      );
+      throw Error("El dictado ha caducado. Puedes escribir el texto.");
+    } catch (e) {
+      if (live(id)) setMessage(e.message);
     } finally {
-      aiButton.disabled = false;
+      if (live(id)) busy(false);
     }
-  });
-  apply.addEventListener("click", () => {
-    stopListening();
-    const text = transcript.value.trim();
-    if (!text) {
-      setMessage("Primero dicta o escribe el parte.");
+  }
+  button.onclick = async () => {
+    const id = ++generation;
+    busy(true);
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+        throw Error("Micrófono no disponible.");
+      setMessage("Comprobando el servidor de voz…");
+      if (!(await VSAuth.json("/ai/voz", "GET")).online)
+        throw Error("Servidor de voz desconectado.");
+      if (!live(id)) return;
+      const input = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!live(id)) {
+        input.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream = input;
+      const parts = [];
+      recorder = new MediaRecorder(input, { audioBitsPerSecond: 48000 });
+      recorder.ondataavailable = (e) => parts.push(e.data);
+      recorder.onstop = () => {
+        if (live(id)) {
+          release();
+          send(id, new Blob(parts));
+        }
+      };
+      recorder.start();
+      busy(true);
+      setMessage("Escuchando… Pulsa Detener al terminar. Máximo 20 segundos.");
+      timer = setTimeout(release, 20000);
+    } catch (e) {
+      if (live(id)) {
+        release();
+        busy(false);
+        setMessage(
+          (e.name === "Error"
+            ? e.message
+            : "No se pudo acceder al micrófono.") +
+            " Puedes escribir o dictar con el teclado.",
+        );
+      }
+    }
+  };
+  stop.onclick = release;
+  transcript.oninput = () => {
+    suggestion = null;
+  };
+  function reset() {
+    generation++;
+    release();
+    busy(false);
+    transcript.value = "";
+    suggestion = null;
+    setMessage("Nada se guarda en el parte hasta pulsar Guardar.");
+  }
+  dialog.addEventListener("close", reset);
+  window.addEventListener("pagehide", reset);
+  const command =
+    /^(?:abre|abrir|busca|buscar|mu[eé]strame)\s+(?:el\s+)?(?:parte|trabajo)\s+(?:(?:n[uú]mero|de|del cliente)\s+)?(.+)$/i;
+  aiButton.onclick = async () => {
+    const id = generation;
+    const raw = clean(transcript.value);
+    const query = clean(raw.match(command)?.[1] || raw).toLowerCase();
+    if (!query)
+      return setMessage(
+        "Indica el número del parte o el nombre completo del cliente.",
+      );
+    const num = query.match(/^(?:vs[\s-]*)?(\d+)$/i);
+    const matches = window
+      .vidresGetJobs()
+      .filter((j) =>
+        num
+          ? j.id === "VS-" + num[1].padStart(4, "0")
+          : j.cliente.trim().toLowerCase() === query,
+      );
+    if (matches.length !== 1)
+      return setMessage(
+        matches.length
+          ? "Varios partes. Indica el número exacto."
+          : "No hay un parte accesible con esos datos.",
+      );
+    const job = matches[0];
+    if (
+      !(await VSUI.confirm(
+        "¿Abrir " +
+          job.id +
+          " · " +
+          VSUtils.jobLabel(job) +
+          "? Se descartarán los cambios sin guardar del formulario actual.",
+      )) ||
+      !live(id)
+    )
       return;
-    }
+    dialog.addEventListener("close", () => window.vidresOpenJobEditor(job.id), {
+      once: true,
+    });
+    dialog.close();
+  };
+  apply.onclick = async () => {
+    const id = generation,
+      text = clean(transcript.value);
+    if (!text) return setMessage("Primero dicta o escribe el parte.");
+    if (command.test(text)) return aiButton.click();
     const { values, uncertain } = parse(text);
-    let count = 0;
-    for (const k of [
+    const changes = [];
+    for (const key of [
       "cliente",
       "descripcion",
       "direccion",
       "responsable",
       "fecha",
-      "estado",
       "notas",
     ]) {
-      if (values[k] && form.elements[k]) {
-        form.elements[k].value = values[k].slice(
-          0,
-          form.elements[k].maxLength > 0 ? form.elements[k].maxLength : 1000,
-        );
-        count++;
+      const field = form.elements[key],
+        value = clean(values[key] || suggestion?.[key]);
+      if (
+        !field ||
+        field.disabled ||
+        field.readOnly ||
+        !value ||
+        value === field.value
+      )
+        continue;
+      if (
+        (field.maxLength > 0 && value.length > field.maxLength) ||
+        (key === "fecha" &&
+          (!/^\d{4}-\d\d-\d\d$/.test(value) ||
+            !Number.isFinite(Date.parse(value)) ||
+            new Date(value).toISOString().slice(0, 10) !== value)) ||
+        (field.options && ![...field.options].some((o) => o.value === value))
+      ) {
+        uncertain.push(key);
+        continue;
       }
+      changes.push({ field, key, value });
     }
-    if (!values.descripcion && !values.notas)
-      form.elements.notas.value = text.slice(0, 1000);
+    if (!changes.length)
+      return setMessage(
+        "Sin cambios. Prueba «cliente Ana, trabajo cambiar cristal».",
+      );
+    if (
+      !(await VSUI.confirm(
+        "¿Aplicar estos datos al borrador?\n" +
+          changes
+            .map(
+              (c) =>
+                c.key +
+                " → " +
+                c.value +
+                (c.field.value ? " (sustituye el valor actual)" : ""),
+            )
+            .join("\n") +
+          "\nRevisa antes de guardar.",
+      )) ||
+      !live(id)
+    )
+      return;
+    for (const { field, value } of changes) {
+      field.value = value;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     setMessage(
-      "He identificado " +
-        count +
-        " campos. " +
-        (uncertain.length
-          ? "Revisa especialmente: " + uncertain.join(", ") + ". "
-          : "") +
-        "Comprueba los datos antes de Guardar; el análisis automático puede equivocarse.",
+      (uncertain.length ? "Revisa " + uncertain.join(", ") + ". " : "") +
+        "Borrador pendiente de revisar y guardar.",
     );
-    form.elements.cliente.focus();
-  });
-  dialog.addEventListener("close", () => {
-    stopListening();
-    transcript.value = "";
-    setMessage(
-      "Puedes hablar con naturalidad: «Tengo que cambiar un cristal para Marta López en la calle Mayor 15. Lo hará Pau»",
-    );
-  });
+  };
 })();

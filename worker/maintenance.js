@@ -5,6 +5,7 @@ export async function maintenance(env) {
   const now = Date.now(),
     old = new Date(now - 7 * 86400000).toISOString();
   await db.batch([
+    db.prepare("DELETE FROM ai_jobs WHERE expires<=?").bind(now),
     db
       .prepare("DELETE FROM sessions WHERE last_used<=?")
       .bind(new Date(now - 30 * 86400000).toISOString()),

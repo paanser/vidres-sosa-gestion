@@ -1008,6 +1008,9 @@ window.vidresAppReady = (async () => {
           ] +
           "</button>"
         : "") +
+      '<button type="button" data-voice-job>' +
+      VSUtils.icon("microfono") +
+      " Abrir o dictar parte</button>" +
       workFilters() +
       '<div class="work-results"><p role="status" class="muted">' +
       filtered.length +
@@ -1988,6 +1991,14 @@ window.vidresAppReady = (async () => {
     else VSUI.notice("Crea primero un trabajo.");
   }
   window.vidresOpenMeasurement = measurementEditor;
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-voice-job]") && !$("#add").disabled) {
+      open(null);
+      $("#voice-panel").open = true;
+      $("#voice-start").focus();
+      $("#voice-panel").scrollIntoView({ block: "center" });
+    }
+  });
   $("#add").addEventListener("click", () => open(null));
   $("#client-add").addEventListener("click", () => clientEditor());
   $("#cancel").addEventListener("click", () => dlg.close());

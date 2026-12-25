@@ -609,57 +609,72 @@ test("archivos privados, versión contra sobrescritura e importación verificada
     "b".repeat(32),
   );
 });
-test("cuota atómica de IA, respuesta revisable y proveedor simulado", async () => {
+test("voz local: agente, privacidad, cuota, purga y caducidad sin API de pago", async () => {
   const env = setup(),
     a = await admin(env),
-    original = global.fetch;
-  let calls = 0;
-  global.fetch = async () => {
-    calls++;
-    return new Response(
-      JSON.stringify({
-        choices: [
-          {
-            message: {
-              content:
-                '{"cliente":"Prueba","estado":"Crítico","fecha":"2026-02-31"}',
-            },
-          },
-        ],
-      }),
+    e = await noticeEmployee(env, a.token, "voz-test"),
+    key = "a".repeat(64);
+  env.LOCAL_AI_AGENT_SHA256 = require("node:crypto")
+    .createHash("sha256")
+    .update(key)
+    .digest("hex");
+  const claim = (k = key) => call(env, "/agent/ai-jobs/claim", "POST", {}, k);
+  const enqueue = () =>
+    call(env, "/ai/voz", "POST", { audio: "UklGRgAAAABXQVZF" }, e.token);
+  assert.equal((await enqueue()).status, 503);
+  assert.equal((await claim(a.token)).status, 401);
+  assert.equal((await claim()).data.job, null);
+  assert.equal(
+    (await call(env, "/ai/voz", "POST", { audio: "invalid" }, e.token)).status,
+    400,
+  );
+  const r = await enqueue();
+  assert.equal(r.status, 202, JSON.stringify(r.data));
+  const id = r.data.jobId,
+    url = "/ai/jobs/" + id;
+  assert.equal((await call(env, url, "GET", undefined, a.token)).status, 404);
+  assert.equal((await claim()).data.job.id, id);
+  assert.equal((await claim()).data.job, null);
+  const result = () =>
+    call(
+      env,
+      "/agent/ai-jobs/" + id + "/result",
+      "POST",
+      {
+        transcript: "cliente Ana",
+        fields: { cliente: "Ana", estado: "Finalizado" },
+      },
+      key,
     );
-  };
-  try {
-    for (let i = 0; i < 10; i++) {
-      const r = await call(
+  assert.equal((await result()).status, 200);
+  assert.equal((await result()).status, 404);
+  assert.equal(
+    env.DB.db.prepare("select audio from ai_jobs").get().audio,
+    null,
+  );
+  assert.deepEqual(
+    (await call(env, url, "GET", undefined, e.token)).data.result.fields,
+    { cliente: "Ana" },
+  );
+  assert.equal(
+    (
+      await call(
         env,
         "/ai/interpretar",
         "POST",
-        { text: "Cliente ficticio, cambiar vidrio" },
-        a.token,
-      );
-      assert.equal(r.status, 200, JSON.stringify(r.data));
-      assert.equal(r.data.fields.estado, "");
-      assert.equal(r.data.fields.fecha, "");
-    }
-    assert.equal(
-      (
-        await call(
-          env,
-          "/ai/interpretar",
-          "POST",
-          { text: "Cliente ficticio" },
-          a.token,
-        )
-      ).status,
-      429,
-    );
-    assert.equal(calls, 10);
-  } finally {
-    global.fetch = original;
-  }
+        { text: "cliente Ana" },
+        e.token,
+      )
+    ).status,
+    202,
+  );
+  assert.equal((await enqueue()).status, 202);
+  assert.equal((await enqueue()).status, 429);
+  env.DB.db.exec("UPDATE ai_jobs SET expires=0");
+  assert.equal((await call(env, url, "GET", undefined, e.token)).status, 404);
+  assert.equal((await claim()).data.job, null);
+  assert.equal(env.DB.db.prepare("SELECT count(*) n FROM ai_jobs").get().n, 0);
 });
-
 test("contraseñas mínimas, pepper obligatorio y ausencia de Origin sin sesión", async () => {
   const env = setup(),
     a = await admin(env);

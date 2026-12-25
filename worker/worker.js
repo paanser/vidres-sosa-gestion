@@ -1,3 +1,4 @@
+import { agent, voice } from "./local-ai.js";
 import { stockRoute } from "./stock.js";
 import { authenticate, atomic, fail, readJSON, digest } from "./security.js";
 import { login, authRoute, usersRoute } from "./auth.js";
@@ -11,7 +12,7 @@ import {
 } from "./data.js";
 import { D1Files } from "./d1-files.js";
 import { maintenance } from "./maintenance.js";
-import { interpret, readMeasurePhoto, readStockPhoto } from "./ai.js";
+import { readMeasurePhoto, readStockPhoto } from "./ai.js";
 import { facturadirectaRoute } from "./facturadirecta.js";
 import { notificationsRoute, notifyJobs, sendNotice } from "./notifications.js";
 export default {
@@ -57,6 +58,8 @@ export default {
       const path = pathname.replace(/\/$/, "") || "/";
       if (path === "/auth/login" && req.method === "POST")
         return json(await login(req, db, env));
+      if (path.startsWith("/agent/ai-jobs/"))
+        return json(await agent(req, db, path, env));
       const auth = await authenticate(req, db);
       const authResponse = await authRoute(req, db, auth, path, env);
       if (authResponse) return json(authResponse);
@@ -215,17 +218,15 @@ export default {
         );
       };
       if (
-        (path === "/ai/interpretar" || path === "/") &&
-        req.method === "POST"
-      ) {
-        if (!env.OPENAI_API_KEY) fail(503, "La IA no está configurada");
-        const b = await readJSON(req),
-          input = typeof b.text === "string" ? b.text.trim() : "";
-        if (input.length < 5 || input.length > 2000)
-          fail(400, "Texto demasiado corto o largo");
-        await reserveAiQuota("ai-minute:", 10);
-        return json(await interpret(input, env));
-      }
+        path === "/ai/voz" ||
+        path.startsWith("/ai/jobs/") ||
+        path === "/ai/interpretar" ||
+        path === "/"
+      )
+        return json(
+          await voice(req, db, auth, path),
+          req.method === "POST" ? 202 : 200,
+        );
       const stockAI = path === "/ai/leer-retal";
       if ((stockAI || path === "/ai/leer-medidas") && req.method === "POST") {
         if (!env.OPENAI_API_KEY) fail(503, "La IA no está configurada");

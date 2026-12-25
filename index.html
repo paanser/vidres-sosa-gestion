@@ -221,6 +221,38 @@
         </p>
       </div>
     </section>
+    <dialog id="vs-assistant-dialog" aria-label="Asistente de Vidres Sosa">
+      <header>
+        <div>
+          <small id="vsa-context"></small>
+          <h2>Asistente de voz</h2>
+        </div>
+        <button type="button" id="vsa-close">Cerrar</button>
+      </header>
+      <div class="vsa-bar">
+        <button type="button" id="vsa-sound">Silenciar</button
+        ><button type="button" id="vsa-stop-speech">Parar voz</button>
+      </div>
+      <p id="vsa-out" role="status"></p>
+      <div id="vsa-actions" class="vsa-bar"></div>
+      <label
+        >Tu consulta<textarea
+          rows="2"
+          maxlength="2000"
+          id="vsa-text"
+          placeholder="Escribe o pulsa Hablar"
+        ></textarea>
+      </label>
+      <div class="vsa-bar">
+        <button type="button" id="vsa-mic" class="primary">Hablar</button
+        ><button type="button" id="vsa-stop" disabled>Detener</button
+        ><button type="button" id="vsa-send">Consultar</button>
+      </div>
+      <small
+        >Hasta 20 s de audio vía Cloudflare. Transcripción en la empresa. La
+        lectura requiere una voz local en español.</small
+      >
+    </dialog>
     <div class="layout" hidden inert>
       <aside>
         <div class="logo">
@@ -296,6 +328,16 @@
             aria-label="Acciones y ajustes"
           >
             <button
+              id="vsa-launch"
+              aria-label="Asistente de voz"
+              title="Asistente de voz"
+              type="button"
+            >
+              <svg class="vs-icon" aria-hidden="true">
+                <use href="#icono-microfono"></use></svg
+              ><span>Asistente</span>
+            </button>
+            <button
               id="add"
               type="button"
               aria-label="Nuevo parte"
@@ -333,6 +375,7 @@
             </button>
           </div>
         </header>
+
         <p
           id="save-status"
           class="save-status"
@@ -1410,8 +1453,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261225-voz-local"></script>
-    <script src="pwa.js?v=20261225-voz-local"></script>
-    <script src="loader.js?v=20261225-voz-local"></script>
+    <script src="auth.js?v=20261225-asistente"></script>
+    <script src="pwa.js?v=20261225-asistente"></script>
+    <script src="loader.js?v=20261225-asistente"></script>
   </body>
 </html>

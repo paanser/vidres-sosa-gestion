@@ -9302,3 +9302,98 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
 #stock-status {
   color: #784417;
 }
+#vsa-launch {
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  color: white;
+  background: #07594e;
+  font-weight: 650;
+}
+#vsa-launch svg {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 760px) {
+  #vsa-launch {
+    width: 44px;
+    padding: 2px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+  }
+  #vsa-launch span {
+    display: none;
+  }
+  #vsa-launch::after {
+    content: "Voz";
+    font-size: 11px;
+  }
+  .header-actions:has(#vsa-launch) {
+    gap: 4px;
+  }
+  .header-actions:has(#vsa-launch) button {
+    width: 44px;
+  }
+}
+#vs-assistant-dialog {
+  width: min(440px, 94vw);
+  max-height: 88dvh;
+  padding: 18px;
+  border-radius: 20px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#vs-assistant-dialog header,
+.vsa-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+#vs-assistant-dialog h2 {
+  margin: 0;
+}
+#vs-assistant-dialog small {
+  color: #48635e;
+}
+#vsa-context {
+  text-transform: capitalize;
+}
+#vsa-out {
+  white-space: pre-line;
+  background: #e8f5f0;
+  padding: 14px;
+  line-height: 1.55;
+  border-radius: 14px;
+  color: #143e35;
+  max-height: 30dvh;
+  overflow: auto;
+}
+#vsa-text {
+  display: block;
+  width: 100%;
+  margin: 6px 0 12px;
+}
+.vsa-bar button {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+.vsa-inline {
+  margin-bottom: 8px;
+  color: #07594e;
+  font-weight: 650;
+  align-self: start;
+  justify-self: start;
+}
+@media print {
+  #vsa-launch,
+  .vsa-inline,
+  #vs-assistant-dialog {
+    display: none !important;
+  }
+}

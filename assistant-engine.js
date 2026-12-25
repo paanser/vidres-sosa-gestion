@@ -1,0 +1,157 @@
+"use strict";
+(() => {
+  const norm = (s) =>
+    String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[¿?¡!,.:;]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const routes = {
+    trabajos: "trabajos",
+    partes: "trabajos",
+    calendario: "calendario",
+    inicio: "inicio",
+    stock: "stock",
+    retales: "stock",
+    clientes: "clientes",
+    presupuestos: "presupuestos",
+    proveedores: "proveedores",
+    mediciones: "mediciones",
+  };
+  function intent(raw, page) {
+    const text = raw.trim().replace(/[.?!]+$/, ""),
+      s = norm(text);
+    const go = s.match(
+      /^(?:abre|abrir|ir a|ve a|lleva[rm]e a) (?:el |la |los |las )?(\w+)$/,
+    );
+    if (go && Object.hasOwn(routes, go[1]))
+      return { action: "go", page: routes[go[1]] };
+    const note = text.match(
+      /^(?:crea(?:r)? (?:una )?|nueva |añade (?:una )?)?nota\b[\s:,]*(.*)$/i,
+    );
+    if (note) return { action: "note", text: note[1] };
+    if (
+      /^(?:nuevo parte|(?:abre|crea|crear|anade|rellena|completa)(?: un| el| este)? (?:nuevo )?parte(?: nuevo)?(?: para| cliente| trabajo|$)|cliente |direccion |trabajo )/.test(
+        s,
+      ) &&
+      !/^abre (?:el )?parte (?:de |numero |\d|vs)/.test(s)
+    )
+      return {
+        action: "draft",
+        text: text.replace(/^.*?\bparte(?: nuevo)?\s+para\s+/i, "cliente "),
+      };
+    if (
+      /^(?:nuevo retal|alta de? ?(?:stock|retal)|(?:anade|registra|crea) (?:un )?(?:retal|stock))\b/.test(
+        s,
+      )
+    )
+      return {
+        action: "newStock",
+        text: text.replace(/^.*?\b(?:retal|stock)\b\s*(?:de )?/i, ""),
+      };
+    const status = /^reserva(?:r)? /.test(s)
+      ? "reservado"
+      : /^marca(?:r)? .*(?:usado|usada)$/.test(s)
+        ? "usado"
+        : "";
+    let type = status
+      ? "stock"
+      : Object.entries({
+          stock: /\b(stock|retales?|retal|cab-)/,
+          presupuestos: /\bpresupuestos?\b/,
+          pedidosProveedores: /\bpedidos?\b/,
+          notas: /\bnotas\b/,
+          trabajos: /\b(partes?|trabajos?|instalaciones|agenda)\b/,
+          clientes: /\bclientes?\b/,
+        }).find(([, re]) => re.test(s))?.[0];
+    if (!type && /\b(espejos?|vidrios?|aluminio|tenemos)\b/.test(s))
+      type = "stock";
+    if (
+      !type &&
+      /^(busca|buscar|muestra|lista|cuantos|cuantas)\b/.test(s) &&
+      ["stock", "trabajos", "clientes", "presupuestos"].includes(page)
+    )
+      type = page;
+    if (
+      !type ||
+      /\b(borra|elimina|envia|factura|cobra|cambia|edita|anula)\b/.test(s)
+    )
+      return { action: "help" };
+    const dimensions =
+      type === "stock" &&
+      s.match(/(\d+)\s*(?:por|x|×)\s*(\d+)\s*(mm|cm|milimetros|centimetros)?/);
+    const follow =
+      type === "presupuestos" && /pendientes? (?:de |por )?reclamar/.test(s);
+    const words = (
+      follow ? s.replace(/pendientes? (?:de |por )?reclamar/, "") : s
+    )
+      .replace(dimensions?.[0] || "", "")
+      .split(" ")
+      .filter(
+        (w) =>
+          w &&
+          !/^(telefono|direccion|historial|busca|buscar|lista|listar|ver|dime|hay|que|cuantos|cuantas|tengo|tenemos|muestra|muestrame|abre|abrir|el|la|los|las|un|una|algun|algunos|del|de|en|para|por|con|numero|parte|partes|trabajo|trabajos|instalaciones|agenda|hoy|manana|cliente|clientes|presupuestos?|pedidos?|proveedor|notas|stock|retal|retales|reserva|reservar|marca|marcar|como|usado|usada|disponibles?)$/.test(
+            w,
+          ),
+      );
+    return {
+      action: "search",
+      type,
+      status,
+      words,
+      follow,
+      available:
+        !!dimensions ||
+        s.includes("disponible") ||
+        s.includes("tenemos") ||
+        status === "reservado",
+      size: dimensions ? [+dimensions[1], +dimensions[2], dimensions[3]] : null,
+      day: /\bmanana\b/.test(s) ? 1 : /\bhoy\b/.test(s) ? 0 : null,
+      open: /^abr/.test(s) && type === "trabajos",
+    };
+  }
+  function match(q, i, label) {
+    if (q.type === "stock") {
+      if (q.available && i.estado !== "disponible") return false;
+      if (q.size) {
+        const [x, y, u] = q.size,
+          k = u?.startsWith("c") ? 10 : 1,
+          w = i.ancho_mm,
+          h = i.alto_mm;
+        if (
+          !(
+            x > 0 &&
+            y > 0 &&
+            ((w >= x * k && h >= y * k) || (w >= y * k && h >= x * k))
+          )
+        )
+          return false;
+      }
+    }
+    if (q.follow && i.status !== "Enviado") return false;
+    if (q.day !== null) {
+      const d = new Date();
+      d.setDate(d.getDate() + q.day);
+      if (
+        i.fecha !==
+        [
+          d.getFullYear(),
+          String(d.getMonth() + 1).padStart(2, "0"),
+          String(d.getDate()).padStart(2, "0"),
+        ].join("-")
+      )
+        return false;
+    }
+    const hay = norm(label);
+    return q.words.every((w) =>
+      q.type === "trabajos" && /^\d+$/.test(w)
+        ? i.id === "VS-" + w.padStart(4, "0")
+        : hay.includes(w === "pendientes" ? "pendiente" : w),
+    );
+  }
+  const engine = { intent, match };
+  if (typeof module !== "undefined") module.exports = engine;
+  else window.VSAssistantEngine = engine;
+})();

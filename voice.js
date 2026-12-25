@@ -139,132 +139,161 @@
     if (!values.descripcion && text.trim()) uncertain.push("descripción");
     return { values, uncertain };
   }
-  let generation = 0,
-    recorder,
-    timer,
-    stream,
-    suggestion = null;
-  function busy(active) {
-    button.disabled =
-      apply.disabled =
-      aiButton.disabled =
-      transcript.readOnly =
-        active;
-    stop.disabled = !active || recorder?.state !== "recording";
-  }
-  function release() {
-    clearTimeout(timer);
-    if (recorder?.state === "recording") recorder.stop();
-    stream?.getTracks().forEach((t) => t.stop());
-    stream = null;
-    recorder = null;
-    stop.disabled = true;
-  }
-  const live = (id) => id === generation && dialog.open;
-  async function send(id, blob) {
-    try {
-      if (!live(id)) return;
-      if (!blob.size || blob.size > 786432)
-        throw Error(
-          "Grabación vacía o demasiado larga. Prueba con una frase corta.",
-        );
-      setMessage("Transcribiendo en el equipo de la empresa…");
-      const audio = await new Promise((ok, fail) => {
-        const reader = new FileReader();
-        reader.onload = () => ok(reader.result.split(",")[1]);
-        reader.onerror = () => fail(Error("No se pudo leer el audio"));
-        reader.readAsDataURL(blob);
-      });
-      if (!live(id)) return;
-      const { jobId } = await VSAuth.json("/ai/voz", "POST", { audio });
-      for (let i = 0; i < 55; i++) {
-        await new Promise((ok) => setTimeout(ok, 1500));
+  window.VSPartParser = parse;
+  window.VSRecorder = function (
+    dialog,
+    button,
+    stop,
+    apply,
+    aiButton,
+    transcript,
+    setMessage,
+    onDone,
+  ) {
+    let suggestion = null;
+    let generation = 0,
+      recorder,
+      timer,
+      stream;
+    function busy(active) {
+      button.disabled =
+        apply.disabled =
+        aiButton.disabled =
+        transcript.readOnly =
+          active;
+      stop.disabled = !active || recorder?.state !== "recording";
+    }
+    function release() {
+      clearTimeout(timer);
+      if (recorder?.state === "recording") recorder.stop();
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      recorder = null;
+      stop.disabled = true;
+    }
+    const live = (id) => id === generation && dialog.open;
+    async function send(id, blob) {
+      try {
         if (!live(id)) return;
-        const { status, result } = await VSAuth.json(
-          "/ai/jobs/" + jobId,
-          "GET",
-        );
-        if (!live(id)) return;
-        if (status === "failed")
-          throw Error("No se entendió el dictado. Repite o escribe el texto.");
-        if (status === "done") {
-          suggestion = transcript.value.trim() ? null : result.fields;
-          transcript.value = [transcript.value.trim(), result.transcript]
-            .filter(Boolean)
-            .join(". ");
-          setMessage(
-            "Revisa el texto y elige abrir un parte o rellenar el borrador.",
+        if (!blob.size || blob.size > 786432)
+          throw Error(
+            "Grabación vacía o demasiado larga. Prueba con una frase corta.",
           );
+        setMessage("Transcribiendo en el equipo de la empresa…");
+        const audio = await new Promise((ok, fail) => {
+          const reader = new FileReader();
+          reader.onload = () => ok(reader.result.split(",")[1]);
+          reader.onerror = () => fail(Error("No se pudo leer el audio"));
+          reader.readAsDataURL(blob);
+        });
+        if (!live(id)) return;
+        const { jobId } = await VSAuth.json("/ai/voz", "POST", { audio });
+        for (let i = 0; i < 55; i++) {
+          await new Promise((ok) => setTimeout(ok, 1500));
+          if (!live(id)) return;
+          const { status, result } = await VSAuth.json(
+            "/ai/jobs/" + jobId,
+            "GET",
+          );
+          if (!live(id)) return;
+          if (status === "failed")
+            throw Error(
+              "No se entendió el dictado. Repite o escribe el texto.",
+            );
+          if (status === "done") {
+            suggestion = transcript.value.trim() ? null : result.fields;
+            transcript.value = [transcript.value.trim(), result.transcript]
+              .filter(Boolean)
+              .join(". ");
+            setMessage(
+              "Revisa el texto y elige abrir un parte o rellenar el borrador.",
+            );
+            onDone?.();
+            return;
+          }
+        }
+        throw Error("El dictado ha caducado. Puedes escribir el texto.");
+      } catch (e) {
+        if (live(id)) setMessage(e.message);
+      } finally {
+        if (live(id)) busy(false);
+      }
+    }
+    button.onclick = async () => {
+      const id = ++generation;
+      busy(true);
+      try {
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+          throw Error("Micrófono no disponible.");
+        setMessage("Comprobando el servidor de voz…");
+        if (!(await VSAuth.json("/ai/voz", "GET")).online)
+          throw Error("Servidor de voz desconectado.");
+        if (!live(id)) return;
+        const input = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
+        if (!live(id)) {
+          input.getTracks().forEach((t) => t.stop());
           return;
         }
-      }
-      throw Error("El dictado ha caducado. Puedes escribir el texto.");
-    } catch (e) {
-      if (live(id)) setMessage(e.message);
-    } finally {
-      if (live(id)) busy(false);
-    }
-  }
-  button.onclick = async () => {
-    const id = ++generation;
-    busy(true);
-    try {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
-        throw Error("Micrófono no disponible.");
-      setMessage("Comprobando el servidor de voz…");
-      if (!(await VSAuth.json("/ai/voz", "GET")).online)
-        throw Error("Servidor de voz desconectado.");
-      if (!live(id)) return;
-      const input = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!live(id)) {
-        input.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      stream = input;
-      const parts = [];
-      recorder = new MediaRecorder(input, { audioBitsPerSecond: 48000 });
-      recorder.ondataavailable = (e) => parts.push(e.data);
-      recorder.onstop = () => {
+        stream = input;
+        const parts = [];
+        recorder = new MediaRecorder(input, { audioBitsPerSecond: 48000 });
+        recorder.ondataavailable = (e) => parts.push(e.data);
+        recorder.onstop = () => {
+          if (live(id)) {
+            release();
+            send(id, new Blob(parts));
+          }
+        };
+        recorder.start();
+        busy(true);
+        setMessage(
+          "Escuchando… Pulsa Detener al terminar. Máximo 20 segundos.",
+        );
+        timer = setTimeout(release, 20000);
+      } catch (e) {
         if (live(id)) {
           release();
-          send(id, new Blob(parts));
+          busy(false);
+          setMessage(
+            (e.name === "Error"
+              ? e.message
+              : "No se pudo acceder al micrófono.") +
+              " Puedes escribir o dictar con el teclado.",
+          );
         }
-      };
-      recorder.start();
-      busy(true);
-      setMessage("Escuchando… Pulsa Detener al terminar. Máximo 20 segundos.");
-      timer = setTimeout(release, 20000);
-    } catch (e) {
-      if (live(id)) {
-        release();
-        busy(false);
-        setMessage(
-          (e.name === "Error"
-            ? e.message
-            : "No se pudo acceder al micrófono.") +
-            " Puedes escribir o dictar con el teclado.",
-        );
       }
+    };
+    stop.onclick = release;
+    transcript.oninput = () => {
+      suggestion = null;
+    };
+    function reset() {
+      generation++;
+      release();
+      busy(false);
+      transcript.value = "";
+      suggestion = null;
+      setMessage("Nada se guarda en el parte hasta pulsar Guardar.");
     }
+    dialog.addEventListener("close", reset);
+    window.addEventListener("pagehide", reset);
+    return { suggested: () => suggestion, live, current: () => generation };
   };
-  stop.onclick = release;
-  transcript.oninput = () => {
-    suggestion = null;
-  };
-  function reset() {
-    generation++;
-    release();
-    busy(false);
-    transcript.value = "";
-    suggestion = null;
-    setMessage("Nada se guarda en el parte hasta pulsar Guardar.");
-  }
-  dialog.addEventListener("close", reset);
-  window.addEventListener("pagehide", reset);
+  const { suggested, live, current } = window.VSRecorder(
+    dialog,
+    button,
+    stop,
+    apply,
+    aiButton,
+    transcript,
+    setMessage,
+  );
   const command =
     /^(?:abre|abrir|busca|buscar|mu[eé]strame)\s+(?:el\s+)?(?:parte|trabajo)\s+(?:(?:n[uú]mero|de|del cliente)\s+)?(.+)$/i;
   aiButton.onclick = async () => {
-    const id = generation;
+    const id = current();
     const raw = clean(transcript.value);
     const query = clean(raw.match(command)?.[1] || raw).toLowerCase();
     if (!query)
@@ -303,7 +332,7 @@
     dialog.close();
   };
   apply.onclick = async () => {
-    const id = generation,
+    const id = current(),
       text = clean(transcript.value);
     if (!text) return setMessage("Primero dicta o escribe el parte.");
     if (command.test(text)) return aiButton.click();
@@ -318,7 +347,7 @@
       "notas",
     ]) {
       const field = form.elements[key],
-        value = clean(values[key] || suggestion?.[key]);
+        value = clean(values[key] || suggested()?.[key]);
       if (
         !field ||
         field.disabled ||

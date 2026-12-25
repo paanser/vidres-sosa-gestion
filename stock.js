@@ -361,6 +361,7 @@
     refresh().catch(error);
   }
   window.VSStock = {
+    refresh,
     mount,
     watch,
     update: () => paint(),

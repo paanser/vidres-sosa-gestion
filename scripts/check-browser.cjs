@@ -972,6 +972,12 @@ async function checkManualNotice(page, context, full) {
     await browser.close();
     return;
   }
+  if (process.env.ASSISTANT_ONLY === "1") {
+    await require("./check-assistant-browser.cjs")(page);
+    assert.deepEqual(errors, []);
+    await browser.close();
+    return;
+  }
   if (process.env.VOICE_ONLY === "1") {
     await require("./check-voice-browser.cjs")(page);
     assert.deepEqual(errors, []);

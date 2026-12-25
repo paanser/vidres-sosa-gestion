@@ -2708,6 +2708,10 @@ window.vidresAppReady = (async () => {
     quickNoteDialog.showModal();
     requestAnimationFrame(() => quickNoteForm.elements.texto.focus());
   }
+  window.vidresAssistantNote = (texto) => {
+    openQuickNote();
+    quickNoteForm.elements.texto.value = texto;
+  };
   $("#quick-note-add").addEventListener("click", () => openQuickNote());
   async function runQuickAction(action) {
     if (action === "parte") open();

@@ -320,6 +320,23 @@ export default {
               ? rawContext.dialog.trim().toLowerCase().slice(0, 60)
               : "",
         };
+        if (!["administrador", "empleado"].includes(auth.user.role))
+          fail(403, "Acceso denegado");
+        const draft = rawContext.draft;
+        if (draft && typeof draft === "object" && !Array.isArray(draft)) {
+          context.draft = Object.fromEntries(
+            [
+              "cliente",
+              "direccion",
+              "descripcion",
+              "notas",
+              "responsable",
+              "fecha",
+            ]
+              .filter((k) => typeof draft[k] === "string")
+              .map((k) => [k, draft[k].slice(0, 320)]),
+          );
+        }
         // Sin clave de Gemini no se gasta cuota: el navegador usa su motor local.
         if (env.GEMINI_API_KEY)
           await reserveAiQuota("ai-assistant-minute:", 12);

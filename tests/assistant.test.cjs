@@ -210,14 +210,14 @@ test("Gemini del asistente: clave solo en cabecera, JSON estricto y fallback tra
       () => new Response(JSON.stringify({ candidates: [] }), { status: 200 }),
     ]) {
       global.fetch = async () => make();
-      assert.deepEqual(
-        await interpretAssistant(
-          "hola",
-          {},
-          { GEMINI_API_KEY: "clave-de-prueba" },
-        ),
-        { available: false, fallback: true },
+      const result = await interpretAssistant(
+        "hola",
+        {},
+        { GEMINI_API_KEY: "clave-de-prueba" },
       );
+      assert.equal(result.fallback, true);
+      assert.equal(result.available, false);
+      assert.ok([undefined, "timeout", "server"].includes(result.reason));
     }
   } finally {
     global.fetch = originalFetch;
@@ -319,4 +319,33 @@ test("el asistente de Gemini solo propone acciones permitidas y sanea los campos
   const long = sanitizeAssistant({ action: "help", reply: "x".repeat(500) });
   assert.equal(long.reply.length, 240);
   assert.equal(long.available, true);
+});
+
+test("Medidas por eje y espesores", async () => {
+  for (const [raw, w, h] of [
+    ["120,5×80 cm", 1205, 800],
+    ["2 m×90 cm", 2000, 900],
+    ["1,25 m × 80.5 cm", 1250, 805],
+    ["80.5 cm por 1,25 m", 805, 1250],
+  ]) {
+    const q = intent("stock " + raw);
+    assert.deepEqual(q.size, [w, h, "mm"]);
+    assert.deepEqual(q.words, []);
+  }
+  const { sanitizeAssistant: s } = await import("../worker/ai.js");
+  assert.deepEqual(
+    s({ action: "search", query: { type: "stock", size: [2, 1, "m"] } }).query
+      .size,
+    [2000, 1000, "mm"],
+  );
+  for (const text of [
+    "vidrio 6,5 mm",
+    "laminado 6,5 mm",
+    "vidrio 6 mm",
+    "laminado 5+5",
+  ])
+    assert.equal(
+      s({ action: "draft", fields: { descripcion: text } }).fields.descripcion,
+      text,
+    );
 });

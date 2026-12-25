@@ -120,7 +120,7 @@
     // For unstructured speech, infer the task from a recognizable work verb.
     if (!values.descripcion) {
       const sentences = text
-        .split(/[.;\n]/)
+        .split(/\.(?!\d)|[;\n]/)
         .map(clean)
         .filter(Boolean);
       const candidate = sentences.find((s) => action.test(s));
@@ -138,8 +138,11 @@
     }
     if (values.descripcion) {
       const fixed = values.descripcion.replace(
-        /\b(laminad[oa]s?|vidrio|cristal)(\s+)(\d{1,2})\s*(?:\+,?|-|[,.]|m[aá]s)\s*(\d{1,2})\b/gi,
-        "$1$2$3+$4",
+        /\b(laminad[oa]s?|vidrio|cristal)\s+(\d{1,2})\s*(\+,?|m[aá]s|menos|[.,-])\s*(\d{1,2})\b(?!\s*(?:mm|cm|m|mil[ií]metros?)\b)/gi,
+        (all, kind, a, op, b) =>
+          /^[.,-]$/.test(op) && !/^laminad/i.test(kind)
+            ? all
+            : kind + " " + a + "+" + b,
       );
       if (fixed !== values.descripcion) {
         if (
@@ -193,6 +196,18 @@
       recorder,
       timer,
       stream;
+    let pending;
+    async function requestVoice(path, method = "GET", body) {
+      const ctrl = new AbortController();
+      pending = ctrl;
+      const limit = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        return await VSAuth.json(path, method, body, { signal: ctrl.signal });
+      } finally {
+        clearTimeout(limit);
+        if (pending === ctrl) pending = null;
+      }
+    }
     function busy(active) {
       button.disabled =
         apply.disabled =
@@ -209,7 +224,8 @@
       recorder = null;
       stop.disabled = true;
     }
-    const live = (id) => id === generation && dialog.open;
+    const live = (id) =>
+      id === generation && dialog.open && (opts?.valid?.() ?? true);
     async function send(id, blob) {
       try {
         if (!live(id)) return;
@@ -225,11 +241,11 @@
           reader.readAsDataURL(blob);
         });
         if (!live(id)) return;
-        const { jobId } = await VSAuth.json("/ai/voz", "POST", { audio });
+        const { jobId } = await requestVoice("/ai/voz", "POST", { audio });
         for (let i = 0; i < 55; i++) {
           await new Promise((ok) => setTimeout(ok, 1500));
           if (!live(id)) return;
-          const { status, result } = await VSAuth.json(
+          const { status, result } = await requestVoice(
             "/ai/jobs/" + jobId,
             "GET",
           );
@@ -277,6 +293,7 @@
           ctx.close();
           return;
         }
+        if (ctx.state !== "running") return;
         an.getByteTimeDomainData(buf);
         let m = 0;
         for (const v of buf) m = Math.max(m, Math.abs(v - 128));
@@ -285,7 +302,11 @@
           heard = true;
           last = now;
         }
-        if ((heard && now - last > 2000) || (!heard && now - start > 7000)) {
+        if (opts?.pause) silent = !heard;
+        if (
+          (heard && now - last > (opts?.pause?.() || 2000)) ||
+          (!heard && now - start > 7000)
+        ) {
           silent = !heard;
           clearInterval(tick);
           ctx.close();
@@ -301,7 +322,7 @@
         if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
           throw Error("Micrófono no disponible.");
         setMessage("Comprobando el servidor de voz…");
-        if (!(await VSAuth.json("/ai/voz", "GET")).online)
+        if (!(await requestVoice("/ai/voz", "GET")).online)
           throw Error("Servidor de voz desconectado.");
         if (!live(id)) return;
         const input = await navigator.mediaDevices.getUserMedia({
@@ -333,7 +354,13 @@
         };
         recorder.start();
         busy(true);
-        if (opts?.auto?.()) autoStop(input, id);
+        if (opts?.auto?.()) {
+          try {
+            autoStop(input, id);
+          } catch {
+            /* parada manual */
+          }
+        }
         setMessage(
           "Escuchando… Pulsa Detener al terminar. Máximo 20 segundos.",
         );
@@ -358,6 +385,7 @@
     };
     function reset() {
       generation++;
+      pending?.abort();
       release();
       busy(false);
       transcript.value = "";
@@ -366,7 +394,12 @@
     }
     dialog.addEventListener("close", reset);
     window.addEventListener("pagehide", reset);
-    return { suggested: () => suggestion, live, current: () => generation };
+    return {
+      cancel: reset,
+      suggested: () => suggestion,
+      live,
+      current: () => generation,
+    };
   };
   const { suggested, live, current } = window.VSRecorder(
     dialog,

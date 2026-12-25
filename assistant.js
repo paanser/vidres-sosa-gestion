@@ -83,6 +83,79 @@
     speechStopping = false,
     recTimer = 0;
 
+  const loop = $("#vsa-loop"),
+    cut = $("#vsa-cut"),
+    repeat = $("#vsa-repeat"),
+    mode = $("#vsa-mode"),
+    pause = $("#vsa-pause");
+  let conversation = false,
+    pendingSize = null,
+    lastDraft = null,
+    lastSpeech = "",
+    request,
+    resumeTimer,
+    voiceTimer,
+    prefix = "",
+    edited = false;
+  function stopRequest() {
+    request?.abort();
+    request = null;
+  }
+  function enableLoop(active) {
+    conversation = active;
+    loop.setAttribute("aria-pressed", String(active));
+    clearTimeout(resumeTimer);
+  }
+  function resume() {
+    clearTimeout(resumeTimer);
+    if (
+      !conversation ||
+      !panel.open ||
+      edited ||
+      state !== "idle" ||
+      (actions.children.length && !pendingSize)
+    )
+      return;
+    const id = seq;
+    resumeTimer = setTimeout(() => {
+      if (
+        valid(id) &&
+        conversation &&
+        !edited &&
+        state === "idle" &&
+        !synth?.speaking &&
+        recMode === "none"
+      )
+        onMic();
+    }, 450);
+  }
+  loop.onclick = () => {
+    enableLoop(!conversation);
+    if (conversation && state === "idle" && !edited) onMic();
+    else if (!conversation && recMode !== "none") cut.click();
+  };
+  cut.onclick = () => {
+    enableLoop(false);
+    if (state === "speaking") {
+      cancel();
+      return;
+    }
+    seq++;
+    stopRequest();
+    cancel();
+    cleanupSpeech();
+    if (recMode === "whisper") {
+      recorder.cancel();
+      recMode = "none";
+      input.value = prefix;
+    }
+    setState("idle");
+    out.textContent = "En pausa. Puedes repetir o escribir.";
+    mode.textContent = "";
+  };
+  repeat.onclick = () => {
+    if (lastSpeech && state === "idle") reply(out.textContent, lastSpeech);
+  };
   const STATE_ICONS = (s) =>
     s === "listening"
       ? "Detener escucha"
@@ -91,6 +164,10 @@
         : "Hablar con el asistente";
   function setState(next) {
     state = next;
+    cut.hidden = next === "idle";
+    cut.textContent = next === "speaking" ? "Interrumpir" : "Cancelar";
+    repeat.hidden = next !== "idle" || !lastSpeech || !sound || !voice();
+    pause.hidden = recMode !== "whisper" || next !== "listening";
     panel.dataset.state = next;
     if (stateEl) stateEl.textContent = STATE_LABELS[next] || "Listo";
     mic.setAttribute("aria-pressed", next === "listening" ? "true" : "false");
@@ -117,13 +194,13 @@
     if (meterCtx) meterCtx.close?.().catch(() => {});
     meterCtx = null;
   }
-  async function startMeter() {
+  async function startMeter(session) {
     if (!navigator.mediaDevices?.getUserMedia) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
       });
-      if (recMode !== "speech" || !recognition) {
+      if (recMode !== "speech" || recognition !== session) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -178,6 +255,8 @@
 
   function cancel() {
     tok++;
+    clearTimeout(voiceTimer);
+    clearTimeout(resumeTimer);
     synth?.cancel?.();
     if (state === "speaking") setState("idle");
   }
@@ -209,6 +288,7 @@
   };
 
   function reply(message, safe) {
+    lastSpeech = safe || "";
     out.textContent = message;
     out.classList.toggle("vsa-list", message.includes("\n"));
     cancel();
@@ -228,13 +308,27 @@
       const t = tok;
       u.onstart = () => t === tok && panel.open && setState("speaking");
       u.onend = u.onerror = () => {
-        if (t === tok && panel.open && state === "speaking") setState("idle");
+        if (t !== tok || !panel.open || state !== "speaking") return;
+        clearTimeout(voiceTimer);
+        setState("idle");
+        resume();
       };
       setState("speaking");
-      synth.speak(u);
+      voiceTimer = setTimeout(() => {
+        if (t === tok) {
+          cancel();
+          enableLoop(false);
+        }
+      }, 18000);
+      try {
+        synth.speak(u);
+      } catch {
+        u.onerror();
+      }
       return;
     }
     setState("idle");
+    resume();
   }
 
   function option(label, fn) {
@@ -244,6 +338,7 @@
     b.textContent = label;
     b.onclick = async () => {
       if (!valid(id) || b.disabled) return;
+      clearTimeout(resumeTimer);
       actions.replaceChildren();
       try {
         await fn();
@@ -323,6 +418,33 @@
       );
       uncertain = parsed.uncertain || [];
     }
+    if (!fields.length)
+      return reply(
+        "No he identificado campos. Indica el cliente o el trabajo.",
+      );
+    lastDraft = Object.fromEntries(fields);
+    const original = VSAssistantEngine.measure(text),
+      proposed = VSAssistantEngine.measure(lastDraft.descripcion || "");
+    if (
+      original &&
+      proposed &&
+      original.size[2] &&
+      proposed.size[2] &&
+      original.size.some((v, i) => i < 2 && v !== proposed.size[i])
+    )
+      return reply(
+        "Medidas distintas: " +
+          original.raw +
+          " y " +
+          proposed.raw +
+          ". Corrige la descripción antes de aplicar.",
+      );
+    if (proposed && proposed.size.slice(0, 2).some((v) => v <= 0))
+      return reply("Revisa las medidas del parte antes de aplicar.");
+    if (proposed && !proposed.size[2]) uncertain.push("unidad de medida");
+    if (prepared && /laminad[oa]\s+\d+[.,]\d+/i.test(text))
+      uncertain.push("composición del vidrio");
+
     const intro =
       replyText ||
       (context.dialog
@@ -330,8 +452,17 @@
         : "Nuevo parte");
     reply(
       intro +
+        (replyText && context.dialog
+          ? " · Se sustituirán los campos indicados"
+          : "") +
         "\n" +
-        fields.map(([k, v]) => k + " → " + v).join("\n") +
+        fields
+          .map(([k, v]) => {
+            const old =
+              context.dialog && $("#form")?.elements.namedItem(k)?.value;
+            return k + (old ? " · " + old : "") + " → " + v;
+          })
+          .join("\n") +
         (uncertain.length ? "\nRevisa: " + uncertain.join(", ") : "") +
         "\nRevisa el borrador antes de guardar.",
       "Revisa los campos del parte en pantalla.",
@@ -435,10 +566,16 @@
 
   async function run(rawText) {
     if (!allowed() || !panel.open) return;
+    if (recMode !== "none" || request || state === "thinking") return;
     const text = String(rawText ?? input.value)
       .trim()
       .slice(0, 1000);
     if (!text) return;
+    if (String(rawText ?? input.value).trim().length > 1000)
+      return reply("Acorta la consulta a 1000 caracteres.");
+    edited = false;
+    lastSpeech = "";
+    mode.textContent = "";
     const id = ++seq;
     actions.replaceChildren();
     cancel();
@@ -448,11 +585,61 @@
     out.classList.remove("vsa-list");
     // 1) Gemini en el Worker (si está configurado y responde a tiempo).
     let ai = null;
-    try {
-      const res = await VSAuth.json("/ai/assistant", "POST", {
+    const unit = text.match(
+      /^(?:en\s+)?(cm|mm|m|cent[ií]metros?|mil[ií]metros?|metros?)[.!]?$/i,
+    );
+    if (pendingSize && unit) {
+      const q = pendingSize;
+      pendingSize = null;
+      const size = VSAssistantEngine.measure(
+        q.size[0] + " x " + q.size[1] + " " + unit[1],
+      ).size;
+      return handle(
+        { ...q, size },
+        id,
+        q.size.slice(0, 2).join(" × ") + " " + unit[1],
+        false,
+      );
+    }
+    pendingSize = null;
+    const correction = text.match(
+      /^(?:corrige |cambia )?(cliente|direccion|dirección|notas|responsable|descripción|descripcion)\s*(?:a |: *)?(.+)$/i,
+    );
+    if (conversation && lastDraft && correction) {
+      const key = correction[1].toLowerCase().replace("ó", "o");
+      return jobPreview(
         text,
-        context: { page: context.page, dialog: context.dialog },
-      });
+        { ...lastDraft, [key]: correction[2].trim() },
+        "Corrección propuesta",
+      );
+    }
+    const previous =
+      conversation &&
+      lastDraft &&
+      /^(?:corrige|cambia|mejor|añade|en realidad|no,)/i.test(text)
+        ? lastDraft
+        : null;
+    if (!previous) lastDraft = null;
+    const ctrl = new AbortController();
+    request = ctrl;
+    const timeout = setTimeout(() => ctrl.abort(), 17000);
+    let reason = "";
+
+    try {
+      const res = await VSAuth.json(
+        "/ai/assistant",
+        "POST",
+        {
+          text,
+          context: {
+            page: context.page,
+            dialog: context.dialog,
+            draft: previous,
+          },
+        },
+        { signal: ctrl.signal },
+      );
+      reason = res?.reason;
       if (
         res &&
         res.available === true &&
@@ -460,10 +647,35 @@
         typeof res.action === "string"
       )
         ai = res;
-    } catch {
-      // Sin red, sin clave o error del Worker: caída transparente al motor local.
+    } catch (e) {
+      reason = ctrl.signal.aborted
+        ? "timeout"
+        : e.status === 429
+          ? "quota"
+          : e.status >= 500
+            ? "server"
+            : "network";
+    } finally {
+      clearTimeout(timeout);
+      if (request === ctrl) request = null;
     }
     if (!valid(id)) return;
+    if (!ai) {
+      mode.textContent =
+        "Modo local · " +
+        ({
+          timeout: "Tiempo agotado",
+          quota: "Cuota agotada",
+          server: "Servicio no disponible",
+          network: "Sin conexión",
+        }[reason] || "Gemini no disponible");
+      if (previous)
+        return jobPreview(
+          text,
+          previous,
+          "Corrección pendiente. Reintenta o indica el campo.",
+        );
+    }
     if (ai) {
       let handled = null;
       if (ai.action === "search")
@@ -475,7 +687,7 @@
         ai.fields &&
         typeof ai.fields === "object"
       )
-        handled = { action: "draft", fields: ai.fields };
+        handled = { action: "draft", fields: { ...previous, ...ai.fields } };
       else if (ROUTES.includes(ai.action === "go" ? ai.page : ""))
         handled = { action: "go", page: ai.page };
       else if (
@@ -504,7 +716,7 @@
   }
 
   function handle(q, id, text, viaAi) {
-    const replyText = viaAi && q.reply ? q.reply : "";
+    let replyText = viaAi && q.reply ? q.reply : "";
     if (q.action === "go" && ROUTES.includes(q.page)) {
       reply(
         (replyText ? replyText + "\n" : "") +
@@ -560,11 +772,44 @@
     }
     if (q.action !== "search" || !labels[q.type])
       return reply(replyText || DEFAULT_HELP, DEFAULT_HELP_SPOKEN);
-    if (q.size && !q.size[2])
+    const parsed = q.type === "stock" && VSAssistantEngine.measure(text);
+    if (
+      parsed &&
+      q.size?.[2] &&
+      parsed.size[2] &&
+      q.size.some(
+        (v, i) =>
+          i < 2 &&
+          Math.abs(v * (q.size[2] === "cm" ? 10 : 1) - parsed.size[i]) >
+            0.00001,
+      )
+    ) {
+      return reply(
+        "Las medidas no coinciden. Repite ancho y alto con sus unidades.",
+      );
+    }
+    if (parsed) {
+      q.size = parsed.size;
+      q.available = true;
+    }
+    if (q.size && q.size.slice(0, 2).some((v) => !(v > 0) || v > 100000))
+      return reply(
+        "Revisa las medidas. Indica dos valores positivos y su unidad.",
+      );
+    if (q.size && !q.size[2]) {
+      pendingSize = q;
+      for (const u of ["cm", "mm", "m"]) option(u, () => run(u));
+
       return reply(
         "¿En centímetros o milímetros? Añade cm o mm a la consulta.",
         "Indica centímetros o milímetros.",
       );
+    }
+    if (q.size)
+      replyText = [
+        parsed?.raw || text,
+        q.size.slice(0, 2).join(" × ") + " " + q.size[2],
+      ].join(" → ");
     reply("Buscando…");
     return search(q, id, replyText);
   }
@@ -584,7 +829,7 @@
       );
       if (!matches.length)
         return reply(
-          replyText ||
+          (replyText ? replyText + "\n" : "") +
             "No he encontrado resultados. Prueba, por ejemplo: «abrir un parte para García», «trabajos de hoy» o «stock espejo».",
           "No encuentro coincidencias.",
         );
@@ -646,7 +891,7 @@
 
   // Grabador Whisper local (VSRecorder): se usa como respaldo automático cuando
   // el navegador no soporta SpeechRecognition o el dictado en vivo falla.
-  window.VSRecorder(
+  const recorder = window.VSRecorder(
     panel,
     whisperBtn,
     stopBtn,
@@ -657,7 +902,7 @@
       if (!panel.open) return;
       if (/^Escuchando/.test(msg)) {
         setState("listening");
-        out.textContent = "";
+        out.textContent = "Whisper · Habla ahora. Se detiene tras una pausa.";
         out.classList.remove("vsa-list");
       } else if (/^(Transcribiendo|Comprobando)/.test(msg)) {
         setState("thinking");
@@ -674,11 +919,20 @@
       if (!panel.open) return;
       recMode = "none";
       renderHeard(input.value, "");
+      if (prefix) {
+        edited = true;
+        enableLoop(false);
+        if (textrow.hidden) keyboard.click();
+        out.textContent = "Revisa el texto antes de enviarlo.";
+        return;
+      }
       out.textContent = "";
-      queueMicrotask(run);
+      run();
     },
     {
-      auto: () => false,
+      auto: () => true,
+      pause: () => Number(pause.value),
+      valid: () => valid(seq),
       onIdle: () => {
         if (recMode === "whisper") recMode = "none";
         if (panel.open) setState("idle");
@@ -701,6 +955,20 @@
     if (recMode === "speech") recMode = "none";
   }
 
+  function finishSpeech() {
+    if (!recognition) return;
+    speechStopping = true;
+    clearTimeout(recTimer);
+    const r = recognition;
+    recTimer = setTimeout(() => {
+      if (recognition === r) r.onend?.();
+    }, 1600);
+    try {
+      r.stop();
+    } catch {
+      r.onend?.();
+    }
+  }
   function startSpeech() {
     const Impl = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Impl) return startWhisper();
@@ -721,7 +989,7 @@
     r.continuous = false;
     r.maxAlternatives = 1;
     r.onresult = (event) => {
-      if (recognition !== r) return;
+      if (recognition !== r || !valid(seq)) return;
       // Reconstruimos todo el dictado en cada evento: así no se duplican los
       // fragmentos ya confirmados cuando el navegador reenvía la lista completa.
       let finalPart = "",
@@ -730,8 +998,8 @@
       for (let i = 0; i < results.length; i++) {
         const result = results[i];
         const piece = result?.[0]?.transcript || "";
-        if (result.isFinal) finalPart += piece;
-        else interimPart += piece;
+        if (result.isFinal) finalPart += " " + piece.trim();
+        else interimPart += " " + piece.trim();
       }
       recFinal = finalPart.trim();
       recInterim = interimPart.trim();
@@ -741,7 +1009,25 @@
       if (recognition !== r) return;
       const error = event?.error || "";
       cleanupSpeech();
+      setState("idle");
+      if (recFinal || recInterim) {
+        input.value = [prefix, recFinal, recInterim].filter(Boolean).join(" ");
+        edited = true;
+        enableLoop(false);
+        if (textrow.hidden) keyboard.click();
+        out.textContent =
+          "Dictado interrumpido. Revisa lo recogido antes de enviar.";
+        return;
+      }
       if (error === "aborted") return;
+      if (
+        ["not-allowed", "service-not-allowed", "audio-capture"].includes(error)
+      ) {
+        enableLoop(false);
+        out.textContent =
+          "Micrófono no disponible. Revisa los permisos o escribe la consulta.";
+        return;
+      }
       if (error === "no-speech") {
         setState("idle");
         out.textContent = "No te he oído. Toca el micrófono para repetir.";
@@ -752,18 +1038,27 @@
     };
     r.onend = () => {
       if (recognition !== r) return;
-      const text = (recFinal || recInterim).trim();
-      const cancelled = speechStopping;
-      cleanupSpeech();
-      if (!text) {
-        setState("idle");
-        if (!cancelled)
-          out.textContent = "No te he oído. Toca el micrófono para repetir.";
+      if (!valid(seq)) {
+        cleanupSpeech();
         return;
       }
-      renderHeard(text, "");
+      const text = [prefix, recFinal, recInterim].filter(Boolean).join(" ");
+      cleanupSpeech();
+      setState("idle");
+      if (!recFinal && !recInterim) {
+        out.textContent = "No te he oído. Toca el micrófono para repetir.";
+        return;
+      }
       input.value = text;
-      queueMicrotask(run);
+      renderHeard(text, "");
+      if (recInterim || prefix || text.length > 1000) {
+        edited = true;
+        enableLoop(false);
+        if (textrow.hidden) keyboard.click();
+        out.textContent = "Revisa el texto antes de enviarlo.";
+        return;
+      }
+      run();
     };
     setState("listening");
     try {
@@ -772,13 +1067,10 @@
       cleanupSpeech();
       return startWhisper();
     }
-    startMeter();
+    startMeter(r);
     recTimer = setTimeout(() => {
       if (recognition !== r) return;
-      speechStopping = true;
-      try {
-        r.stop();
-      } catch {}
+      finishSpeech();
     }, 15000);
   }
 
@@ -797,24 +1089,23 @@
     if (!panel.open || !allowed()) return;
     if (recMode === "speech") {
       if (speechStopping) return;
-      speechStopping = true;
-      if (recognition) {
-        try {
-          recognition.stop();
-        } catch {}
-      }
+      finishSpeech();
       return;
     }
     if (recMode === "whisper") {
       if (!stopBtn.disabled) stopBtn.click();
       return;
     }
+    stopRequest();
     cancel();
     seq++;
     actions.replaceChildren();
     out.textContent = "";
     out.classList.remove("vsa-list");
-    input.value = "";
+    prefix = edited ? input.value.trim() : "";
+    input.value = prefix;
+    lastSpeech = "";
+    mode.textContent = "";
     renderHeard("", "");
     const Impl = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (Impl) startSpeech();
@@ -831,17 +1122,28 @@
       "aria-label",
       open ? "Ocultar teclado" : "Escribir consulta",
     );
+    clearTimeout(resumeTimer);
+    if (open && recMode !== "none") cut.click();
     if (open) setTimeout(() => input.focus(), 0);
   };
 
   function clear() {
     seq++;
+    stopRequest();
+    lastSpeech = "";
     cancel();
     actions.replaceChildren();
     out.textContent = "";
     out.classList.remove("vsa-list");
   }
-  input.addEventListener("input", clear);
+  input.addEventListener("input", () => {
+    if (recMode === "speech") cleanupSpeech();
+    renderHeard("", "");
+    mode.textContent = "";
+    edited = true;
+    clear();
+    setState("idle");
+  });
   send.onclick = () => run();
   input.onkeydown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -851,6 +1153,9 @@
   };
   $("#vsa-close").onclick = () => panel.close();
   panel.addEventListener("close", () => {
+    enableLoop(false);
+    prefix = "";
+    pendingSize = lastDraft = null;
     clear();
     cleanupSpeech();
     if (recMode === "whisper") {
@@ -890,7 +1195,12 @@
     cleanupSpeech();
     recMode = "none";
     renderHeard("", "");
+    edited = false;
+    mode.textContent = "";
+    pendingSize = lastDraft = null;
+    enableLoop(false);
     panel.showModal();
+    mic.focus();
     for (const node of [panel, $(".vsa-shell"), $(".vsa-stage")]) {
       if (node) node.scrollTop = node.scrollLeft = 0;
     }

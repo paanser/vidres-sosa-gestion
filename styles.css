@@ -10185,3 +10185,56 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
     transition: none !important;
   }
 }
+
+.vsa-tools {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.vsa-tools button,
+.vsa-tools select {
+  background: #183449;
+  color: #eefaff;
+  border: 1px solid #47728b;
+  border-radius: 20px;
+  min-height: 44px;
+  font-size: 14px;
+  padding: 6px 12px;
+  width: auto;
+}
+.vsa-tools [aria-pressed="true"] {
+  color: #102633;
+  background: #95efff;
+}
+.vsa-tools [hidden],
+#vsa-mode:empty {
+  display: none;
+}
+#vsa-mode {
+  color: #abeafa;
+}
+#vs-assistant-dialog .vsa-out {
+  overflow: visible;
+  max-height: none;
+}
+.vsa-stage:has(.vsa-actions:not(:empty), .vsa-list) .vsa-orbwrap {
+  width: 74px;
+  height: 74px;
+  margin: 0;
+}
+.vsa-stage:has(.vsa-actions:not(:empty), .vsa-list) {
+  justify-content: flex-start;
+}
+.vsa-stage > * {
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  #vs-assistant-dialog .vsa-halo,
+  #vs-assistant-dialog #vsa-orb,
+  #vs-assistant-dialog .vsa-mic {
+    transform: none !important;
+    animation: none !important;
+  }
+}

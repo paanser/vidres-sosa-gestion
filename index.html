@@ -255,7 +255,8 @@
             <span class="vsa-ring"></span>
             <div id="vsa-orb"><span class="vsa-core"></span></div>
           </div>
-          <span id="vsa-state" class="vsa-state">Listo</span>
+          <span role="status" id="vsa-state" class="vsa-state">Listo</span>
+          <small id="vsa-mode" role="status"></small>
           <p id="vsa-heard" class="vsa-heard" hidden></p>
           <p id="vsa-out" class="vsa-out" role="status" aria-live="polite"></p>
           <div
@@ -264,6 +265,17 @@
             role="group"
             aria-label="Acciones sugeridas"
           ></div>
+        </div>
+        <div class="vsa-tools">
+          <button type="button" id="vsa-loop" aria-pressed="false">
+            Conversación
+          </button>
+          <button type="button" id="vsa-cut" hidden>Interrumpir</button>
+          <button type="button" id="vsa-repeat" hidden>Repetir</button>
+          <select aria-label="Pausa de dictado Whisper" id="vsa-pause" hidden>
+            <option value="2000">2 s</option>
+            <option value="4000">4 s</option>
+          </select>
         </div>
         <div id="vsa-textrow" class="vsa-textrow" hidden>
           <textarea
@@ -1554,8 +1566,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261225-gemini-live"></script>
-    <script src="pwa.js?v=20261225-gemini-live"></script>
-    <script src="loader.js?v=20261225-gemini-live"></script>
+    <script src="auth.js?v=20261225-voz-turnos"></script>
+    <script src="pwa.js?v=20261225-voz-turnos"></script>
+    <script src="loader.js?v=20261225-voz-turnos"></script>
   </body>
 </html>

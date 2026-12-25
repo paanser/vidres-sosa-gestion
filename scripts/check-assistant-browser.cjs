@@ -377,6 +377,70 @@ module.exports = async (page, root) => {
     window.webkitSpeechRecognition = FakeSpeechRecognition;
   });
 
+  await click("#vsa-launch");
+  await click("#vsa-mic");
+  await page.evaluate(() => {
+    const r = window.__srList.at(-1),
+      late = r.onresult;
+    const part = (transcript, isFinal) =>
+      Object.assign([{ transcript }], { isFinal });
+    const results = [
+      part("Nota", true),
+      part("llamar", true),
+      part("mañana", false),
+    ];
+    r.onresult({ results });
+    r.onresult({ results });
+    r.onend();
+    late({ results: [part("tarde", true)] });
+  });
+  assert.equal(await el("#vsa-text").inputValue(), "Nota llamar mañana");
+  assert.equal(await el("#vsa-actions button").count(), 0);
+  await click("#vsa-close");
+  await click("#vsa-launch");
+  await click("#vsa-loop");
+  await page.evaluate(() =>
+    window.__srList.at(-1).onerror({ error: "not-allowed" }),
+  );
+  assert.equal(await el("#vsa-loop").getAttribute("aria-pressed"), "false");
+  await click("#vsa-close");
+  // Doble envío, cierre y plazo del cliente sin consumir cuota.
+  await click("#vsa-launch");
+  await openKeyboard();
+  await page.evaluate(() => {
+    window.savedJson = VSAuth.json;
+    window.inflight = [];
+    window.originalTimer = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) =>
+      window.originalTimer(fn, ms === 17000 ? 350 : ms, ...args);
+    VSAuth.json = (path, method, body, options) =>
+      new Promise((resolve, reject) => {
+        window.inflight.push(options.signal);
+        options.signal.addEventListener("abort", () => reject(Error("abort")));
+      });
+  });
+  await el("#vsa-text").fill("abre clientes");
+  await page.evaluate(() => {
+    const b = document.querySelector("#vsa-send");
+    b.click();
+    b.click();
+  });
+  await page.waitForFunction(() =>
+    document.querySelector("#vsa-mode").textContent.includes("Tiempo agotado"),
+  );
+  assert.equal(await page.evaluate(() => window.inflight.length), 1);
+  await page.evaluate(() => {
+    document.querySelector("#vsa-send").click();
+    document.querySelector("#vsa-close").click();
+  });
+  await page.waitForFunction(
+    () =>
+      window.inflight.length === 2 && window.inflight.every((s) => s.aborted),
+  );
+  await page.evaluate(() => {
+    VSAuth.json = window.savedJson;
+    window.setTimeout = window.originalTimer;
+  });
   // 5. Gemini primero: /ai/assistant responde y se aplica tras confirmación humana.
   const aiRequests = [];
   await page.route("**/ai/assistant", async (route) => {
@@ -542,6 +606,25 @@ module.exports = async (page, root) => {
     });
   });
   await click("#vsa-launch");
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await ask("stock espejo 120 por 80");
+    await ask("En centímetros");
+    assert.match(await el("#vsa-out").innerText(), /1200 × 800 mm/);
+    assert.equal(changes, 0);
+  }
+  await page.route("**/ai/assistant", (route) =>
+    route.fulfill({ status: 429, json: {} }),
+  );
+  await ask("abre clientes");
+  assert.match(await el("#vsa-mode").innerText(), /Cuota/);
+  await page.unroute("**/ai/assistant");
+  await page.route("**/ai/assistant", (route) =>
+    route.fulfill({ json: { fallback: true, reason: "timeout" } }),
+  );
+  await ask("abre clientes");
+  assert.match(await el("#vsa-mode").innerText(), /Tiempo agotado/);
+  await page.unroute("**/ai/assistant");
   await ask("tenemos un espejo de 80 por 120 cm");
   await el("#vsa-actions button").first().click();
   assert.equal(changes, 0);

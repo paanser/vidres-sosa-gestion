@@ -20,6 +20,30 @@
     proveedores: "proveedores",
     mediciones: "mediciones",
   };
+  function measure(raw) {
+    const m = raw
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .match(
+        /(-?\d+(?:[.,]\d+)?)\s*(mm|cm|m|milimetros?|centimetros?|metros?)?\s*(?:por|x|×)\s*(-?\d+(?:[.,]\d+)?)\s*(mm|cm|milimetros?|centimetros?|metros?|m)?\b/,
+      );
+    if (!m) return null;
+    const factor = (u) =>
+      !u
+        ? 0
+        : u.startsWith("c")
+          ? 10
+          : u === "m" || u.startsWith("metro")
+            ? 1000
+            : 1;
+    const x = Number(m[1].replace(",", ".")),
+      y = Number(m[3].replace(",", "."));
+    const a = factor(m[2] || m[4]),
+      b = factor(m[4] || m[2]);
+    const mm = (v, k) => Number((v * k).toPrecision(14));
+    return { raw: m[0], size: a ? [mm(x, a), mm(y, b), "mm"] : [x, y, ""] };
+  }
   function intent(raw, page) {
     const text = raw.trim().replace(/[.?!]+$/, ""),
       s = norm(text);
@@ -126,15 +150,13 @@
       /\b(borra|elimina|envia|factura|cobra|cambia|edita|anula)\b/.test(s)
     )
       return { action: "help" };
-    const dimensions =
-      type === "stock" &&
-      s.match(/(\d+)\s*(?:por|x|×)\s*(\d+)\s*(mm|cm|milimetros|centimetros)?/);
+    const dimensions = type === "stock" && measure(text);
     const follow =
       type === "presupuestos" && /pendientes? (?:de |por )?reclamar/.test(s);
     const words = (
       follow ? s.replace(/pendientes? (?:de |por )?reclamar/, "") : s
     )
-      .replace(dimensions?.[0] || "", "")
+      .replace(norm(dimensions?.raw), "")
       .split(" ")
       .filter(
         (w) =>
@@ -154,7 +176,7 @@
         s.includes("disponible") ||
         s.includes("tenemos") ||
         status === "reservado",
-      size: dimensions ? [+dimensions[1], +dimensions[2], dimensions[3]] : null,
+      size: dimensions?.size || null,
       day: /\bmanana\b/.test(s) ? 1 : /\bhoy\b/.test(s) ? 0 : null,
       open: /^abr/.test(s) && type === "trabajos",
     };
@@ -198,7 +220,7 @@
         : hay.includes(w === "pendientes" ? "pendiente" : w),
     );
   }
-  const engine = { intent, match };
+  const engine = { intent, match, measure };
   if (typeof module !== "undefined") module.exports = engine;
   else window.VSAssistantEngine = engine;
 })();

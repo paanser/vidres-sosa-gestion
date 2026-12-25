@@ -497,7 +497,7 @@ export async function vocabulary(db) {
     ),
   );
   return (
-    "Vidres Sosa, Pau Sosa, Reus, Tarragona, laminado, monolítico, templado, cámara, Climalit, bajo emisivo, canto pulido, bisel, junquillo, silicona, mampara, milímetros. " +
+    "Vidres Sosa, Pau Sosa, Reus, Tarragona, laminado, monolítico, templado, cámara, Climalit, bajo emisivo, canto pulido, bisel, junquillo, silicona, mampara, milímetros, 5+5, 4+4, 3+3, espejo, aluminio, persiana. " +
     [...words].join(", ").slice(0, 800)
   );
 }
@@ -549,60 +549,4 @@ export function speechInput(value) {
   )
     fail(400, "Frase no válida");
   return text;
-}
-async function audioRequest(env, path, body) {
-  const headers = { Authorization: "Bearer " + env.OPENAI_API_KEY };
-  if (typeof body === "string") headers["Content-Type"] = "application/json";
-  let r;
-  try {
-    r = await fetch("https://api.openai.com/v1/audio/" + path, {
-      method: "POST",
-      headers,
-      body,
-      signal: AbortSignal.timeout(45000),
-      // workerd admite manual. Los 3xx se rechazan con !r.ok sin reenviar la clave.
-      redirect: "manual",
-    });
-  } catch {
-    fail(503, "Servicio de voz no disponible");
-  }
-  if (!r.ok) fail(r.status === 429 ? 429 : 502, "No se pudo procesar la voz");
-  return r;
-}
-export async function transcribeAudio(env, bytes, ext, words) {
-  const form = new FormData();
-  form.set(
-    "file",
-    new Blob([bytes], { type: "audio/" + ext }),
-    "dictado." + ext,
-  );
-  form.set("model", "gpt-4o-mini-transcribe");
-  form.set("language", "es");
-  form.set("response_format", "json");
-  form.set(
-    "prompt",
-    "Transcribe solo lo que oigas. Vocabulario de cristalería: " + words,
-  );
-  const r = await audioRequest(env, "transcriptions", form);
-  const data = await r.json().catch(() => null);
-  if (typeof data?.text !== "string" || !data.text.trim())
-    fail(422, "No se ha detectado voz");
-  return { text: data.text.trim() };
-}
-export async function speakReply(env, input) {
-  const r = await audioRequest(
-    env,
-    "speech",
-    JSON.stringify({
-      input,
-      model: "gpt-4o-mini-tts",
-      voice: "coral",
-      instructions:
-        "Habla en español de España, con un tono cercano, cálido y natural. Ritmo tranquilo y claro.",
-      response_format: "mp3",
-    }),
-  );
-  if (!r.body || !/^audio\/(mpeg|mp3)\b/i.test(r.headers.get("content-type")))
-    fail(502, "Respuesta de voz no válida");
-  return r.body;
 }

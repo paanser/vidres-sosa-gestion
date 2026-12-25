@@ -20,11 +20,7 @@ import {
 import { D1Files } from "./d1-files.js";
 import { maintenance } from "./maintenance.js";
 import {
-  audioFormat,
-  speechInput,
   vocabulary,
-  transcribeAudio,
-  speakReply,
   interpretAssistant,
   readMeasurePhoto,
   readStockPhoto,
@@ -238,11 +234,13 @@ export default {
         path.startsWith("/ai/jobs/") ||
         path === "/ai/interpretar" ||
         path === "/"
-      )
+      ) {
+        const result = await voice(req, db, auth, path);
         return json(
-          await voice(req, db, auth, path),
-          req.method === "POST" ? 202 : 200,
+          result,
+          result.offline ? 503 : req.method === "POST" ? 202 : 200,
         );
+      }
       const stockAI = path === "/ai/leer-retal";
       if ((stockAI || path === "/ai/leer-medidas") && req.method === "POST") {
         if (!env.OPENAI_API_KEY) fail(503, "La IA no está configurada");
@@ -316,23 +314,10 @@ export default {
         return json(await readMeasurePhoto(image, note, env));
       }
       if (path === "/ai/transcribe" || path === "/ai/speak") {
-        if (req.method !== "POST") fail(405, "Método no permitido");
         if (!["administrador", "empleado"].includes(auth.user.role))
           fail(403, "Acceso denegado");
-        if (!env.OPENAI_API_KEY) fail(503, "Voz no configurada");
-        if (path === "/ai/transcribe") {
-          const bytes = await readBytes(req, 2500000);
-          const ext = audioFormat(bytes, req.headers.get("Content-Type"));
-          await reserveAiQuota("ai-transcribe-minute:", 8);
-          return json(
-            await transcribeAudio(env, bytes, ext, await vocabulary(db)),
-          );
-        }
-        const input = speechInput((await readJSON(req, 2048)).text);
-        await reserveAiQuota("ai-speak-minute:", 12);
-        return new Response(await speakReply(env, input), {
-          headers: { ...headers, "Content-Type": "audio/mpeg" },
-        });
+        const job = await voice(req, db, auth, path);
+        return json(job, job.offline ? 503 : 202);
       }
       if (path === "/ai/assistant") {
         if (req.method !== "POST") fail(405, "Método no permitido");

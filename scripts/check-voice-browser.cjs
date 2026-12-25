@@ -48,11 +48,24 @@ module.exports = async (page) => {
     });
   });
   await el("[data-voice-job]").click();
+  await page.route("**/ai/jobs/*", (r) =>
+    r.fulfill({
+      json: {
+        status: "done",
+        result: {
+          transcript: decodeURIComponent(r.request().url().split("/").pop()),
+        },
+      },
+    }),
+  );
   let uploaded = false;
   await page.route("**/ai/speak", (r) => r.fulfill({ status: 503, json: {} }));
   await page.route("**/ai/transcribe", (route) => {
     uploaded = route.request().postDataBuffer().length > 16;
-    return route.fulfill({ json: { text: "Abre el parte número 123." } });
+    return route.fulfill({
+      status: 202,
+      json: { jobId: "Abre el parte número 123." },
+    });
   });
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
@@ -94,7 +107,8 @@ module.exports = async (page) => {
   let captures = 0;
   await page.route("**/ai/transcribe", (route) =>
     route.fulfill({
-      json: { text: captures++ % 2 ? "de 80 por 120" : "dos cristales" },
+      status: 202,
+      json: { jobId: captures++ % 2 ? "de 80 por 120" : "dos cristales" },
     }),
   );
   const stop = async () => {

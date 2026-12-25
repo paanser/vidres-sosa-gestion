@@ -1,3 +1,4 @@
+import { expireAudio } from "./local-ai.js";
 // Invoked only by Cloudflare's scheduler, never exposed as an HTTP endpoint.
 export async function maintenance(env) {
   if (!env.DB || !env.FILES) return;
@@ -5,6 +6,7 @@ export async function maintenance(env) {
   const now = Date.now(),
     old = new Date(now - 7 * 86400000).toISOString();
   await db.batch([
+    expireAudio(db, now),
     db.prepare("DELETE FROM ai_jobs WHERE expires<=?").bind(now),
     db
       .prepare("DELETE FROM sessions WHERE last_used<=?")

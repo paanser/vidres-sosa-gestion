@@ -171,6 +171,35 @@
     return { values, uncertain };
   }
   window.VSPartParser = parse;
+  window.VSVoiceResult = async (response, signal, speech = false) => {
+    const { jobId } = await response.json();
+    if (!jobId) throw Error("Falta trabajo");
+    const start = Date.now();
+    while (!signal.aborted) {
+      await new Promise((resolve, reject) => {
+        function stop() {
+          clearTimeout(timer);
+          reject(signal.reason);
+        }
+        const timer = setTimeout(
+          () => {
+            signal.removeEventListener("abort", stop);
+            resolve();
+          },
+          speech ? 350 : Date.now() - start < 10000 ? 500 : 1000,
+        );
+        signal.addEventListener("abort", stop, { once: true });
+      });
+      const r = await VSAuth.request("/ai/jobs/" + encodeURIComponent(jobId), {
+        signal,
+      });
+      const { status, result } = await r.json();
+      if (status === "done" && result) return result;
+      if (status === "failed")
+        throw Object.assign(Error("Sin resultado"), { status: 422 });
+    }
+    throw signal.reason;
+  };
   window.VSRecorder = ({ valid, onState, onTime, onDone, onError }) => {
     let stream,
       rec,
@@ -213,14 +242,14 @@
         );
       onState("thinking", "Pasando tu voz a texto…");
       ctrl = new AbortController();
-      timer = setTimeout(() => ctrl.abort(), 55000);
+      timer = setTimeout(() => ctrl.abort(), 60000);
       try {
         const r = await VSAuth.request("/ai/transcribe", {
           method: "POST",
           body: blob,
           signal: ctrl.signal,
         });
-        const { text } = await r.json();
+        const { transcript: text } = await VSVoiceResult(r, ctrl.signal);
         if (!live()) return;
         if (!text?.trim()) return error("No se ha oído voz. Vuelve a grabar.");
         closed = true;
@@ -229,11 +258,13 @@
         error(
           ctrl.signal.aborted
             ? "Se agotó el tiempo. Repite el tramo o usa el teclado."
-            : e.status === 429
-              ? "Cuota de voz agotada. Usa el teclado."
-              : e.status === 422
-                ? "No se ha oído voz. Repite el tramo."
-                : "No se pudo transcribir. Comprueba la conexión o usa el teclado.",
+            : e.status === 503
+              ? "El ordenador de voz está apagado. Usa el micrófono del teclado del móvil para dictar."
+              : e.status === 429
+                ? "Hay varios dictados pendientes. Prueba en unos segundos."
+                : e.status === 422
+                  ? "No se ha oído voz. Repite el tramo."
+                  : "No se pudo transcribir. Comprueba la conexión o usa el teclado.",
         );
       } finally {
         clearTimeout(timer);

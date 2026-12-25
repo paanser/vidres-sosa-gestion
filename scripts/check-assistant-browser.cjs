@@ -56,21 +56,26 @@ module.exports = async (page, root) => {
     };
   });
   await page.route("**/ai/speak", (route) =>
-    route.fulfill({
-      contentType: "audio/wav",
-      body: Buffer.from(
-        "UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA",
-        "base64",
-      ),
-    }),
+    route.fulfill({ status: 202, json: { jobId: "tts" } }),
   );
   let count = 0;
   await page.route("**/ai/transcribe", (route) => {
     assert.ok(route.request().postDataBuffer().length > 16);
-    return route.fulfill({
-      json: { text: ["Pau Sosa", "vidrio", "templado"][count++ % 3] },
-    });
+    return route.fulfill({ status: 202, json: { jobId: "stt" } });
   });
+  await page.route("**/ai/jobs/*", (route) =>
+    route.fulfill({
+      json: {
+        status: "done",
+        result: route.request().url().endsWith("tts")
+          ? {
+              audio:
+                "UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA",
+            }
+          : { transcript: ["Pau Sosa", "vidrio", "templado"][count++ % 3] },
+      },
+    }),
+  );
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await click("#vsa-launch");
@@ -104,6 +109,41 @@ module.exports = async (page, root) => {
       await el("#vsa-text").inputValue(),
       "Pau Sosa vidrio templado",
     );
+    for (const mode of ["offline", "pending"]) {
+      await page.route(
+        "**/ai/transcribe",
+        (r) =>
+          r.fulfill(
+            mode === "offline"
+              ? { status: 503, json: { offline: true } }
+              : { status: 202, json: { jobId: "wait" } },
+          ),
+        { times: 1 },
+      );
+      await click("#vsa-add");
+      await page.waitForFunction(
+        () => document.querySelector("#vsa-mic").textContent === "Parar",
+      );
+      await page.waitForTimeout(380);
+      if (mode === "pending")
+        await page.route("**/ai/jobs/wait", (r) =>
+          r.fulfill({ json: { status: "running" } }),
+        );
+      const pending =
+        mode === "pending" && page.waitForRequest("**/ai/jobs/wait");
+      await click("#vsa-mic");
+      if (pending) {
+        await pending;
+        await click("#vsa-cut");
+      } else
+        await page.waitForFunction(() =>
+          document.querySelector("#vsa-out").textContent.includes("teclado"),
+        );
+      assert.equal(
+        await el("#vsa-text").inputValue(),
+        "Pau Sosa vidrio templado",
+      );
+    }
     await page.evaluate(() => (window.deny = true));
     await click("#vsa-add");
     await page.waitForFunction(() =>
@@ -268,7 +308,20 @@ module.exports = async (page, root) => {
       assert.ok(Math.abs(box.left - (1280 - box.w) / 2) <= 1);
       assert.notEqual(box.radius, "0px");
     }
+    await page.evaluate(() => {
+      window.fallback = false;
+      speechSynthesis.speak = (u) => {
+        window.fallback = true;
+        u.onend();
+      };
+    });
+    await page.route(
+      "**/ai/speak",
+      (r) => r.fulfill({ status: 503, json: { offline: true } }),
+      { times: 1 },
+    );
     await ask("nuevo parte cliente Ana, trabajo cambiar cristal");
+    await page.waitForFunction(() => window.fallback);
     await el("#vsa-repeat").waitFor();
     await el("#vs-assistant-dialog").screenshot({
       path: path.join(previewDir, "dictado-" + width + ".png"),

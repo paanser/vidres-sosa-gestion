@@ -669,6 +669,7 @@ test("voz local: agente, privacidad, cuota, purga y caducidad sin API de pago", 
     202,
   );
   assert.equal((await enqueue()).status, 202);
+  assert.equal((await enqueue()).status, 202);
   assert.equal((await enqueue()).status, 429);
   env.DB.db.exec("UPDATE ai_jobs SET expires=0");
   assert.equal((await call(env, url, "GET", undefined, e.token)).status, 404);
@@ -2509,7 +2510,7 @@ test("POST /ai/assistant exige sesión, valida texto y contexto, usa Gemini veri
   }
 });
 
-test("voz cloud: permisos, bytes, contexto mínimo, salida MP3 y cuota", async () => {
+test("voz local: permisos, bytes, contexto mínimo, MP3 y cero consumo", async () => {
   const env = setup(),
     a = await admin(env),
     e = await noticeEmployee(env, a.token, "voz-nube"),
@@ -2554,42 +2555,34 @@ test("voz cloud: permisos, bytes, contexto mínimo, salida MP3 y cuota", async (
       }),
       env,
     );
+  const key = "a".repeat(64);
+  env.LOCAL_AI_AGENT_SHA256 = require("node:crypto")
+    .createHash("sha256")
+    .update(key)
+    .digest("hex");
+  const claim = async () =>
+    (await call(env, "/agent/ai-jobs/claim", "POST", {}, key)).data.job;
+  const speak = () =>
+    call(env, "/ai/speak", "POST", { text: "Revisa el parte." }, e.token);
+  const wav = Buffer.alloc(100);
+  wav.write("RIFF....WAVEfmt ");
   let calls = 0;
   try {
-    global.fetch = async (url, { body, redirect }) => {
-      assert.equal(redirect, "manual");
+    global.fetch = async () => {
       calls++;
-      if (url.endsWith("/speech")) {
-        const v = JSON.parse(body);
-        assert.equal(v.model, "gpt-4o-mini-tts");
-        assert.equal(v.voice, "coral");
-        assert.equal(v.response_format, "mp3");
-        assert.match(v.instructions, /español/);
-        return new Response("ID3", {
-          headers: { "Content-Type": "audio/mpeg" },
-        });
-      }
-      assert.equal(body.get("model"), "gpt-4o-mini-transcribe");
-      assert.equal(body.get("language"), "es");
-      assert.ok(body.get("file").size);
-      const words = body.get("prompt");
-      assert.match(words, /Pau Sosa/);
-      assert.match(words, /Maria Puig/);
-      assert.match(words, /Operario Prueba/);
-      assert.doesNotMatch(words, /Operario Inactivo|Cliente Ocasional/);
-      assert.match(words, /Salou/);
-      assert.doesNotMatch(words, /600123456|12345678X|Calle Mayor/);
-      return Response.json({ text: "Pau Sosa" });
+      throw Error("red");
     };
-    await noticeEmployee(env, a.token, "voz-inactiva");
-    env.DB.db
-      .prepare("UPDATE users SET name=?,active=0 WHERE username=?")
-      .run("Operario Inactivo", "voz-inactiva");
-    env.DB.db
-      .prepare("UPDATE users SET name=? WHERE username=?")
-      .run("Operario Prueba", "voz-nube");
-    const wav = Buffer.alloc(100);
-    wav.write("RIFF....WAVEfmt ");
+    for (const response of [
+      await audio(wav),
+      await worker.fetch(
+        req("/ai/speak", "POST", { text: "Hola" }, a.token),
+        env,
+      ),
+    ]) {
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).offline, true);
+    }
+    await claim();
     assert.equal((await audio(wav, "audio/wav", "invalid")).status, 401);
     assert.equal((await audio(wav, "audio/mp4")).status, 415);
     assert.equal((await audio(Buffer.alloc(2500001))).status, 413);
@@ -2598,49 +2591,74 @@ test("voz cloud: permisos, bytes, contexto mínimo, salida MP3 y cuota", async (
         (await call(env, "/ai/speak", "POST", { text }, a.token)).status,
         400,
       );
-    assert.equal(calls, 0);
-    const mp4 = Buffer.alloc(80);
-    mp4.writeUInt32BE(24);
-    mp4.write("ftypisom", 4);
-    const webm = Buffer.concat([
-      Buffer.from([26, 69, 223, 163]),
-      Buffer.from("webm"),
-      Buffer.alloc(60),
-    ]);
-    const ogg = Buffer.from("OggS\0" + ".".repeat(23) + "OpusHead");
-    for (const [data, type] of [
-      [wav, "wav"],
-      [mp4, "mp4"],
-      [webm, "webm"],
-      [ogg, "ogg"],
-      ...Array(4).fill([wav, "wav"]),
-    ]) {
-      const r = await audio(data, "audio/" + type);
-      assert.equal((await r.json()).text, "Pau Sosa");
-    }
-    assert.equal((await audio(wav)).status, 429);
-    const r = await worker.fetch(
-      req("/ai/speak", "POST", { text: "Revisa el parte." }, a.token),
-      env,
-    );
-    assert.equal(r.headers.get("content-type"), "audio/mpeg");
-    assert.equal(await r.text(), "ID3");
-    assert.equal(calls, 9);
     const db = env.DB.db;
-    const monthly = () =>
-      db.prepare("SELECT count FROM quotas WHERE key LIKE 'ai-month:%'").get()
-        .count;
-    assert.equal(monthly(), 9);
-    db.exec("UPDATE quotas SET count=1999 WHERE key LIKE 'ai-month:%'");
-    const speak = (token) =>
-      worker.fetch(
-        req("/ai/speak", "POST", { text: "Revisa el parte." }, token),
-        env,
+    const files = () =>
+      db
+        .prepare(
+          "SELECT count(*) n FROM file_objects WHERE key LIKE 'ai-job/%'",
+        )
+        .get().n;
+    const finish = (id, body) =>
+      call(env, "/agent/ai-jobs/" + id + "/result", "POST", body, key);
+    for (const n of [100, 2500000]) {
+      const data = Buffer.alloc(n);
+      wav.copy(data);
+      const r = await audio(data);
+      assert.equal(r.status, 202);
+      assert.equal(files(), n === 100 ? 0 : 1);
+      const job = await claim();
+      assert.equal(files(), 0);
+      assert.ok(data.equals(Buffer.from(job.audio, "base64")));
+      const words = JSON.parse(job.note).vocabulary;
+      assert.match(words, /Pau Sosa/);
+      assert.match(words, /Maria Puig/);
+      assert.match(words, /Salou/);
+      assert.doesNotMatch(
+        words,
+        /Cliente Ocasional|600123456|12345678X|Calle Mayor/,
       );
-    assert.equal((await speak(e.token)).status, 200);
-    assert.equal((await speak(a.token)).status, 429);
-    assert.equal(monthly(), 2000);
-    assert.equal(calls, 10);
+      assert.equal(
+        (await finish(job.id, { transcript: "Pau Sosa" })).status,
+        200,
+      );
+    }
+    assert.equal((await speak()).status, 202);
+    const job = await claim();
+    assert.equal(JSON.parse(job.note).kind, "tts");
+    assert.equal(
+      (await finish(job.id, { audio: "bad", mime: "audio/mpeg" })).status,
+      400,
+    );
+    const mp3 = {
+      mime: "audio/mpeg",
+      audio: Buffer.from("ID3" + "x".repeat(32000)).toString("base64"),
+    };
+    assert.equal((await finish(job.id, mp3)).status, 200);
+    assert.deepEqual(
+      (await call(env, "/ai/jobs/" + job.id, "GET", undefined, e.token)).data
+        .result,
+      mp3,
+    );
+    const large = Buffer.alloc(1500000);
+    wav.copy(large);
+    await audio(large);
+    db.exec("UPDATE ai_jobs SET expires=0");
+    await claim();
+    assert.equal(files(), 0);
+    assert.equal(calls, 0);
+    assert.equal(
+      db
+        .prepare("SELECT count(*) n FROM quotas WHERE key LIKE 'ai-month:%'")
+        .get().n,
+      0,
+    );
+    env.GEMINI_API_KEY = "fixture-not-a-key";
+    const ask = () =>
+      call(env, "/ai/assistant", "POST", { text: "Busca vidrio" }, a.token);
+    await ask();
+    db.exec("UPDATE quotas SET count=1999 WHERE key LIKE 'ai-month:%'");
+    assert.equal((await ask()).status, 200);
+    assert.equal((await ask()).status, 429);
   } finally {
     global.fetch = old;
   }

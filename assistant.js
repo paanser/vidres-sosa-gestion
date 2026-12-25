@@ -192,8 +192,13 @@
     repeat.hidden = next !== "idle" || !lastSpeech || !sound;
     if (!recording) timerEl.textContent = "0:00 / 2:00";
   }
+  let browserSpeaking = false;
   function cancel() {
     tok++;
+    if (browserSpeaking) {
+      browserSpeaking = false;
+      window.speechSynthesis?.cancel();
+    }
     playRequest?.abort();
     playRequest = null;
     audio.onended = audio.onerror = null;
@@ -239,7 +244,7 @@
       }
     };
     setState("speaking");
-    const timeout = setTimeout(() => ctrl.abort(), 30000);
+    const timeout = setTimeout(() => ctrl.abort(), 12000);
     try {
       const r = await VSAuth.request("/ai/speak", {
         method: "POST",
@@ -247,12 +252,36 @@
         headers: { "Content-Type": "application/json" },
         signal: ctrl.signal,
       });
-      const blob = await r.blob();
+      const result = await VSVoiceResult(r, ctrl.signal, true);
+      const blob = new Blob(
+        [Uint8Array.from(atob(result.audio), (c) => c.charCodeAt(0))],
+        { type: "audio/mpeg" },
+      );
       if (id !== tok || !valid(seq)) return;
       audio.src = audioURL = URL.createObjectURL(blob);
       await playReady(id);
     } catch {
-      done();
+      if (id !== tok || !sound || !valid(seq)) return;
+      try {
+        const synth = window.speechSynthesis,
+          u = new SpeechSynthesisUtterance(phrase);
+        const voices = synth
+          .getVoices()
+          .filter((v) => v.localService && /^es/i.test(v.lang));
+        const voice = voices.find((v) => v.lang === "es-ES") || voices[0];
+        if (voice) u.voice = voice;
+        u.lang = "es-ES";
+        u.onend = u.onerror = () => {
+          if (id === tok) {
+            browserSpeaking = false;
+            done();
+          }
+        };
+        browserSpeaking = true;
+        synth.speak(u);
+      } catch {
+        done();
+      }
     } finally {
       clearTimeout(timeout);
     }

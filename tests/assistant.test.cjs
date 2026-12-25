@@ -408,14 +408,20 @@ test("grabador: permiso tardío, límite de dos minutos, pistas cerradas antes d
       setInterval() {},
       clearInterval() {},
       setTimeout(fn, ms) {
+        if (ms === 500) queueMicrotask(fn);
         if (ms === 120000) deadline = fn;
       },
       clearTimeout() {},
       VSAuth: {
-        request: async () => {
+        request: async (path) => {
+          if (path === "/ai/jobs/test")
+            return Response.json({
+              status: "done",
+              result: { transcript: "Pau Sosa" },
+            });
           assert.equal(tracks, 1);
           posts++;
-          return Response.json({ text: "Pau Sosa" });
+          return Response.json({ jobId: "test" }, { status: 202 });
         },
       },
     };

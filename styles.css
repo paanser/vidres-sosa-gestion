@@ -9398,3 +9398,115 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
     display: none !important;
   }
 }
+
+#vsa-orb,
+#vsa-heard,
+#vsa-live {
+  display: none;
+}
+#vsa-live {
+  display: inline-flex;
+}
+#vs-assistant-dialog.vsa-live {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(circle at 50% 35%, #0f3a44, #05141a 70%);
+  color: #e8f5f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+#vs-assistant-dialog.vsa-live small,
+#vs-assistant-dialog.vsa-live h2 {
+  color: #cfe9e2;
+}
+#vs-assistant-dialog.vsa-live label,
+#vs-assistant-dialog.vsa-live #vsa-mic,
+#vs-assistant-dialog.vsa-live #vsa-stop,
+#vs-assistant-dialog.vsa-live #vsa-send,
+#vs-assistant-dialog.vsa-live #vsa-stop-speech,
+#vs-assistant-dialog.vsa-live .vsa-bar:has(#vsa-mic) {
+  display: none;
+}
+#vs-assistant-dialog.vsa-live #vsa-orb {
+  display: block;
+  width: min(52vw, 220px);
+  height: min(52vw, 220px);
+  min-height: 0;
+  margin: 4vh auto 2vh;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #7ff0d2, #07594e 70%);
+  box-shadow: 0 0 60px 10px rgba(127, 240, 210, 0.35);
+  transition:
+    background 0.4s,
+    box-shadow 0.4s;
+  animation: vsa-idle 4s ease-in-out infinite;
+}
+#vs-assistant-dialog.vsa-live[data-state="listening"] #vsa-orb {
+  background: radial-gradient(circle at 35% 30%, #9cc8ff, #1d5fd0 70%);
+  box-shadow: 0 0 80px 18px rgba(80, 150, 255, 0.5);
+  animation: vsa-listen 1s ease-in-out infinite;
+}
+#vs-assistant-dialog.vsa-live[data-state="thinking"] #vsa-orb {
+  background: radial-gradient(circle at 35% 30%, #ffe08a, #b87a00 70%);
+  box-shadow: 0 0 60px 10px rgba(255, 200, 80, 0.4);
+  animation: vsa-think 1.6s linear infinite;
+}
+#vs-assistant-dialog.vsa-live[data-state="speaking"] #vsa-orb {
+  animation: vsa-speak 0.7s ease-in-out infinite;
+}
+#vs-assistant-dialog.vsa-live #vsa-heard {
+  display: block;
+  min-height: 1.4em;
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+  color: #9fc9bf;
+}
+#vs-assistant-dialog.vsa-live #vsa-out {
+  font-size: 1.35rem;
+  max-height: 34dvh;
+  width: 100%;
+  background: transparent;
+  color: #fff;
+}
+#vs-assistant-dialog.vsa-live .vsa-bar {
+  justify-content: center;
+}
+#vs-assistant-dialog.vsa-live #vsa-live,
+#vs-assistant-dialog.vsa-live #vsa-sound,
+#vs-assistant-dialog.vsa-live #vsa-close {
+  min-height: 48px;
+}
+@keyframes vsa-idle {
+  50% {
+    transform: scale(1.04);
+  }
+}
+@keyframes vsa-listen {
+  50% {
+    transform: scale(1.14);
+  }
+}
+@keyframes vsa-think {
+  to {
+    transform: rotate(360deg) scale(0.96);
+  }
+}
+@keyframes vsa-speak {
+  50% {
+    transform: scale(1.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #vsa-orb {
+    animation: none !important;
+  }
+}

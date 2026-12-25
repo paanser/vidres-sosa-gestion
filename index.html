@@ -230,9 +230,16 @@
         <button type="button" id="vsa-close">Cerrar</button>
       </header>
       <div class="vsa-bar">
-        <button type="button" id="vsa-sound">Silenciar</button
+        <button type="button" id="vsa-live">Modo conversación</button
+        ><button type="button" id="vsa-sound">Silenciar</button
         ><button type="button" id="vsa-stop-speech">Parar voz</button>
       </div>
+      <button
+        type="button"
+        id="vsa-orb"
+        aria-label="Hablar con el asistente"
+      ></button>
+      <p id="vsa-heard"></p>
       <p id="vsa-out" role="status"></p>
       <div id="vsa-actions" class="vsa-bar"></div>
       <label
@@ -1453,8 +1460,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261225-asistente"></script>
-    <script src="pwa.js?v=20261225-asistente"></script>
-    <script src="loader.js?v=20261225-asistente"></script>
+    <script src="auth.js?v=20261225-live"></script>
+    <script src="pwa.js?v=20261225-live"></script>
+    <script src="loader.js?v=20261225-live"></script>
   </body>
 </html>

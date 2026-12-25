@@ -149,8 +149,10 @@
     transcript,
     setMessage,
     onDone,
+    opts,
   ) {
     let suggestion = null;
+    let silent = false;
     let generation = 0,
       recorder,
       timer,
@@ -214,13 +216,50 @@
         }
         throw Error("El dictado ha caducado. Puedes escribir el texto.");
       } catch (e) {
-        if (live(id)) setMessage(e.message);
+        if (live(id)) {
+          setMessage(e.message);
+          opts?.onIdle?.("error");
+        }
       } finally {
         if (live(id)) busy(false);
       }
     }
+    function autoStop(input, id) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx(),
+        an = ctx.createAnalyser(),
+        buf = new Uint8Array(1024);
+      an.fftSize = 1024;
+      ctx.createMediaStreamSource(input).connect(an);
+      let heard = false;
+      const start = Date.now();
+      let last = start;
+      const tick = setInterval(() => {
+        if (!live(id) || recorder?.state !== "recording") {
+          clearInterval(tick);
+          ctx.close();
+          return;
+        }
+        an.getByteTimeDomainData(buf);
+        let m = 0;
+        for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+        const now = Date.now();
+        if (m > 12) {
+          heard = true;
+          last = now;
+        }
+        if ((heard && now - last > 1400) || (!heard && now - start > 7000)) {
+          silent = !heard;
+          clearInterval(tick);
+          ctx.close();
+          release();
+        }
+      }, 100);
+    }
     button.onclick = async () => {
       const id = ++generation;
+      silent = false;
       busy(true);
       try {
         if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
@@ -243,11 +282,18 @@
         recorder.onstop = () => {
           if (live(id)) {
             release();
+            if (silent) {
+              busy(false);
+              setMessage("No te he oído.");
+              opts?.onIdle?.("silence");
+              return;
+            }
             send(id, new Blob(parts));
           }
         };
         recorder.start();
         busy(true);
+        if (opts?.auto?.()) autoStop(input, id);
         setMessage(
           "Escuchando… Pulsa Detener al terminar. Máximo 20 segundos.",
         );
@@ -256,6 +302,7 @@
         if (live(id)) {
           release();
           busy(false);
+          opts?.onIdle?.("error");
           setMessage(
             (e.name === "Error"
               ? e.message

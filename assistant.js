@@ -8,18 +8,62 @@
     mic = $("#vsa-mic"),
     send = $("#vsa-send"),
     synth = window.speechSynthesis,
-    toggle = $("#vsa-sound");
+    toggle = $("#vsa-sound"),
+    liveBtn = $("#vsa-live"),
+    orb = $("#vsa-orb"),
+    heard = $("#vsa-heard");
   const allowed = () =>
     ["empleado", "administrador"].includes(VSAuth.user?.rol) &&
     !VSAuth.user.cambioObligatorio &&
     !$(".layout").hidden;
-  let seq = 0,
+  let liveOn = false,
+    idles = 0,
+    tok = 0,
+    seq = 0,
     context,
     sound = true,
     owner;
+  const setState = (s) => (panel.dataset.state = s);
   function cancel() {
+    tok++;
     synth?.cancel();
+    if (panel.dataset.state === "speaking") setState("idle");
   }
+  function listen() {
+    if (!liveOn || !panel.open || !allowed() || mic.disabled) return;
+    mic.click();
+  }
+  function after() {
+    if (!liveOn || !panel.open) return;
+    if (actions.children.length) return setState("idle");
+    setState("idle");
+    setTimeout(listen, 700);
+  }
+  function exitLive() {
+    liveOn = false;
+    idles = 0;
+    panel.classList.remove("vsa-live");
+    liveBtn.textContent = "Modo conversación";
+    setState("idle");
+  }
+  liveBtn.onclick = () => {
+    if (liveOn) {
+      cancel();
+      $("#vsa-stop").click();
+      return exitLive();
+    }
+    liveOn = true;
+    idles = 0;
+    panel.classList.add("vsa-live");
+    liveBtn.textContent = "Salir de conversación";
+    listen();
+  };
+  orb.onclick = () => {
+    if (panel.dataset.state === "listening") return $("#vsa-stop").click();
+    cancel();
+    if (!liveOn) liveBtn.click();
+    else listen();
+  };
   function voice() {
     return synth
       ?.getVoices()
@@ -44,6 +88,8 @@
     out.textContent = message;
     cancel();
     soundLabel();
+    if (!safe) setState(/…$/.test(message) ? "thinking" : "idle");
+    let spoken = false;
     if (
       sound &&
       safe &&
@@ -54,8 +100,14 @@
       const u = new SpeechSynthesisUtterance(safe);
       u.voice = voice();
       u.lang = u.voice.lang;
+      const t = tok;
+      u.onstart = () => t === tok && setState("speaking");
+      u.onend = u.onerror = () => t === tok && after();
+      setState("speaking");
+      spoken = true;
       synth.speak(u);
     }
+    if (safe && !spoken) after();
   }
   function option(label, fn) {
     const b = document.createElement("button"),
@@ -330,8 +382,29 @@
     send,
     send,
     input,
-    (msg) => (out.textContent = msg),
-    () => queueMicrotask(run),
+    (msg) => {
+      out.textContent = msg;
+      setState(
+        /^Escuchando/.test(msg)
+          ? "listening"
+          : /^(Transcribiendo|Comprobando)/.test(msg)
+            ? "thinking"
+            : "idle",
+      );
+    },
+    () => {
+      idles = 0;
+      heard.textContent = input.value;
+      queueMicrotask(run);
+    },
+    {
+      auto: () => liveOn,
+      onIdle: (kind) => {
+        if (!liveOn) return;
+        if (kind === "silence" && ++idles < 2) return setTimeout(listen, 400);
+        exitLive();
+      },
+    },
   );
   function clear() {
     seq++;
@@ -356,7 +429,11 @@
     }
   };
   $("#vsa-close").onclick = () => panel.close();
-  panel.addEventListener("close", clear);
+  panel.addEventListener("close", () => {
+    clear();
+    exitLive();
+    heard.textContent = "";
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       cancel();

@@ -2556,7 +2556,8 @@ test("voz cloud: permisos, bytes, contexto mínimo, salida MP3 y cuota", async (
     );
   let calls = 0;
   try {
-    global.fetch = async (url, { body }) => {
+    global.fetch = async (url, { body, redirect }) => {
+      assert.equal(redirect, "manual");
       calls++;
       if (url.endsWith("/speech")) {
         const v = JSON.parse(body);

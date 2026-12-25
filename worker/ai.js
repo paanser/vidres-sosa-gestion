@@ -560,7 +560,8 @@ async function audioRequest(env, path, body) {
       headers,
       body,
       signal: AbortSignal.timeout(45000),
-      redirect: "error",
+      // workerd admite manual. Los 3xx se rechazan con !r.ok sin reenviar la clave.
+      redirect: "manual",
     });
   } catch {
     fail(503, "Servicio de voz no disponible");

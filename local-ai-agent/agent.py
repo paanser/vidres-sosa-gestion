@@ -95,7 +95,7 @@ def load(size):
 
 def transcribe(model, audio, words, beam):
     segments, _ = model.transcribe(audio, language="es", beam_size=beam,
-        initial_prompt=words[:900], vad_filter=True,
+        initial_prompt=("Vidrio laminado 5+5, canto pulido. " + words)[:900], vad_filter=True,
         vad_parameters={"threshold": 0.35, "min_silence_duration_ms": 700, "speech_pad_ms": 300},
         condition_on_previous_text=False)
     return " ".join(s.text.strip() for s in segments).strip()

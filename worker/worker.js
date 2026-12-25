@@ -1,6 +1,13 @@
 import { agent, voice } from "./local-ai.js";
 import { stockRoute } from "./stock.js";
-import { authenticate, atomic, fail, readJSON, digest } from "./security.js";
+import {
+  authenticate,
+  atomic,
+  fail,
+  readBytes,
+  readJSON,
+  digest,
+} from "./security.js";
 import { login, authRoute, usersRoute } from "./auth.js";
 import {
   state,
@@ -12,7 +19,16 @@ import {
 } from "./data.js";
 import { D1Files } from "./d1-files.js";
 import { maintenance } from "./maintenance.js";
-import { interpretAssistant, readMeasurePhoto, readStockPhoto } from "./ai.js";
+import {
+  audioFormat,
+  speechInput,
+  vocabulary,
+  transcribeAudio,
+  speakReply,
+  interpretAssistant,
+  readMeasurePhoto,
+  readStockPhoto,
+} from "./ai.js";
 import { facturadirectaRoute } from "./facturadirecta.js";
 import { notificationsRoute, notifyJobs, sendNotice } from "./notifications.js";
 export default {
@@ -299,11 +315,30 @@ export default {
         await reserveAiQuota("ai-vision-minute:", 6);
         return json(await readMeasurePhoto(image, note, env));
       }
+      if (path === "/ai/transcribe" || path === "/ai/speak") {
+        if (req.method !== "POST") fail(405, "Método no permitido");
+        if (!["administrador", "empleado"].includes(auth.user.role))
+          fail(403, "Acceso denegado");
+        if (!env.OPENAI_API_KEY) fail(503, "Voz no configurada");
+        if (path === "/ai/transcribe") {
+          const bytes = await readBytes(req, 2500000);
+          const ext = audioFormat(bytes, req.headers.get("Content-Type"));
+          await reserveAiQuota("ai-transcribe-minute:", 8);
+          return json(
+            await transcribeAudio(env, bytes, ext, await vocabulary(db)),
+          );
+        }
+        const input = speechInput((await readJSON(req, 2048)).text);
+        await reserveAiQuota("ai-speak-minute:", 12);
+        return new Response(await speakReply(env, input), {
+          headers: { ...headers, "Content-Type": "audio/mpeg" },
+        });
+      }
       if (path === "/ai/assistant") {
         if (req.method !== "POST") fail(405, "Método no permitido");
-        const b = await readJSON(req, 8192);
+        const b = await readJSON(req, 32000);
         const text = typeof b?.text === "string" ? b.text.trim() : "";
-        if (!text || text.length > 1000) fail(400, "Consulta no válida");
+        if (!text || text.length > 6000) fail(400, "Consulta no válida");
         const rawContext =
           b?.context &&
           typeof b.context === "object" &&
@@ -340,6 +375,7 @@ export default {
         // Sin clave de Gemini no se gasta cuota: el navegador usa su motor local.
         if (env.GEMINI_API_KEY)
           await reserveAiQuota("ai-assistant-minute:", 12);
+        if (env.GEMINI_API_KEY) context.vocabulary = await vocabulary(db);
         return json(await interpretAssistant(text, context, env));
       }
       return json({ error: "Ruta o método no permitido" }, 404);

@@ -16,9 +16,9 @@ module.exports = async (page) => {
     );
     assert.equal(await el("#voice-job-open").count(), 1);
     await el("#vsa-send").click();
-    await el("#vsa-actions button").waitFor();
+    await el("#vsa-actions button").first().waitFor();
     assert.equal(await el("#form [name=cliente]").inputValue(), "");
-    await el("#vsa-actions button").click();
+    await el("#vsa-actions button").first().click();
     await page.waitForFunction(
       () => document.querySelector("#form [name=cliente]").value === "Ana",
     );
@@ -48,29 +48,12 @@ module.exports = async (page) => {
     });
   });
   await el("[data-voice-job]").click();
-  let online = false,
-    uploaded = false;
-  await page.route("**/ai/voz", (route) => {
-    if (route.request().method() === "POST") {
-      const audio = Buffer.from(route.request().postDataJSON().audio, "base64");
-      uploaded = audio.length > 16;
-      return route.fulfill({ status: 202, json: { jobId: "simulado" } });
-    }
-    return route.fulfill({ json: { online } });
+  let uploaded = false;
+  await page.route("**/ai/speak", (r) => r.fulfill({ status: 503, json: {} }));
+  await page.route("**/ai/transcribe", (route) => {
+    uploaded = route.request().postDataBuffer().length > 16;
+    return route.fulfill({ json: { text: "Abre el parte número 123." } });
   });
-  await page.route("**/ai/jobs/simulado", (route) =>
-    route.fulfill({
-      json: {
-        status: "done",
-        result: { transcript: "Abre el parte número 123.", fields: {} },
-      },
-    }),
-  );
-  await el("#vsa-mic").click();
-  await page.waitForFunction(() =>
-    document.querySelector("#vsa-out").innerText.includes("desconectado"),
-  );
-  online = true;
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       const context = new AudioContext(),
@@ -83,7 +66,7 @@ module.exports = async (page) => {
   });
   await el("#vsa-mic").click();
   await page.waitForFunction(
-    () => document.querySelector("#vsa-state").textContent === "Grabando",
+    () => document.querySelector("#vsa-state").textContent === "Escuchando",
   );
   await page.waitForTimeout(600);
   await el("#vsa-mic").click();
@@ -92,7 +75,7 @@ module.exports = async (page) => {
   );
   assert.ok(uploaded);
   await el("#vsa-send").click();
-  await el("#vsa-actions button").click();
+  await el("#vsa-actions button").first().click();
   await page.waitForFunction(
     () => document.querySelector("#form [name=cliente]").value === "Voz prueba",
   );
@@ -106,18 +89,24 @@ module.exports = async (page) => {
       ...vidresGetJobs().find((j) => j.id === "VS-0123"),
       id: "VS-0124",
     });
-    window.captures = 0;
-    window.SpeechRecognition = class {
-      start() {
-        window.sr = this;
-        window.captures++;
-      }
-      stop() {
-        this.onend?.();
-      }
-      abort() {}
-    };
   });
+  await page.unroute("**/ai/transcribe");
+  let captures = 0;
+  await page.route("**/ai/transcribe", (route) =>
+    route.fulfill({
+      json: { text: captures++ % 2 ? "de 80 por 120" : "dos cristales" },
+    }),
+  );
+  const stop = async () => {
+    await page.waitForFunction(
+      () => document.querySelector("#vsa-mic").textContent === "Parar",
+    );
+    await page.waitForTimeout(350);
+    await el("#vsa-mic").click();
+    await page.waitForFunction(
+      () => !document.querySelector("#vsa-text").readOnly,
+    );
+  };
   const openJob = async (id, global = false) => {
     await page.evaluate((id) => vidresOpenJobEditor(id), id);
     if (global)
@@ -134,29 +123,13 @@ module.exports = async (page) => {
     await openJob("VS-0123");
     await el("#vsa-text").fill("");
     await el("#vsa-mic").click();
-    await page.evaluate(() => {
-      document.querySelector("#vsa-launch").click();
-      const data = {
-        results: [
-          Object.assign([{ transcript: "dos cristales" }], { isFinal: false }),
-        ],
-      };
-      window.late = sr.onresult;
-      sr.onresult(data);
-      sr.onresult(data);
-    });
+    await page.evaluate(() => document.querySelector("#vsa-launch").click());
+    await stop();
     assert.equal(await el("#vsa-text").inputValue(), "dos cristales");
-    await el("#vsa-cut").click();
     await el("#vsa-close").click();
     await page.evaluate(() => document.querySelector("#vsa-launch").click());
-    await el("#vsa-mic").click();
-    await page.evaluate(() =>
-      sr.onresult({
-        results: [
-          Object.assign([{ transcript: "de 80 por 120" }], { isFinal: true }),
-        ],
-      }),
-    );
+    await el("#vsa-add").click();
+    await stop();
     assert.equal(
       await el("#vsa-text").inputValue(),
       "dos cristales de 80 por 120",
@@ -164,7 +137,6 @@ module.exports = async (page) => {
     await el("#vsa-text").fill("tres cristales de 80 por 120");
     await closeJob();
     await openJob("VS-0124", true);
-    await page.evaluate(() => late({ results: [[{ transcript: "tarde" }]] }));
     assert.ok(!(await el("#vsa-text").inputValue()).includes("cristales"));
     await el("#vsa-text").fill("Solo B");
     await closeJob();
@@ -175,7 +147,7 @@ module.exports = async (page) => {
     );
     await closeJob();
   }
-  assert.equal(await page.evaluate(() => window.captures), 4);
+  assert.equal(captures, 4);
   assert.equal(sent, 0);
   await openJob("VS-0123");
   for (let i = 0; i < 7; i++) {

@@ -11,7 +11,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://vidres-sosa-ia.pausosagomez.workers.dev https://nominatim.openstreetmap.org; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://vidres-sosa-ia.pausosagomez.workers.dev https://nominatim.openstreetmap.org; img-src 'self' blob: data:; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta
@@ -227,9 +227,6 @@
       data-state="idle"
     >
       <div class="vsa-shell">
-        <div class="vsa-aurora" aria-hidden="true">
-          <span></span><span></span><span></span>
-        </div>
         <header class="vsa-head">
           <div class="vsa-brand">
             <span class="vsa-branddot" aria-hidden="true"></span>
@@ -254,99 +251,39 @@
             <summary>Últimos turnos</summary>
             <div></div>
           </details>
-          <div class="vsa-orbwrap" aria-hidden="true">
-            <span class="vsa-halo"></span>
-            <span class="vsa-ring"></span>
-            <div id="vsa-orb"><span class="vsa-core"></span></div>
+          <div class="voice-meta">
+            <span id="vsa-state" role="status">Listo</span
+            ><span id="vsa-time">0:00 / 2:00</span>
           </div>
-          <span role="status" id="vsa-state" class="vsa-state">Listo</span>
+          <div id="vsa-textrow">
+            <label for="vsa-text">Tu dictado</label
+            ><textarea
+              rows="3"
+              id="vsa-text"
+              placeholder="Habla o escribe aquí. Puedes editar antes de enviar."
+            ></textarea>
+          </div>
           <small id="vsa-mode" role="status"></small>
-          <p id="vsa-heard" class="vsa-heard" hidden></p>
-          <p id="vsa-out" class="vsa-out" role="status" aria-live="polite"></p>
-          <div
-            id="vsa-actions"
-            class="vsa-actions"
-            role="group"
-            aria-label="Acciones sugeridas"
-          ></div>
+          <p id="vsa-out" role="status"></p>
+          <div id="vsa-actions"></div>
+          <button type="button" id="vsa-repeat" hidden>
+            Escuchar respuesta
+          </button>
         </div>
-        <div class="vsa-tools">
+        <div class="voice-controls">
+          <button type="button" id="vsa-mic">Hablar</button>
+          <button type="button" id="vsa-add">Añadir más</button>
+          <button type="button" id="vsa-send">Enviar</button>
+        </div>
+        <div class="voice-tools">
+          <button type="button" id="vsa-sound">Voz activa</button>
+          <button type="button" id="vsa-cut" hidden>Cancelar</button>
           <button type="button" id="vsa-new">Nueva conversación</button>
-          <button type="button" id="vsa-loop" aria-pressed="false">
-            Conversación
-          </button>
-          <button type="button" id="vsa-cut" hidden>Interrumpir</button>
-          <button type="button" id="vsa-repeat" hidden>Repetir</button>
-          <select aria-label="Pausa de dictado Whisper" id="vsa-pause" hidden>
-            <option value="2000">2 s</option>
-            <option value="4000">4 s</option>
-          </select>
         </div>
-        <div id="vsa-textrow" class="vsa-textrow">
-          <textarea
-            rows="2"
-            id="vsa-text"
-            placeholder="Escribe lo que necesitas…"
-            aria-label="Escribe tu consulta"
-          ></textarea>
-          <button
-            type="button"
-            id="vsa-send"
-            aria-label="Enviar consulta"
-            title="Enviar"
-          >
-            Enviar
-          </button>
-        </div>
-        <div class="vsa-dock" role="group" aria-label="Controles del asistente">
-          <button
-            type="button"
-            id="vsa-keyboard"
-            class="vsa-dockbtn"
-            aria-label="Escribir consulta"
-            aria-controls="vsa-textrow"
-            title="Escribir"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3" y="6" width="18" height="12" rx="3" />
-              <path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            id="vsa-mic"
-            class="vsa-mic"
-            aria-label="Hablar con el asistente"
-            aria-pressed="false"
-            title="Hablar"
-          >
-            <span id="vsa-caption" aria-hidden="true">Hablar</span
-            ><svg class="vsa-ic-mic" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="9" y="3" width="6" height="11" rx="3" />
-              <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" />
-            </svg>
-            <svg class="vsa-ic-stop" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="7" y="7" width="10" height="10" rx="2.5" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            id="vsa-sound"
-            class="vsa-dockbtn"
-            aria-label="Silenciar voz"
-            aria-pressed="true"
-            title="Silenciar voz"
-          >
-            <svg class="vsa-ic-on" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" />
-              <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" />
-            </svg>
-            <svg class="vsa-ic-off" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" />
-              <path d="M16 9.5l5 5M21 9.5l-5 5" />
-            </svg>
-          </button>
-        </div>
+        <small class="voice-info"
+          >Voz generada por IA · El parte se guarda manualmente</small
+        >
+        <audio id="vsa-audio" preload="auto" hidden></audio>
       </div>
     </dialog>
     <div class="layout" hidden inert>
@@ -1495,8 +1432,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261225-dictado-safari"></script>
-    <script src="pwa.js?v=20261225-dictado-safari"></script>
-    <script src="loader.js?v=20261225-dictado-safari"></script>
+    <script src="auth.js?v=20261225-voz-natural"></script>
+    <script src="pwa.js?v=20261225-voz-natural"></script>
+    <script src="loader.js?v=20261225-voz-natural"></script>
   </body>
 </html>

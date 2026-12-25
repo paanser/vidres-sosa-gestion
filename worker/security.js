@@ -61,9 +61,9 @@ export function fail(status, message) {
   e.status = status;
   throw e;
 }
-export async function readJSON(req, limit = 12000) {
+export async function readBytes(req, limit) {
   const reader = req.body?.getReader();
-  if (!reader) fail(400, "JSON vacío");
+  if (!reader) fail(400, "Cuerpo vacío");
   const chunks = [];
   let size = 0;
   while (true) {
@@ -82,6 +82,10 @@ export async function readJSON(req, limit = 12000) {
     bytes.set(c, offset);
     offset += c.length;
   }
+  return bytes;
+}
+export async function readJSON(req, limit = 12000) {
+  const bytes = await readBytes(req, limit);
   try {
     const data = JSON.parse(new TextDecoder().decode(bytes), (key, value) => {
       if (["__proto__", "prototype", "constructor"].includes(key))

@@ -171,206 +171,165 @@
     return { values, uncertain };
   }
   window.VSPartParser = parse;
-  window.VSRecorder = function ({ setMessage, onDone, valid, pause, onIdle }) {
-    let silent = false,
-      started = false;
-    let generation = 0,
-      recorder,
+  window.VSRecorder = ({ valid, onState, onTime, onDone, onError }) => {
+    let stream,
+      rec,
+      clock,
       timer,
-      stream;
-    let pending;
-    async function requestVoice(path, method = "GET", body) {
-      const ctrl = new AbortController();
-      pending = ctrl;
-      const limit = setTimeout(() => ctrl.abort(), 15000);
-      try {
-        return await VSAuth.json(path, method, body, { signal: ctrl.signal });
-      } finally {
-        clearTimeout(limit);
-        if (pending === ctrl) pending = null;
-      }
-    }
+      ctrl,
+      closed = false,
+      stopping = false;
+    const live = () => !closed && valid();
     function release() {
-      started = false;
+      clearInterval(clock);
       clearTimeout(timer);
-      if (recorder?.state === "recording") recorder.stop();
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
-      recorder = null;
     }
-    const live = (id) => id === generation && valid();
-    async function send(id, blob) {
+    function cancel() {
+      closed = true;
+      ctrl?.abort();
       try {
-        if (!live(id)) return;
-        if (!blob.size || blob.size > 786432)
-          throw Error(
-            "Grabación vacía o demasiado larga. Prueba con una frase corta.",
-          );
-        setMessage("Transcribiendo en el equipo de la empresa…");
-        const audio = await new Promise((ok, fail) => {
-          const reader = new FileReader();
-          reader.onload = () => ok(reader.result.split(",")[1]);
-          reader.onerror = () => fail(Error("No se pudo leer el audio"));
-          reader.readAsDataURL(blob);
-        });
-        if (!live(id)) return;
-        const { jobId } = await requestVoice("/ai/voz", "POST", { audio });
-        for (let i = 0; i < 55; i++) {
-          await new Promise((ok) => setTimeout(ok, 1500));
-          if (!live(id)) return;
-          const { status, result } = await requestVoice(
-            "/ai/jobs/" + jobId,
-            "GET",
-          );
-          if (!live(id)) return;
-          if (status === "failed")
-            throw Error(
-              "No se entendió el dictado. Repite o escribe el texto.",
-            );
-          if (status === "done") {
-            onDone(result.transcript);
-            return;
-          }
-        }
-        throw Error("El dictado ha caducado. Puedes escribir el texto.");
-      } catch (e) {
-        if (live(id)) {
-          setMessage(e.message);
-          onIdle("error");
-        }
+        if (rec?.state === "recording") rec.stop();
+      } catch {
+      } finally {
+        release();
       }
     }
-    function autoStop(input, id) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      const ctx = new Ctx(),
-        an = ctx.createAnalyser(),
-        buf = new Uint8Array(1024);
-      an.fftSize = 1024;
-      ctx.createMediaStreamSource(input).connect(an);
-      let heard = false;
-      if (ctx.state === "suspended") ctx.resume?.().catch(() => {});
-      let start, last;
-      const tick = setInterval(() => {
-        if (!live(id) || recorder?.state !== "recording") {
-          clearInterval(tick);
-          ctx.close();
-          return;
-        }
-        if (ctx.state !== "running") return;
-        an.getByteTimeDomainData(buf);
-        let m = 0;
-        for (const v of buf) m = Math.max(m, Math.abs(v - 128));
-        const now = Date.now();
-        start ??= now;
-        if (m > 12) {
-          heard = true;
-          last = now;
-        }
-        if (
-          (heard && now - last > (pause() || 2000)) ||
-          (!heard && now - start > 7000)
-        ) {
-          silent = !heard;
-          clearInterval(tick);
-          ctx.close();
-          release();
-        }
-      }, 100);
+    function error(msg) {
+      const notify = live();
+      cancel();
+      if (notify) onError(msg);
+    }
+    async function upload(parts, mime) {
+      release();
+      if (!live()) return;
+      const blob = new Blob(parts, { type: mime });
+      if (!blob.size || blob.size > 2500000)
+        return error(
+          blob.size
+            ? "Audio demasiado grande. Prueba con un tramo más corto."
+            : "No hay audio. Vuelve a grabar.",
+        );
+      onState("thinking", "Pasando tu voz a texto…");
+      ctrl = new AbortController();
+      timer = setTimeout(() => ctrl.abort(), 55000);
+      try {
+        const r = await VSAuth.request("/ai/transcribe", {
+          method: "POST",
+          body: blob,
+          signal: ctrl.signal,
+        });
+        const { text } = await r.json();
+        if (!live()) return;
+        if (!text?.trim()) return error("No se ha oído voz. Vuelve a grabar.");
+        closed = true;
+        onDone(text.trim());
+      } catch (e) {
+        error(
+          ctrl.signal.aborted
+            ? "Se agotó el tiempo. Repite el tramo o usa el teclado."
+            : e.status === 429
+              ? "Cuota de voz agotada. Usa el teclado."
+              : e.status === 422
+                ? "No se ha oído voz. Repite el tramo."
+                : "No se pudo transcribir. Comprueba la conexión o usa el teclado.",
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    function stop() {
+      if (closed || stopping) return;
+      if (!rec || rec.state !== "recording")
+        return error("Grabación cancelada.");
+      stopping = true;
+      try {
+        rec.stop();
+      } catch {
+        return error("No se pudo terminar la grabación.");
+      }
+      release();
+      onState("thinking", "Preparando audio…");
+      timer = setTimeout(
+        () => error("No se recibió audio. Vuelve a grabar."),
+        6000,
+      );
     }
     async function start() {
-      const id = ++generation;
-      silent = false;
-
+      if (navigator.onLine === false)
+        return error("Sin conexión. Puedes dictar con el teclado.");
+      if (
+        !navigator.mediaDevices?.getUserMedia ||
+        !window.MediaRecorder?.isTypeSupported
+      )
+        return error("Usa el micrófono del teclado para dictar.");
+      const apple =
+        /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const formats = [
+        "audio/webm;codecs=opus",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+      ];
+      if (apple) formats.unshift("audio/mp4");
+      const mime = formats.find((t) => MediaRecorder.isTypeSupported(t));
+      if (!mime)
+        return error("Formato no disponible. Usa el dictado del teclado.");
       try {
-        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
-          throw Error("Micrófono no disponible.");
-        setMessage("Comprobando el servidor de voz…");
-        if (!(await requestVoice("/ai/voz", "GET")).online)
-          throw Error("Servidor de voz desconectado.");
-        if (!live(id)) return;
         const input = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            noiseSuppression: true,
-            echoCancellation: true,
-            autoGainControl: true,
-          },
+          audio: { echoCancellation: true, noiseSuppression: true },
         });
-        if (!live(id)) {
+        if (!live()) {
           input.getTracks().forEach((t) => t.stop());
           return;
         }
         stream = input;
         const parts = [];
-        recorder = new MediaRecorder(input, { audioBitsPerSecond: 48000 });
-        recorder.ondataavailable = (e) => parts.push(e.data);
-        recorder.onstop = () => {
-          if (live(id)) {
-            release();
-            if (silent) {
-              setMessage("No te he oído.");
-              onIdle("silence");
-              return;
-            }
-            send(id, new Blob(parts));
-          }
+        let bytes = 0;
+        rec = new MediaRecorder(stream, {
+          mimeType: mime,
+          audioBitsPerSecond: 32000,
+        });
+        rec.ondataavailable = ({ data }) => {
+          if (!live()) return;
+          if ((bytes += data.size) > 2500000)
+            return error("Audio demasiado grande. Graba tramos más cortos.");
+          parts.push(data);
         };
-        const active = recorder;
-        const failed = () => {
-          if (!live(id) || recorder !== active) return;
-          generation++;
-          release();
-          setMessage(
-            "No se pudo iniciar o mantener la grabación. Vuelve a intentarlo.",
-          );
-          onIdle("error");
-        };
-        active.onerror = failed;
-        active.onstart = () => {
-          if (!live(id) || recorder !== active) return;
-          started = true;
+        rec.onstop = () => upload(parts, mime);
+        rec.onerror = () =>
+          error("Grabación interrumpida. Vuelve a intentarlo.");
+        timer = setTimeout(
+          () => error("El micrófono no arrancó. Vuelve a intentarlo."),
+          8000,
+        );
+        rec.onstart = () => {
+          if (!live() || stopping) return;
           clearTimeout(timer);
-          try {
-            autoStop(input, id);
-          } catch {
-            /* parada manual */
-          }
-          setMessage(
-            "Escuchando… Pulsa Pausar al terminar. Máximo 20 segundos.",
+          const since = Date.now();
+          onState(
+            "listening",
+            "Puedes hacer pausas. Pulsa Parar para ver el texto.",
           );
-          timer = setTimeout(release, 20000);
+          clock = setInterval(() => {
+            if (!live()) return cancel();
+            const seconds = Math.floor((Date.now() - since) / 1000);
+            onTime(seconds);
+            if (seconds >= 120) stop();
+          }, 500);
+          timer = setTimeout(stop, 120000);
         };
-        timer = setTimeout(failed, 8000);
-        active.start();
+        rec.start(1000);
       } catch (e) {
-        if (live(id)) {
-          release();
-
-          setMessage(
-            (e.name === "NotAllowedError"
-              ? "Permiso de micrófono denegado."
-              : e.name === "Error"
-                ? e.message
-                : "No se pudo acceder al micrófono.") +
-              " Puedes escribir o dictar con el teclado.",
-          );
-          onIdle("error");
-        }
+        error(
+          e.name === "NotAllowedError"
+            ? "Permiso de micrófono denegado. Revisa los permisos o usa el teclado."
+            : "Micrófono no disponible. Usa el teclado.",
+        );
       }
     }
-
-    return {
-      start,
-      stop: release,
-      get recording() {
-        return started && recorder?.state === "recording";
-      },
-      cancel() {
-        generation++;
-        pending?.abort();
-        release();
-      },
-    };
+    return { start, stop, cancel };
   };
   window.VSFindJob = function (text, jobs) {
     const match = clean(text).match(

@@ -325,7 +325,7 @@ test("el asistente de Gemini solo propone acciones permitidas y sanea los campos
     "help",
   );
   const long = sanitizeAssistant({ action: "help", reply: "x".repeat(500) });
-  assert.equal(long.reply.length, 240);
+  assert.equal(long.reply.length, 140);
   assert.equal(long.available, true);
 });
 
@@ -358,262 +358,92 @@ test("Medidas por eje y espesores", async () => {
     );
 });
 
-test("dictado global y de parte conserva el borrador sin abrir otra captura", () => {
-  const vm = require("node:vm"),
-    src = require("node:fs").readFileSync(
-      require.resolve("../assistant.js"),
-      "utf8",
-    );
-  for (const mode of ["global", "parte"])
-    for (const scenario of ["blocked", "silent", "denied", "speech"]) {
-      const elements = {},
-        timers = new Map();
-      let now = 0,
-        meter = 0,
-        sr,
-        requests = 0;
-      function $(key) {
-        return (elements[key] ??= {
-          value: "",
-          textContent: "",
-          hidden: false,
-          open: false,
-          inert: false,
-          style: { setProperty() {} },
-          dataset: {},
-          children: [],
-          classList: { add() {}, remove() {}, toggle() {} },
-          addEventListener() {},
-          setAttribute() {},
-          querySelector() {
-            return null;
-          },
-          focus() {},
-          showModal() {
-            this.open = true;
-          },
-          closest() {
-            return mode === "parte" ? $("#editor") : null;
-          },
-          replaceChildren() {
-            this.children = [];
-          },
-          append(n) {
-            this.children.push(n);
-          },
-          lastElementChild: { replaceChildren() {} },
-        });
-      }
-      if (mode === "parte") {
-        $("#editor").open = true;
-        $("#editor").dataset.voiceKey = "VS-0001";
-      }
-      const c = {
-        MutationObserver: class {
-          observe() {}
-        },
-        document: {
-          querySelector: $,
-          addEventListener() {},
-          createElement: () => $("option"),
-        },
-        VSAuth: {
-          user: { id: "a", rol: "empleado" },
-          json() {
-            requests++;
-          },
-        },
-        addEventListener() {},
-        VSRecorder() {},
-        navigator: {
-          mediaDevices: {
-            getUserMedia() {
-              meter++;
-              throw Error("captura duplicada");
-            },
-          },
-        },
-        webkitSpeechRecognition: class {
-          constructor() {
-            sr = this;
-          }
-          start() {}
-          stop() {}
-          abort() {
-            this.aborted = true;
-          }
-        },
-        setTimeout(fn, t) {
-          timers.set(fn, now + t);
-          return fn;
-        },
-        clearTimeout(fn) {
-          timers.delete(fn);
-        },
-        queueMicrotask,
-        console,
-      };
-      c.window = c;
-      vm.runInNewContext(src, c);
-      const b = $(mode === "parte" ? "#voice-job-open" : "#vsa-launch");
-      b.onclick({ currentTarget: b });
-      const draft = $("#vsa-text");
-      draft.value = "Anterior";
-      $("#vsa-mic").onclick();
-      const state = () => $("#vsa-state").textContent;
-      assert.equal(state(), "Iniciando");
-      const late = sr.onresult,
-        ready = sr.onstart;
-      if (scenario === "denied") sr.onerror({ error: "not-allowed" });
-      if (scenario === "silent" || scenario === "speech") {
-        sr.onstart();
-        assert.equal(state(), "Escuchando");
-        if (scenario === "speech") {
-          sr.onresult({
-            results: [
-              Object.assign([{ transcript: "dos cristales" }], {
-                isFinal: false,
-              }),
-            ],
-          });
-          $("#vsa-cut").onclick();
-        }
-      }
-      for (now = 0; now <= 17000; now += 100) {
-        for (const [f, t] of timers)
-          if (t <= now) {
-            timers.delete(f);
-            f();
-          }
-      }
-      assert.ok(sr.aborted);
-      ready();
-      late({ results: [[{ transcript: "tarde" }]] });
-      assert.equal(
-        draft.value,
-        scenario === "speech" ? "Anterior dos cristales" : "Anterior",
-      );
-      assert.equal(meter, 0);
-      assert.equal(requests, 0);
-      assert.equal($("#vsa-send").disabled, false);
-      if (scenario !== "speech")
-        assert.match(
-          $("#vsa-out").textContent,
-          {
-            blocked: /no arrancó/,
-            silent: /Sin transcripción/,
-            denied: /denegado/,
-          }[scenario],
-        );
-    }
-});
-
-test("Whisper espera el inicio y libera el micrófono si se bloquea, se cancela o hay silencio", async () => {
-  const src = require("node:fs").readFileSync(
-    require.resolve("../voice.js"),
-    "utf8",
-  );
-  for (const scenario of ["blocked", "cancel", "silent", "denied"]) {
-    let active,
-      tick,
+test("grabador: permiso tardío, límite de dos minutos, pistas cerradas antes de enviar", async () => {
+  for (const scenario of ["cancel", "empty", "limit", "pause", "offline"]) {
+    let tracks = 0,
+      posts = 0,
       deadline,
-      stops = 0,
-      now = 0,
-      status = "",
-      requests = 0;
+      rec,
+      result;
     const env = {
       document: { querySelector() {} },
-      Date: { now: () => now },
-      VSAuth: {
-        json: async () => {
-          requests++;
-          return { online: true };
-        },
-      },
       navigator: {
+        onLine: scenario !== "offline",
         mediaDevices: {
-          async getUserMedia() {
-            if (scenario === "denied")
-              throw Object.assign(Error(), { name: "NotAllowedError" });
-            return {
-              getTracks: () => [
-                {
-                  stop() {
-                    stops++;
-                  },
+          getUserMedia: async () => ({
+            getTracks: () => [
+              {
+                stop() {
+                  tracks++;
                 },
-              ],
-            };
-          },
+              },
+            ],
+          }),
         },
       },
       MediaRecorder: class {
-        constructor() {
-          active = this;
+        static isTypeSupported(t) {
+          return t === "audio/mp4";
+        }
+        constructor(stream, options) {
+          rec = this;
+          this.opts = options;
         }
         start() {
           this.state = "recording";
+          this.onstart();
         }
         stop() {
           this.state = "inactive";
-          queueMicrotask(() => this.onstop());
+          queueMicrotask(() => {
+            this.ondataavailable({
+              data: new Blob([scenario === "empty" ? "" : "audio"]),
+            });
+            this.onstop();
+          });
         }
       },
-      AudioContext: class {
-        state = "running";
-        createAnalyser() {
-          return {
-            getByteTimeDomainData(b) {
-              b.fill(128);
-            },
-          };
-        }
-        createMediaStreamSource() {
-          return { connect() {} };
-        }
-        close() {}
-      },
-      setTimeout(fn) {
-        deadline = fn;
+      Blob,
+      AbortController,
+      setInterval() {},
+      clearInterval() {},
+      setTimeout(fn, ms) {
+        if (ms === 120000) deadline = fn;
       },
       clearTimeout() {},
-      setInterval(fn) {
-        tick = fn;
+      VSAuth: {
+        request: async () => {
+          assert.equal(tracks, 1);
+          posts++;
+          return Response.json({ text: "Pau Sosa" });
+        },
       },
-      clearInterval() {},
-      AbortController,
     };
     env.window = env;
-    require("node:vm").runInNewContext(src, env);
+    require("node:vm").runInNewContext(
+      require("node:fs").readFileSync(require.resolve("../voice.js"), "utf8"),
+      env,
+    );
     const capture = env.VSRecorder({
       valid: () => true,
-      onIdle() {},
-      setMessage: (m) => (status = m),
-      onDone: () => assert.fail(),
+      onState() {},
+      onError: (v) => (result = v),
+      onDone: (v) => (result = v),
     });
-    await capture.start();
-    assert.equal(capture.recording, false);
-    if (scenario === "denied") {
-      assert.match(status, /denegado/);
-      continue;
+    const pending = capture.start();
+    if (scenario === "cancel") capture.cancel();
+    await pending;
+    if (rec) {
+      assert.equal(rec.opts.mimeType, "audio/mp4");
+      assert.equal(rec.opts.audioBitsPerSecond, 32000);
+      if (scenario === "limit") deadline();
+      else capture.stop();
     }
-    assert.match(status, /Comprobando/);
-    if (scenario === "silent") {
-      active.onstart();
-      assert.ok(capture.recording);
-      tick();
-      now = 7500;
-      tick();
-    } else {
-      if (scenario === "blocked") deadline();
-      else capture.cancel();
-      active.onstart();
-    }
-    await Promise.resolve();
-    assert.equal(stops, 1);
-    assert.equal(requests, 1);
-    assert.equal(capture.recording, false);
-    assert.doesNotMatch(status, /Escuchando/);
-    if (scenario === "silent") assert.match(status, /No te he oído/);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(tracks, scenario === "offline" ? 0 : 1);
+    if (["pause", "limit"].includes(scenario)) {
+      assert.equal(result, "Pau Sosa");
+      assert.equal(posts, 1);
+    } else assert.equal(posts, 0);
   }
 });

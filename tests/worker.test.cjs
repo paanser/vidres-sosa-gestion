@@ -2328,7 +2328,7 @@ test("POST /ai/assistant exige sesión, valida texto y contexto, usa Gemini veri
       { text: "   " },
       { text: 123 },
       { text: ["hola"] },
-      { text: "x".repeat(1001) },
+      { text: "x".repeat(6001) },
     ])
       assert.equal(
         (await call(env, "/ai/assistant", "POST", body, a.token)).status,
@@ -2341,7 +2341,7 @@ test("POST /ai/assistant exige sesión, valida texto y contexto, usa Gemini veri
           env,
           "/ai/assistant",
           "POST",
-          { text: "hola", relleno: "x".repeat(9000) },
+          { text: "hola", relleno: "x".repeat(32001) },
           a.token,
         )
       ).status,
@@ -2398,6 +2398,7 @@ test("POST /ai/assistant exige sesión, valida texto y contexto, usa Gemini veri
       temperature: 0.1,
       responseMimeType: "application/json",
     });
+    assert.match(payload.contents[0].parts[0].text, /Pau Sosa/);
     assert.match(payload.contents[0].parts[0].text, /Anterior/);
     assert.doesNotMatch(payload.contents[0].parts[0].text, /infiltrado/);
     assert.match(payload.systemInstruction.parts[0].text, /cristalería/);
@@ -2505,5 +2506,126 @@ test("POST /ai/assistant exige sesión, valida texto y contexto, usa Gemini veri
   } finally {
     global.fetch = originalFetch;
     delete env.GEMINI_API_KEY;
+  }
+});
+
+test("voz cloud: permisos, bytes, contexto mínimo, salida MP3 y cuota", async () => {
+  const env = setup(),
+    a = await admin(env),
+    e = await noticeEmployee(env, a.token, "voz-nube"),
+    old = global.fetch;
+  env.OPENAI_API_KEY = "fixture-not-a-key";
+  env.DB.db
+    .prepare("INSERT INTO records(collection,id,ordinal,data) VALUES(?,?,?,?)")
+    .run(
+      "vidres-clientes-v1",
+      "x",
+      1,
+      JSON.stringify({
+        nombre: "Maria Puig",
+        poblacion: "Salou",
+        telefono: "600123456",
+        nif: "12345678X",
+        direccion: "Calle Mayor",
+      }),
+    );
+  const add = env.DB.db.prepare(
+    "INSERT INTO records(collection,id,ordinal,data) VALUES(?,?,?,?)",
+  );
+  for (let i = 1; i <= 2; i++)
+    add.run(
+      "vidres-sosa-demo-v01",
+      "j" + i,
+      i,
+      JSON.stringify({ cliente: "Maria Puig" }),
+    );
+  add.run(
+    "vidres-clientes-v1",
+    "y",
+    2,
+    JSON.stringify({ nombre: "Cliente Ocasional" }),
+  );
+  const audio = (bytes, mime = "audio/wav", token = e.token) =>
+    worker.fetch(
+      new Request("https://worker.invalid/ai/transcribe", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": mime },
+        body: bytes,
+      }),
+      env,
+    );
+  let calls = 0;
+  try {
+    global.fetch = async (url, { body }) => {
+      calls++;
+      if (url.endsWith("/speech")) {
+        const v = JSON.parse(body);
+        assert.equal(v.model, "gpt-4o-mini-tts");
+        assert.equal(v.voice, "coral");
+        assert.equal(v.response_format, "mp3");
+        assert.match(v.instructions, /español/);
+        return new Response("ID3", {
+          headers: { "Content-Type": "audio/mpeg" },
+        });
+      }
+      assert.equal(body.get("model"), "gpt-4o-mini-transcribe");
+      assert.equal(body.get("language"), "es");
+      assert.ok(body.get("file").size);
+      const words = body.get("prompt");
+      assert.match(words, /Pau Sosa/);
+      assert.match(words, /Maria Puig/);
+      assert.match(words, /Operario Prueba/);
+      assert.doesNotMatch(words, /Operario Inactivo|Cliente Ocasional/);
+      assert.match(words, /Salou/);
+      assert.doesNotMatch(words, /600123456|12345678X|Calle Mayor/);
+      return Response.json({ text: "Pau Sosa" });
+    };
+    await noticeEmployee(env, a.token, "voz-inactiva");
+    env.DB.db
+      .prepare("UPDATE users SET name=?,active=0 WHERE username=?")
+      .run("Operario Inactivo", "voz-inactiva");
+    env.DB.db
+      .prepare("UPDATE users SET name=? WHERE username=?")
+      .run("Operario Prueba", "voz-nube");
+    const wav = Buffer.alloc(100);
+    wav.write("RIFF....WAVEfmt ");
+    assert.equal((await audio(wav, "audio/wav", "invalid")).status, 401);
+    assert.equal((await audio(wav, "audio/mp4")).status, 415);
+    assert.equal((await audio(Buffer.alloc(2500001))).status, 413);
+    for (const text of ["600 123 456", "12345678X", "x".repeat(261), ""])
+      assert.equal(
+        (await call(env, "/ai/speak", "POST", { text }, a.token)).status,
+        400,
+      );
+    assert.equal(calls, 0);
+    const mp4 = Buffer.alloc(80);
+    mp4.writeUInt32BE(24);
+    mp4.write("ftypisom", 4);
+    const webm = Buffer.concat([
+      Buffer.from([26, 69, 223, 163]),
+      Buffer.from("webm"),
+      Buffer.alloc(60),
+    ]);
+    const ogg = Buffer.from("OggS\0" + ".".repeat(23) + "OpusHead");
+    for (const [data, type] of [
+      [wav, "wav"],
+      [mp4, "mp4"],
+      [webm, "webm"],
+      [ogg, "ogg"],
+      ...Array(4).fill([wav, "wav"]),
+    ]) {
+      const r = await audio(data, "audio/" + type);
+      assert.equal((await r.json()).text, "Pau Sosa");
+    }
+    assert.equal((await audio(wav)).status, 429);
+    const r = await worker.fetch(
+      req("/ai/speak", "POST", { text: "Revisa el parte." }, a.token),
+      env,
+    );
+    assert.equal(r.headers.get("content-type"), "audio/mpeg");
+    assert.equal(await r.text(), "ID3");
+    assert.equal(calls, 9);
+  } finally {
+    global.fetch = old;
   }
 });

@@ -7,11 +7,10 @@
     actions = $("#vsa-actions"),
     mic = $("#vsa-mic"),
     send = $("#vsa-send"),
-    synth = window.speechSynthesis,
+    audio = $("#vsa-audio"),
+    add = $("#vsa-add"),
+    timerEl = $("#vsa-time"),
     toggle = $("#vsa-sound"),
-    keyboard = $("#vsa-keyboard"),
-    textrow = $("#vsa-textrow"),
-    heard = $("#vsa-heard"),
     stateEl = $("#vsa-state");
   const allowed = () =>
     ["empleado", "administrador"].includes(VSAuth.user?.rol) &&
@@ -74,38 +73,22 @@
     context,
     sound = true,
     owner;
-  // Dictado: "speech" (Web Speech API) o "whisper" (VSRecorder local).
   let recMode = "none",
-    recognition = null,
-    recFinal = "",
-    recInterim = "",
-    speechStopping = false,
-    recTimer = 0;
-
-  const loop = $("#vsa-loop"),
-    cut = $("#vsa-cut"),
+    audioURL,
+    playRequest;
+  const cut = $("#vsa-cut"),
     repeat = $("#vsa-repeat"),
-    mode = $("#vsa-mode"),
-    pause = $("#vsa-pause");
-  let conversation = false,
-    pendingSize = null,
+    mode = $("#vsa-mode");
+  let pendingSize = null,
     lastDraft = null,
     lastSpeech = "",
     request,
-    resumeTimer,
-    voiceTimer,
-    prefix = "",
     edited = false;
 
   const sessions = new Map(),
     editor = $("#editor"),
     historyBox = $("#vsa-history");
-  let memory,
-    identity,
-    origin,
-    turn,
-    recorder,
-    closing = false;
+  let memory, identity, origin, turn, recorder;
   const keyNow = () => (editor.open ? editor.dataset.voiceKey : "global");
   function forget() {
     for (const item of sessions.values()) item.capture?.cancel();
@@ -113,11 +96,11 @@
     identity = null;
     memory = null;
     recorder = null;
-    prefix = "";
+
     lastSpeech = "";
-    enableLoop(false);
+
     turn = null;
-    cleanupSpeech();
+
     stopRequest();
     cancel();
     seq++;
@@ -127,7 +110,7 @@
     historyBox.lastElementChild.replaceChildren();
     out.textContent = "";
     actions.replaceChildren();
-    renderHeard("", "");
+
     if (panel.open) panel.close();
   }
   function checkAccount() {
@@ -158,31 +141,6 @@
       pending: pendingSize,
       edited,
     });
-  }
-  function activeCapture(item) {
-    return item === memory && panel.open && valid(seq);
-  }
-  function finishWhisper(item, msg) {
-    item.capture = null;
-    if (!activeCapture(item)) return;
-    recorder = null;
-    recMode = "none";
-    input.value = item.text;
-    edited = !!input.value;
-    input.readOnly = false;
-    setState("idle");
-    out.textContent = msg;
-    mode.textContent = "";
-  }
-  function pauseCapture() {
-    if (recMode === "speech") finishSpeech();
-    else if (recorder?.recording) {
-      recorder.stop();
-      setState("thinking");
-    } else if (recorder) {
-      recorder.cancel();
-      finishWhisper(memory, "En pausa. Se conserva el texto anterior.");
-    }
   }
   function findJob(matches, id) {
     if (!matches.length)
@@ -218,153 +176,127 @@
     request?.abort();
     request = null;
   }
-  function enableLoop(active) {
-    conversation = active;
-    loop.setAttribute("aria-pressed", String(active));
-    clearTimeout(resumeTimer);
-  }
-  function resume() {
-    clearTimeout(resumeTimer);
-    if (
-      !conversation ||
-      !panel.open ||
-      edited ||
-      state !== "idle" ||
-      (actions.children.length && !pendingSize)
-    )
-      return;
-    const id = seq;
-    resumeTimer = setTimeout(() => {
-      if (
-        valid(id) &&
-        conversation &&
-        !edited &&
-        state === "idle" &&
-        !synth?.speaking &&
-        recMode === "none"
-      )
-        onMic();
-    }, 450);
-  }
-  loop.onclick = () => {
-    enableLoop(!conversation);
-    if (conversation && state === "idle") onMic();
-    else if (!conversation && recMode !== "none") cut.click();
-  };
-  cut.onclick = () => {
-    enableLoop(false);
-    if (recMode !== "none") return pauseCapture();
-    if (state === "speaking") {
-      cancel();
-      return;
-    }
-    seq++;
-    stopRequest();
-    cancel();
-    cleanupSpeech();
-    setState("idle");
-    out.textContent = "En pausa. Puedes repetir o escribir.";
-    mode.textContent = "";
-  };
-  repeat.onclick = () => {
-    if (lastSpeech && state === "idle") reply(out.textContent, lastSpeech);
-  };
   function setState(next) {
     state = next;
-    send.disabled =
-      next === "starting" || next === "thinking" || next === "listening";
-    cut.hidden = next === "idle";
-    cut.textContent =
-      next === "listening"
-        ? "Pausar"
-        : next === "speaking"
-          ? "Interrumpir"
-          : "Cancelar";
-    repeat.hidden = next !== "idle" || !lastSpeech || !sound || !voice();
-    pause.hidden = recMode !== "whisper" || next !== "listening";
     panel.dataset.state = next;
-    if (stateEl) stateEl.textContent = STATE_LABELS[next] || "Listo";
-    mic.setAttribute("aria-pressed", next === "listening" ? "true" : "false");
-    mic.disabled =
-      recMode === "whisper" && (next === "thinking" || next === "starting");
-    mic.title =
-      next === "starting"
-        ? "Cancelar"
-        : next === "listening"
-          ? "Pausar"
-          : input.value
-            ? "Continuar"
-            : "Hablar";
-    mic.setAttribute("aria-label", mic.title);
-    $("#vsa-caption").textContent = mic.title;
-    if (next === "idle" && input.value && edited)
-      stateEl.textContent = "En pausa";
+    stateEl.textContent = STATE_LABELS[next];
+    const busy = next === "thinking" || next === "starting",
+      recording = next === "listening";
+    send.disabled = busy || recording || !input.value.trim();
+    mic.disabled = busy;
+    mic.textContent = recording ? "Parar" : "Hablar";
+    mic.setAttribute("aria-pressed", String(recording));
+    add.disabled = busy || recording || !input.value.trim();
+    cut.hidden = !busy && next !== "speaking";
+    cut.textContent = next === "speaking" ? "Interrumpir" : "Cancelar";
+    repeat.hidden = next !== "idle" || !lastSpeech || !sound;
+    if (!recording) timerEl.textContent = "0:00 / 2:00";
   }
-
-  function renderHeard(finalText, interimText) {
-    const finalPart = String(finalText || "").trim(),
-      interimPart = String(interimText || "").trim();
-    heard.replaceChildren();
-    if (!finalPart && !interimPart) {
-      heard.hidden = true;
-      return;
-    }
-    heard.hidden = false;
-    if (finalPart) {
-      const span = document.createElement("span");
-      span.className = "vsa-final";
-      span.textContent = finalPart;
-      heard.append(span);
-    }
-    if (interimPart) {
-      if (finalPart) heard.append(" ");
-      const span = document.createElement("span");
-      span.className = "vsa-interim";
-      span.textContent = interimPart;
-      heard.append(span);
-    }
-  }
-
   function cancel() {
     tok++;
-    clearTimeout(voiceTimer);
-    clearTimeout(resumeTimer);
-    synth?.cancel?.();
-    if (state === "speaking") setState("idle");
+    playRequest?.abort();
+    playRequest = null;
+    audio.onended = audio.onerror = null;
+    audio.pause();
+    audio.removeAttribute("src");
+    if (audioURL) URL.revokeObjectURL(audioURL);
+    audioURL = null;
   }
-
-  function voice() {
-    return (synth?.getVoices?.() || []).find(
-      (v) => v.localService && /^es[-_]?/i.test(v.lang),
-    );
+  function unlock() {
+    if (!sound || audioURL) return;
+    // Silencio PCM breve en el mismo elemento durante el gesto.
+    audio.src =
+      "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA";
+    audio.play().catch(() => {});
   }
   function soundLabel() {
-    const available = !!voice();
-    toggle.disabled = !available;
-    const muted = !sound || !available;
-    toggle.classList.toggle("is-muted", muted);
-    toggle.setAttribute("aria-pressed", sound && available ? "true" : "false");
-    const label = !available
-      ? "Sin voz local en este dispositivo"
-      : sound
-        ? "Silenciar voz"
-        : "Activar voz";
-    toggle.setAttribute("aria-label", label);
-    toggle.title = label;
+    toggle.setAttribute("aria-pressed", String(sound));
+    toggle.setAttribute("aria-label", sound ? "Silenciar voz" : "Activar voz");
+    toggle.textContent = sound ? "Voz activa" : "Sin voz";
   }
-  synth?.addEventListener?.("voiceschanged", soundLabel);
+  function playReady(id) {
+    const reset = () => {
+      if (id === tok) setState("idle");
+    };
+    audio.onended = reset;
+    audio.onerror = () => {
+      if (id === tok) {
+        cancel();
+        setState("idle");
+      }
+    };
+    return audio.play().catch(reset);
+  }
+  async function play() {
+    const phrase = lastSpeech;
+    if (!phrase || !sound || !valid(seq) || recMode !== "none") return;
+    const id = ++tok,
+      ctrl = (playRequest = new AbortController());
+    const done = () => {
+      if (id === tok) {
+        cancel();
+        setState("idle");
+      }
+    };
+    setState("speaking");
+    const timeout = setTimeout(() => ctrl.abort(), 30000);
+    try {
+      const r = await VSAuth.request("/ai/speak", {
+        method: "POST",
+        body: JSON.stringify({ text: phrase }),
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+      });
+      const blob = await r.blob();
+      if (id !== tok || !valid(seq)) return;
+      audio.src = audioURL = URL.createObjectURL(blob);
+      await playReady(id);
+    } catch {
+      done();
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
   toggle.onclick = () => {
     sound = !sound;
-    cancel();
+    try {
+      localStorage.setItem("vsa-sound:" + identity, String(sound));
+    } catch {}
     soundLabel();
+    if (!sound && audioURL && state !== "speaking") cancel();
+    if (state === "speaking") {
+      cancel();
+      setState("idle");
+    } else setState(state);
   };
-
+  repeat.onclick = () => {
+    if (audioURL) {
+      setState("speaking");
+      audio.currentTime = 0;
+      return playReady(tok);
+    }
+    unlock();
+    play();
+  };
+  cut.onclick = () => {
+    if (recorder) {
+      recorder.cancel();
+      finishRecording(memory, "Grabación cancelada. Se conserva el texto.");
+      return;
+    }
+    if (state !== "speaking") seq++;
+    stopRequest();
+    cancel();
+    setState("idle");
+  };
   function reply(message, safe) {
     if (turn && !message.endsWith("…")) {
       turn.reply = message.slice(0, 1000);
       historyView();
     }
-    lastSpeech = safe || "";
+    lastSpeech = safe
+      ? safe.replace(/\d+ coincidencias/, "Varias coincidencias")
+      : "";
     out.textContent = message;
     out.classList.toggle("vsa-list", message.includes("\n"));
     cancel();
@@ -373,40 +305,9 @@
       setState(/…$/.test(message) ? "thinking" : "idle");
       return;
     }
-    const v = voice();
-    // La voz solo lee la frase de confirmación, nunca la transcripción ni
-    // secuencias largas de dígitos (teléfonos, referencias...).
-    const spokenText = sound ? String(safe).replace(/\b\d{6,}\b/g, "") : "";
-    if (spokenText && v && panel.open && window.SpeechSynthesisUtterance) {
-      const u = new SpeechSynthesisUtterance(spokenText);
-      u.voice = v;
-      u.lang = v.lang;
-      const t = tok;
-      u.onstart = () => t === tok && panel.open && setState("speaking");
-      u.onend = u.onerror = () => {
-        if (t !== tok || !panel.open || state !== "speaking") return;
-        clearTimeout(voiceTimer);
-        setState("idle");
-        resume();
-      };
-      setState("speaking");
-      voiceTimer = setTimeout(() => {
-        if (t === tok) {
-          cancel();
-          enableLoop(false);
-        }
-      }, 18000);
-      try {
-        synth.speak(u);
-      } catch {
-        u.onerror();
-      }
-      return;
-    }
     setState("idle");
-    resume();
+    if (sound) play();
   }
-
   function option(label, fn) {
     const b = document.createElement("button"),
       id = seq;
@@ -414,7 +315,7 @@
     b.textContent = label;
     b.onclick = async () => {
       if (!valid(id) || b.disabled) return;
-      clearTimeout(resumeTimer);
+
       actions.replaceChildren();
       try {
         await fn();
@@ -499,6 +400,7 @@
       return reply(
         "No he identificado campos. Indica el cliente o el trabajo.",
       );
+    memory.correcting = false;
     lastDraft = Object.fromEntries(fields);
     const original = VSAssistantEngine.measure(text),
       proposed = VSAssistantEngine.measure(lastDraft.descripcion || "");
@@ -537,20 +439,33 @@
           .map(([k, v]) => {
             const old =
               context.dialog && $("#form")?.elements.namedItem(k)?.value;
-            return k + (old ? " · " + old : "") + " → " + v;
+            return (
+              ({
+                cliente: "Cliente",
+                descripcion: "Trabajo",
+                direccion: "Dirección",
+                responsable: "Responsable",
+                notas: "Notas",
+                fecha: "Fecha",
+              }[k] || k) +
+              (old ? " · " + old : "") +
+              " → " +
+              v
+            );
           })
           .join("\n") +
         (uncertain.length ? "\nRevisa: " + uncertain.join(", ") : "") +
         "\nRevisa el borrador antes de guardar.",
-      "Revisa los campos del parte en pantalla.",
+      "Ya tienes el borrador. Revísalo y dime si quieres cambiar algo.",
     );
-    option("Aplicar al borrador", () => {
+    option("Rellenar parte", () => {
       if (!context.dialog) window.vidresOpenJobEditor(null);
       const form = $("#form");
       if (!$("#editor").open) return;
       for (const [k, v] of fields) applyJobField(form, k, v);
       panel.close();
     });
+    option("Corregir hablando", () => record("correct"));
   }
 
   const labels = {
@@ -648,22 +563,23 @@
       return;
     const text = String(rawText ?? input.value)
       .trim()
-      .slice(0, 1000);
+      .slice(0, 6000);
     if (!text) return;
-    if (String(rawText ?? input.value).trim().length > 1000)
-      return reply("Acorta la consulta a 1000 caracteres.");
+    if (String(rawText ?? input.value).trim().length > 6000)
+      return reply("Acorta la consulta a 6000 caracteres.");
     edited = false;
-    memory.provisional = false;
+
     lastSpeech = "";
     mode.textContent = "";
     input.scrollTop = 0;
     const id = ++seq;
     actions.replaceChildren();
-    cancel();
     if (!valid(id)) return;
     setState("thinking");
     out.textContent = "";
     out.classList.remove("vsa-list");
+    historyBox.open = false;
+    $(".vsa-stage").scrollTop = 0;
     turn = { text };
     memory.turns.push(turn);
     memory.turns = memory.turns.slice(-6);
@@ -697,7 +613,7 @@
     if (
       lastDraft &&
       correction &&
-      (conversation ||
+      (memory.correcting ||
         context.dialog === "editor" ||
         /^corrige|^cambia/i.test(text))
     ) {
@@ -709,7 +625,9 @@
       );
     }
     const previous =
-      lastDraft && /^(?:corrige|cambia|mejor|añade|en realidad|no,)/i.test(text)
+      lastDraft &&
+      (memory.correcting ||
+        /^(?:corrige|cambia|mejor|añade|en realidad|no,)/i.test(text))
         ? lastDraft
         : null;
     if (
@@ -768,13 +686,12 @@
     if (!valid(id)) return;
     if (!ai) {
       mode.textContent =
-        "Modo local · " +
-        ({
+        {
           timeout: "Tiempo agotado",
           quota: "Cuota agotada",
           server: "Servicio no disponible",
           network: "Sin conexión",
-        }[reason] || "Gemini no disponible");
+        }[reason] || "";
       if (previous)
         return jobPreview(
           text,
@@ -995,290 +912,73 @@
     }
   }
 
-  function startWhisper() {
-    cleanupSpeech();
+  function finishRecording(item, msg) {
+    item.capture = null;
+    if (item !== memory || !panel.open) return;
+    recorder = null;
+    recMode = "none";
+    input.readOnly = false;
+    input.value = item.text;
+    input.scrollTop = input.scrollHeight;
+    edited = item.edited;
+    setState("idle");
+    out.textContent = msg;
+  }
+  function record(kind) {
+    checkAccount();
+    if (!valid(seq) || recorder || state === "thinking") return;
+    cancel();
+    seq++;
+    lastSpeech = "";
+    actions.replaceChildren();
+    mode.textContent = "";
+    historyBox.open = false;
+    $(".vsa-stage").scrollTop = 0;
     const item = memory;
     item.text = input.value;
-    recMode = "whisper";
+    item.edited = edited;
+    item.status = "starting";
+    out.classList.remove("vsa-list");
+    const append =
+      kind === "append" || (kind === "start" && edited && !pendingSize);
+    recMode = "record";
     input.readOnly = true;
     setState("starting");
-    out.textContent = "Comprobando el servidor de voz…";
-    const capture = window.VSRecorder({
-      pause: () => Number(pause.value),
+    out.textContent = "Esperando permiso del micrófono…";
+    const capture = VSRecorder({
       valid: () =>
         item.capture === capture && identity === VSAuth.user?.id && allowed(),
-      setMessage(msg) {
-        item.status = msg;
-        if (!activeCapture(item)) return;
-        const listening = msg.startsWith("Escuchando");
-        setState(
-          listening
-            ? "listening"
-            : msg.startsWith("Comprobando")
-              ? "starting"
-              : "thinking",
-        );
-        if (listening) stateEl.textContent = "Grabando";
-        out.textContent = listening
-          ? "Whisper · Habla ahora. El texto aparecerá tras cada pausa."
-          : msg;
+      onTime(seconds) {
+        timerEl.textContent =
+          Math.floor(seconds / 60) +
+          ":" +
+          String(seconds % 60).padStart(2, "0") +
+          " / 2:00";
+        if (seconds >= 105)
+          out.textContent = "Últimos 15 segundos. Después podrás añadir más.";
       },
-      onIdle() {
-        finishWhisper(item, item.status);
+      onState(next, msg) {
+        item.status = next;
+        if (item === memory && panel.open) {
+          setState(next);
+          out.textContent = msg;
+        }
       },
       onDone(text) {
-        item.text = [item.text, text].filter(Boolean).join(" ");
+        item.text = [append ? item.text.trim() : "", text]
+          .filter(Boolean)
+          .join(" ");
+        item.correcting = kind === "correct" || (append && item.correcting);
         item.edited = true;
-        finishWhisper(item, "Revisa el texto. Pulsa Continuar o Enviar.");
+        finishRecording(item, "Revisa el texto. Añade más o pulsa Enviar.");
       },
+      onError: (msg) => finishRecording(item, msg),
     });
     recorder = item.capture = capture;
     capture.start();
   }
-  function cleanupSpeech() {
-    if (closing) {
-      closing = false;
-      queueMicrotask(() => {
-        if (panel.open) panel.close();
-      });
-    }
-
-    clearTimeout(recTimer);
-
-    const r = recognition;
-    recognition = null;
-    if (r) {
-      r.onstart = r.onaudiostart = r.onresult = r.onerror = r.onend = null;
-      try {
-        r.abort();
-      } catch {}
-    }
-    speechStopping = false;
-    if (recMode === "speech") recMode = "none";
-  }
-
-  function finishSpeech() {
-    if (!recognition) return;
-    if (state === "starting") {
-      cleanupSpeech();
-      setState("idle");
-      out.textContent = "Inicio cancelado. Se conserva el texto.";
-      return;
-    }
-    speechStopping = true;
-    clearTimeout(recTimer);
-    const r = recognition;
-    recTimer = setTimeout(() => {
-      if (recognition === r) r.onend?.();
-    }, 1600);
-    try {
-      r.stop();
-    } catch {
-      r.onend?.();
-    }
-  }
-  async function noTranscript(message) {
-    enableLoop(false);
-    out.textContent = message;
-    if (
-      closing ||
-      !navigator.mediaDevices?.getUserMedia ||
-      !window.MediaRecorder ||
-      !window.VSRecorder
-    )
-      return;
-    const id = seq;
-    const current = () => valid(id) && recMode === "none" && state === "idle";
-    try {
-      const permission = await navigator.permissions?.query({
-        name: "microphone",
-      });
-      if (permission?.state === "denied") {
-        if (current())
-          out.textContent =
-            "Permiso de micrófono denegado. Revisa los permisos o escribe.";
-        return;
-      }
-    } catch {
-      /* Algunos navegadores solo preguntan al grabar. */
-    }
-    if (!current()) return;
-    const ctrl = new AbortController();
-    const limit = setTimeout(() => ctrl.abort(), 4000);
-    try {
-      const status = await VSAuth.json("/ai/voz", "GET", undefined, {
-        signal: ctrl.signal,
-      });
-      if (!current() || !status?.online) return;
-      option("Repetir con Whisper", startWhisper);
-    } catch {
-      /* El micrófono y el teclado siguen disponibles. */
-    } finally {
-      clearTimeout(limit);
-    }
-  }
-
-  function startSpeech() {
-    const Impl = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Impl) return startWhisper();
-    cleanupSpeech();
-    let r;
-    try {
-      r = new Impl();
-    } catch {
-      return startWhisper();
-    }
-    recMode = "speech";
-    recFinal = "";
-    recInterim = "";
-    speechStopping = false;
-    recognition = r;
-    r.lang = "es-ES";
-    r.interimResults = true;
-    r.continuous = true;
-    r.maxAlternatives = 1;
-    // El reconocimiento gestiona su propio micrófono. No abrir otra pista para el orbe.
-    let started = false;
-    const ready = () => {
-      if (started || recognition !== r || speechStopping || !valid(seq)) return;
-      started = true;
-      clearTimeout(recTimer);
-      setState("listening");
-      out.textContent = "Habla ahora. Pulsa Pausar para revisar.";
-      recTimer = setTimeout(() => {
-        if (recognition === r) finishSpeech();
-      }, 15000);
-    };
-    r.onstart = r.onaudiostart = ready;
-    r.onresult = (event) => {
-      if (recognition !== r || !valid(seq)) return;
-      // Reconstruimos todo el dictado en cada evento: así no se duplican los
-      // fragmentos ya confirmados cuando el navegador reenvía la lista completa.
-      let finalPart = "",
-        interimPart = "";
-      const results = event?.results || [];
-      for (let i = 0; i < results.length; i++) {
-        const result = results[i];
-        const piece = result?.[0]?.transcript || "";
-        if (result.isFinal) finalPart += " " + piece.trim();
-        else interimPart += " " + piece.trim();
-      }
-      if (!finalPart.trim() && !interimPart.trim()) return;
-      ready();
-      recFinal = finalPart.trim();
-      recInterim = interimPart.trim();
-      input.value = [prefix, recFinal, recInterim].filter(Boolean).join(" ");
-      memory.provisional = !!recInterim;
-      edited = true;
-      input.scrollTop = input.scrollHeight;
-      renderHeard([prefix, recFinal].filter(Boolean).join(" "), recInterim);
-      out.textContent = recInterim ? "Texto provisional" : "";
-    };
-    r.onerror = (event) => {
-      if (recognition !== r) return;
-      const error = event?.error || "";
-      const wasClosing = closing;
-      cleanupSpeech();
-      setState("idle");
-      if (recFinal || recInterim) {
-        input.value = [prefix, recFinal, recInterim].filter(Boolean).join(" ");
-        edited = true;
-        enableLoop(false);
-        if (textrow.hidden) keyboard.click();
-        out.textContent =
-          "Dictado interrumpido. Revisa lo recogido antes de enviar.";
-        return;
-      }
-      if (wasClosing) return;
-      if (error === "not-allowed" || error === "audio-capture") {
-        enableLoop(false);
-        out.textContent =
-          error === "not-allowed"
-            ? "Permiso de micrófono denegado. Revisa los permisos o escribe."
-            : "Micrófono no disponible. Comprueba si otra aplicación lo usa.";
-        return;
-      }
-      noTranscript(
-        error === "no-speech"
-          ? "No se detectó voz. Vuelve a dictar."
-          : "Reconocimiento interrumpido. Vuelve a dictar.",
-      );
-    };
-    r.onend = () => {
-      if (recognition !== r) return;
-      if (!valid(seq)) {
-        cleanupSpeech();
-        return;
-      }
-      const text = [prefix, recFinal, recInterim].filter(Boolean).join(" ");
-      cleanupSpeech();
-      setState("idle");
-      if (!recFinal && !recInterim) {
-        noTranscript(
-          started
-            ? "Sin transcripción. Vuelve a dictar."
-            : "El reconocimiento no arrancó. Vuelve a intentarlo.",
-        );
-        return;
-      }
-      input.value = text;
-      edited = true;
-      renderHeard("", "");
-      setState("idle");
-      out.textContent = recInterim
-        ? "Revisa el último fragmento provisional antes de enviar."
-        : "Pulsa Continuar o Enviar.";
-    };
-    setState("starting");
-    out.textContent = "Esperando al micrófono y al permiso del navegador…";
-    recTimer = setTimeout(() => {
-      if (recognition === r && !started) r.onend?.();
-    }, 8000);
-    try {
-      r.start();
-    } catch (e) {
-      r.onerror?.({
-        error: ["NotAllowedError", "SecurityError"].includes(e.name)
-          ? "not-allowed"
-          : "start",
-      });
-    }
-  }
-
-  function onMic() {
-    checkAccount();
-    if (!valid(seq)) return;
-    if (recMode === "speech") {
-      if (speechStopping) return;
-      finishSpeech();
-      return;
-    }
-    if (recMode === "whisper") {
-      if (recorder?.recording) pauseCapture();
-      return;
-    }
-    stopRequest();
-    cancel();
-    seq++;
-    actions.replaceChildren();
-    out.textContent = "";
-    out.classList.remove("vsa-list");
-    prefix = pendingSize && !edited ? "" : input.value.trim();
-    turn = null;
-    input.value = prefix;
-    lastSpeech = "";
-    mode.textContent = "";
-    renderHeard("", "");
-    const Impl = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (Impl) startSpeech();
-    else startWhisper();
-  }
-  mic.onclick = onMic;
-
-  keyboard.onclick = () => {
-    if (recMode !== "none") pauseCapture();
-    input.focus();
-  };
+  mic.onclick = () => (recorder ? recorder.stop() : record("start"));
+  add.onclick = () => record("append");
   function clear() {
     seq++;
     stopRequest();
@@ -1289,29 +989,17 @@
     out.classList.remove("vsa-list");
   }
   input.addEventListener("input", () => {
-    if (recMode === "speech") cleanupSpeech();
-    if (memory) memory.provisional = false;
-    renderHeard("", "");
     mode.textContent = "";
     edited = true;
     clear();
     setState("idle");
   });
-  send.onclick = () => run();
-  function closePanel() {
-    if (recognition) {
-      closing = true;
-      finishSpeech();
-    } else panel.close();
-  }
-  $("#vsa-close").onclick = closePanel;
-  panel.addEventListener("cancel", (e) => {
-    if (recognition) {
-      e.preventDefault();
-      closePanel();
-    }
-  });
-
+  send.onclick = () => {
+    cancel();
+    unlock();
+    run();
+  };
+  $("#vsa-close").onclick = () => panel.close();
   $("#vsa-new").onclick = async () => {
     const id = seq;
     if (
@@ -1325,17 +1013,17 @@
     memory.capture?.cancel();
     recorder = null;
     recMode = "none";
-    cleanupSpeech();
+
     clear();
-    enableLoop(false);
+
     memory = { text: "", turns: [] };
     sessions.set(context.key, memory);
     turn = lastDraft = pendingSize = null;
-    input.value = prefix = "";
+    input.value = "";
     input.readOnly = false;
     edited = false;
     historyView();
-    renderHeard("", "");
+
     mode.textContent = "";
     setState("idle");
     mic.focus();
@@ -1343,20 +1031,19 @@
   function finishPanel() {
     if (panel.open || !memory) return;
     remember();
-    enableLoop(false);
-    cleanupSpeech();
-    if (recorder?.recording) recorder.stop();
-    else if (recorder && memory?.status?.startsWith("Comprobando")) {
+
+    if (recorder && memory.status === "listening") recorder.stop();
+    else if (recorder && memory.status !== "thinking") {
       recorder.cancel();
       memory.capture = null;
     }
     recorder = null;
     recMode = "none";
     memory = turn = null;
-    prefix = input.value = "";
+    input.value = "";
     pendingSize = lastDraft = null;
     clear();
-    renderHeard("", "");
+
     historyView();
     setState("idle");
     if (origin?.isConnected && origin.closest("dialog")?.open) origin.focus();
@@ -1378,6 +1065,11 @@
     origin = e.currentTarget;
     const parent = editor.open ? editor : origin.closest("dialog");
     identity = VSAuth.user.id;
+    try {
+      sound = localStorage.getItem("vsa-sound:" + identity) !== "false";
+    } catch {
+      sound = true;
+    }
     const key = keyNow();
     memory = sessions.get(key) || { text: "", turns: [] };
     sessions.set(key, memory);
@@ -1396,7 +1088,7 @@
       (editor.open ? (key.startsWith("nuevo-") ? "Parte nuevo" : key) : title) +
       " · Asistente";
     clear();
-    cleanupSpeech();
+
     turn = null;
     input.value = memory.text;
     input.scrollTop = 0;
@@ -1406,11 +1098,10 @@
     lastDraft = memory.draft || null;
     pendingSize = memory.pending || null;
     recorder = memory.capture;
-    recMode = recorder ? "whisper" : "none";
+    recMode = recorder ? "record" : "none";
     historyBox.open = false;
     historyView();
-    renderHeard("", "");
-    enableLoop(false);
+
     panel.showModal();
     mic.focus();
     for (const node of [panel, $(".vsa-shell"), $(".vsa-stage")]) {
@@ -1419,8 +1110,7 @@
     setState("idle");
     soundLabel();
     if (recorder) setState("thinking");
-    if (memory.provisional)
-      mode.textContent = "Revisa el último fragmento provisional.";
+
     out.textContent = recorder
       ? "Transcribiendo…"
       : input.value

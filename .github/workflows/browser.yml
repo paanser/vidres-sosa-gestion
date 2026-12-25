@@ -6,6 +6,8 @@ on:
       - .github/workflows/browser.yml
       - tariffs.js
       - scripts/check-browser.cjs
+      - scripts/check-assistant-browser.cjs
+      - scripts/check-voice-browser.cjs
       - scripts/check-quotes-browser.cjs
       - scripts/check-aluminum-browser.cjs
       - scripts/check-job-sheet-browser.cjs
@@ -55,6 +57,8 @@ on:
       - .github/workflows/browser.yml
       - tariffs.js
       - scripts/check-browser.cjs
+      - scripts/check-assistant-browser.cjs
+      - scripts/check-voice-browser.cjs
       - scripts/check-quotes-browser.cjs
       - scripts/check-aluminum-browser.cjs
       - scripts/check-job-sheet-browser.cjs

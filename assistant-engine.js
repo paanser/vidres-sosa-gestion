@@ -23,6 +23,53 @@
   function intent(raw, page) {
     const text = raw.trim().replace(/[.?!]+$/, ""),
       s = norm(text);
+    const greeting =
+      /^(?:(?:hola|buenas|buenas tardes|buenos dias|oye|vale|bueno|pues|por favor|vidres sosa|asistente|escucha)\s+)*/;
+    const rest = s.replace(greeting, "");
+    const wish =
+      /^(?:(?:quiero|necesito|me gustaria|puedes|podrias|podemos|vamos a|tenemos que|hay que)\s+)+/;
+    const core = rest.replace(wish, "");
+    const direct = core.match(
+      /^(?:abrir|abre|crear|crea|hacer|haz|anadir|anade|preparar|prepara)(?:me|nos|le)?\s+(un |el |este )?(nuevo )?parte\b(.*)$/,
+    );
+    const wanted =
+      !direct && core !== rest
+        ? core.match(/^(un |el |este )?(nuevo )?parte\b(.*)$/)
+        : null;
+    const make = direct || wanted;
+    const long = s.split(" ").length >= 9;
+    if (
+      make &&
+      !/^\s*(?:numero|\d|vs-?)/.test(make[3]) &&
+      (make[1] === "un " ||
+        make[2] ||
+        /^\s+de (?:trabajo|obra)\b/.test(make[3]) ||
+        long ||
+        (wanted && !/^\s+(?:de|del)\b/.test(make[3])))
+    )
+      return {
+        action: "draft",
+        text: text
+          .replace(
+            /^.*?\bparte(?:\s+de\s+(?:trabajo|obra))?(?:\s+nuevo)?\s*[,:.]?\s*/i,
+            "",
+          )
+          .replace(/^para\s+/i, "cliente "),
+      };
+    if (
+      long &&
+      /\b(?:parte|trabajo)\b/.test(s) &&
+      /\b(?:quiero|necesito|abrir|crear|hacer|nuevo|preparar)\b/.test(s)
+    )
+      return {
+        action: "draft",
+        text: text
+          .replace(
+            /^.*?\b(?:parte|trabajo)(?:\s+de\s+(?:trabajo|obra))?\s*[,:.]?\s*/i,
+            "",
+          )
+          .replace(/^de\s+(?:trabajo|obra)\b\s*/i, ""),
+      };
     const go = s.match(
       /^(?:abre|abrir|ir a|ve a|lleva[rm]e a) (?:el |la |los |las )?(\w+)$/,
     );

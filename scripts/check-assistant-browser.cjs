@@ -78,6 +78,22 @@ module.exports = async (page) => {
     await click("#vsa-close");
     assert.equal(await el("#form [name=cliente]").inputValue(), "Ana");
     await click("#cancel");
+    await click("#vsa-launch");
+    await ask(
+      "Vidres Sosa, quiero abrir un parte de trabajo que se llama Marta López, vidrio laminado 5,5 canto pulido 2 por 90 para instalar",
+    );
+    assert.match(await el("#vsa-out").innerText(), /Marta López/);
+    assert.match(
+      await el("#vsa-out").innerText(),
+      /Revisa: composición del vidrio/,
+    );
+    await click("#vsa-actions button");
+    assert.equal(await el("#form [name=cliente]").inputValue(), "Marta López");
+    assert.match(
+      await el("#form [name=descripcion]").inputValue(),
+      /laminado 5\+5 canto pulido 2 por 90/,
+    );
+    await click("#cancel");
   }
   assert.ok(
     await page.evaluate(

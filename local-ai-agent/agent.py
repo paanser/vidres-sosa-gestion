@@ -16,6 +16,11 @@ from faster_whisper import WhisperModel
 HOST = "https://vidres-sosa-ia.pausosagomez.workers.dev/agent/ai-jobs/"
 TOKEN = os.environ.pop("VS_VOICE_TOKEN", "")
 ROOT = Path(__file__).resolve().parents[2]
+MODEL = os.getenv("VS_WHISPER", "small")
+THREADS = int(os.getenv("VS_THREADS", "10"))
+VOCABULARY = ("Vidres Sosa. Parte de trabajo. Vidrio laminado 3+3, 4+4, 5+5, 6+6. Vidrio templado. "
+              "Cámara 4-12-4, Climalit, doble acristalamiento. Canto pulido, mampara, espejo, aluminio, "
+              "persiana, ventana, puerta corredera. Medidas en centímetros y milímetros: 2 por 90.")
 
 
 class NoRedirect(http.HTTPRedirectHandler):
@@ -55,6 +60,11 @@ def samples(data):
                 if size > 16000 * 23:
                     raise ValueError()
                 chunks.append(chunk.to_ndarray().flatten())
+        for chunk in resampler.resample(None):
+            size += chunk.samples
+            if size > 16000 * 23:
+                raise ValueError()
+            chunks.append(chunk.to_ndarray().flatten())
     return np.concatenate(chunks)
 
 
@@ -62,8 +72,11 @@ def process(job):
     text = job.get("note")
     if not text:
         audio = samples(base64.b64decode(job["audio"], validate=True))
-        segments, _ = model.transcribe(audio, language="es", beam_size=1,
-                                       vad_filter=True, condition_on_previous_text=False)
+        segments, _ = model.transcribe(audio, language="es", beam_size=5,
+                                       initial_prompt=VOCABULARY, vad_filter=True,
+                                       vad_parameters={"threshold": 0.4, "min_silence_duration_ms": 700,
+                                                       "speech_pad_ms": 300},
+                                       condition_on_previous_text=False)
         text = " ".join(s.text.strip() for s in segments).strip()
     if not text or len(text) > 2000:
         return {"failed": True}
@@ -84,8 +97,12 @@ def process(job):
 
 
 if __name__ == "__main__":
-    model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=2,
-                         download_root=str(ROOT / "voz-models"), local_files_only=True)
+    try:
+        model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=THREADS,
+                             download_root=str(ROOT / "voz-models"), local_files_only=True)
+    except Exception:
+        model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=THREADS,
+                             download_root=str(ROOT / "voz-models"), local_files_only=True)
     if len(sys.argv) == 3 and sys.argv[1] == "--test":
         print(process({"audio": base64.b64encode(Path(sys.argv[2]).read_bytes())}))
         sys.exit()

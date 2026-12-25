@@ -148,7 +148,7 @@
   function jobPreview(text) {
     if (context.dialog && context.dialog !== "editor")
       return reply("Cierra el formulario actual antes de abrir un parte.");
-    const { values } = VSPartParser(text);
+    const { values, uncertain } = VSPartParser(text);
     const fields = Object.entries(values).filter(
       ([k, v]) =>
         v &&
@@ -167,6 +167,7 @@
         : "Nuevo parte") +
         "\n" +
         fields.map(([k, v]) => k + " → " + v).join("\n") +
+        (uncertain?.length ? "\nRevisa: " + uncertain.join(", ") : "") +
         "\nRevisa el borrador antes de guardar.",
       "Revisa los campos del parte en pantalla.",
     );
@@ -295,7 +296,7 @@
     }
     if (q.action !== "search")
       return reply(
-        "Prueba «trabajos de mañana», «busca cliente García», «presupuestos», «pedidos», «notas» o «stock espejo». Para crear, di «nuevo parte cliente Ana, trabajo cambiar vidrio», «nota llamar a Ana» o «nuevo retal de espejo».",
+        "Puedes pedirme «trabajos de mañana», «busca cliente García», «presupuestos», «pedidos», «notas» o «stock espejo». Para crear, di «abrir un parte de trabajo para Ana, cambiar vidrio», «nota llamar a Ana» o «nuevo retal de espejo».",
         "Puedo consultar datos y preparar partes, notas y fichas de stock.",
       );
     if (q.size && !q.size[2])
@@ -318,7 +319,7 @@
       );
       if (!matches.length)
         return reply(
-          "Sin coincidencias. Prueba con menos palabras.",
+          "No he encontrado resultados. Prueba, por ejemplo: «abrir un parte para García», «trabajos de hoy» o «stock espejo».",
           "No encuentro coincidencias.",
         );
       const summary =

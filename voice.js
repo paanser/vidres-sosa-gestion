@@ -63,12 +63,21 @@
     found.sort((a, b) => a.start - b.start || b.end - a.end);
     const filtered = [];
     for (const f of found) {
-      if (filtered.length && f.start < filtered[filtered.length - 1].end)
+      const prev = filtered[filtered.length - 1];
+      if (prev && f.start < prev.end) continue;
+      if (
+        prev &&
+        f.start === prev.end &&
+        f.key === "cliente" &&
+        /(?:se llama|a nombre de)\s*$/i.test(prev.raw) &&
+        /^cliente\s*$/i.test(f.raw)
+      )
         continue;
       filtered.push(f);
     }
     const values = {},
       uncertain = [];
+    let pendingDesc = "";
     for (let i = 0; i < filtered.length; i++) {
       const f = filtered[i],
         next = filtered[i + 1];
@@ -85,8 +94,19 @@
         );
         if (streetName) value = streetName[0] + " " + value;
       }
-      if (f.key === "cliente")
+      if (f.key === "cliente") {
         value = value.replace(/^(?:de|del|la|el)\s+/i, "");
+        const cut = value.search(
+          /[,;]|\s(?:y|con|de)?\s*(?:vidrio|cristal|espejo|laminad|templad|mampara|ventana|puerta|aluminio|climalit|doble|persiana|instalar|colocar|cambiar|sustituir|\d)/i,
+        );
+        if (cut > 0) {
+          const rest = clean(
+            value.slice(cut).replace(/^[\s,;]*(?:y|con)?\s+/i, ""),
+          );
+          value = clean(value.slice(0, cut));
+          if (rest && !pendingDesc) pendingDesc = rest;
+        }
+      }
       if (value && !values[f.key]) values[f.key] = value;
     }
     // Detect a street even when it was spoken without "dirección".
@@ -96,6 +116,7 @@
       );
       if (m) values.direccion = clean(m[0]);
     }
+    if (!values.descripcion && pendingDesc) values.descripcion = pendingDesc;
     // For unstructured speech, infer the task from a recognizable work verb.
     if (!values.descripcion) {
       const sentences = text
@@ -114,6 +135,21 @@
         /\b(?:para|de)\s+((?:don|doña|señor|señora)\s+)?([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,2})(?=\s*[,.;]|$)/,
       );
       if (m && !street.test(m[0])) values.cliente = clean(m[2]);
+    }
+    if (values.descripcion) {
+      const fixed = values.descripcion.replace(
+        /\b(laminad[oa]s?|vidrio|cristal)(\s+)(\d{1,2})\s*(?:\+,?|-|[,.]|m[aá]s)\s*(\d{1,2})\b/gi,
+        "$1$2$3+$4",
+      );
+      if (fixed !== values.descripcion) {
+        if (
+          !/\b(?:laminad[oa]s?|vidrio|cristal)\s+\d{1,2}\+\d{1,2}\b/i.test(
+            values.descripcion,
+          )
+        )
+          uncertain.push("composición del vidrio");
+        values.descripcion = fixed;
+      }
     }
     if (values.fecha) {
       const v = values.fecha.trim(),
@@ -249,7 +285,7 @@
           heard = true;
           last = now;
         }
-        if ((heard && now - last > 1400) || (!heard && now - start > 7000)) {
+        if ((heard && now - last > 2000) || (!heard && now - start > 7000)) {
           silent = !heard;
           clearInterval(tick);
           ctx.close();
@@ -269,7 +305,11 @@
           throw Error("Servidor de voz desconectado.");
         if (!live(id)) return;
         const input = await navigator.mediaDevices.getUserMedia({
-          audio: true,
+          audio: {
+            noiseSuppression: true,
+            echoCancellation: true,
+            autoGainControl: true,
+          },
         });
         if (!live(id)) {
           input.getTracks().forEach((t) => t.stop());

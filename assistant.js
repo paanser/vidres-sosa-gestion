@@ -386,6 +386,7 @@
       d === panel ||
       d.querySelector(".vsa-inline") ||
       d.id === "vs-question" ||
+      d.matches(".sketch-expanded") ||
       !d.querySelector("input,textarea,select")
     )
       return;

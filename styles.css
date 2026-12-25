@@ -9384,6 +9384,7 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
   min-height: 44px;
 }
 .vsa-inline {
+  min-height: 44px;
   margin-bottom: 8px;
   color: #07594e;
   font-weight: 650;

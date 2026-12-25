@@ -1554,6 +1554,7 @@ window.vidresAppReady = (async () => {
     }
   }
   function open(id, prefill = {}) {
+    dlg.dataset.voiceKey = id || "nuevo-" + crypto.randomUUID();
     editing = id;
     convertingNote = id ? "" : prefill.noteId || "";
     form.reset();
@@ -1994,9 +1995,7 @@ window.vidresAppReady = (async () => {
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-voice-job]") && !$("#add").disabled) {
       open(null);
-      $("#voice-panel").open = true;
-      $("#voice-start").focus();
-      $("#voice-panel").scrollIntoView({ block: "center" });
+      $("#voice-job-open").click();
     }
   });
   $("#add").addEventListener("click", () => open(null));

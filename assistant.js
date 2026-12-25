@@ -6,8 +6,6 @@
     out = $("#vsa-out"),
     actions = $("#vsa-actions"),
     mic = $("#vsa-mic"),
-    whisperBtn = $("#vsa-whisper"),
-    stopBtn = $("#vsa-stop"),
     send = $("#vsa-send"),
     synth = window.speechSynthesis,
     toggle = $("#vsa-sound"),
@@ -97,6 +95,124 @@
     voiceTimer,
     prefix = "",
     edited = false;
+
+  const sessions = new Map(),
+    editor = $("#editor"),
+    historyBox = $("#vsa-history");
+  let memory,
+    identity,
+    origin,
+    turn,
+    recorder,
+    closing = false;
+  const keyNow = () => (editor.open ? editor.dataset.voiceKey : "global");
+  function forget() {
+    for (const item of sessions.values()) item.capture?.cancel();
+    sessions.clear();
+    identity = null;
+    memory = null;
+    recorder = null;
+    prefix = "";
+    lastSpeech = "";
+    enableLoop(false);
+    turn = null;
+    cleanupSpeech();
+    stopRequest();
+    cancel();
+    seq++;
+    recMode = "none";
+    input.value = "";
+    lastDraft = pendingSize = null;
+    historyBox.lastElementChild.replaceChildren();
+    out.textContent = "";
+    actions.replaceChildren();
+    renderHeard("", "");
+    if (panel.open) panel.close();
+  }
+  function checkAccount() {
+    if (identity != null && (!allowed() || identity !== VSAuth.user?.id))
+      forget();
+  }
+  window.addEventListener("pagehide", forget);
+  new MutationObserver(checkAccount).observe($(".layout"), {
+    attributes: true,
+    attributeFilter: ["hidden", "inert"],
+  });
+  function historyView() {
+    historyBox.hidden = !memory?.turns.length;
+    historyBox.lastElementChild.replaceChildren(
+      ...(memory?.turns || []).map((t) => {
+        const p = document.createElement("p");
+        p.textContent =
+          "Tú · " + t.text + (t.reply ? "\nAsistente · " + t.reply : "");
+        return p;
+      }),
+    );
+  }
+  function remember() {
+    if (!memory) return;
+    Object.assign(memory, {
+      text: input.value,
+      draft: lastDraft,
+      pending: pendingSize,
+      edited,
+    });
+  }
+  function activeCapture(item) {
+    return item === memory && panel.open && valid(seq);
+  }
+  function finishWhisper(item, msg) {
+    item.capture = null;
+    if (!activeCapture(item)) return;
+    recorder = null;
+    recMode = "none";
+    input.value = item.text;
+    edited = !!input.value;
+    input.readOnly = false;
+    setState("idle");
+    out.textContent = msg;
+    mode.textContent = "";
+  }
+  function pauseCapture() {
+    if (recMode === "speech") finishSpeech();
+    else if (recorder?.recording) {
+      recorder.stop();
+      setState("thinking");
+    } else if (recorder) {
+      recorder.cancel();
+      finishWhisper(memory, "En pausa. Se conserva el texto anterior.");
+    }
+  }
+  function findJob(matches, id) {
+    if (!matches.length)
+      return reply(
+        "No hay un parte accesible con esos datos. Revisa el número o el cliente.",
+      );
+    reply(
+      matches.length === 1
+        ? "Confirma el parte que quieres abrir."
+        : "Hay varios partes. Elige uno o indica el número.",
+    );
+    for (const job of matches.slice(0, 8))
+      option("Abrir " + job.id + " · " + job.cliente, async () => {
+        if (
+          !(await VSUI.confirm(
+            "¿Abrir " +
+              job.id +
+              "?" +
+              (editor.open
+                ? " Se descartarán los cambios sin guardar del formulario actual."
+                : ""),
+          )) ||
+          !valid(id) ||
+          !vidresGetJobs().some((j) => j.id === job.id)
+        )
+          return;
+        panel.close();
+        if (editor.open) editor.close();
+        vidresOpenJobEditor(job.id);
+      });
+  }
   function stopRequest() {
     request?.abort();
     request = null;
@@ -131,11 +247,12 @@
   }
   loop.onclick = () => {
     enableLoop(!conversation);
-    if (conversation && state === "idle" && !edited) onMic();
+    if (conversation && state === "idle") onMic();
     else if (!conversation && recMode !== "none") cut.click();
   };
   cut.onclick = () => {
     enableLoop(false);
+    if (recMode !== "none") return pauseCapture();
     if (state === "speaking") {
       cancel();
       return;
@@ -144,11 +261,6 @@
     stopRequest();
     cancel();
     cleanupSpeech();
-    if (recMode === "whisper") {
-      recorder.cancel();
-      recMode = "none";
-      input.value = prefix;
-    }
     setState("idle");
     out.textContent = "En pausa. Puedes repetir o escribir.";
     mode.textContent = "";
@@ -156,23 +268,29 @@
   repeat.onclick = () => {
     if (lastSpeech && state === "idle") reply(out.textContent, lastSpeech);
   };
-  const STATE_ICONS = (s) =>
-    s === "listening"
-      ? "Detener escucha"
-      : s === "thinking"
-        ? "Pensando"
-        : "Hablar con el asistente";
   function setState(next) {
     state = next;
+    send.disabled = next === "thinking" || next === "listening";
     cut.hidden = next === "idle";
-    cut.textContent = next === "speaking" ? "Interrumpir" : "Cancelar";
+    cut.textContent =
+      next === "listening"
+        ? "Pausar"
+        : next === "speaking"
+          ? "Interrumpir"
+          : "Cancelar";
     repeat.hidden = next !== "idle" || !lastSpeech || !sound || !voice();
     pause.hidden = recMode !== "whisper" || next !== "listening";
     panel.dataset.state = next;
     if (stateEl) stateEl.textContent = STATE_LABELS[next] || "Listo";
     mic.setAttribute("aria-pressed", next === "listening" ? "true" : "false");
-    mic.setAttribute("aria-label", STATE_ICONS(next));
-    mic.title = next === "listening" ? "Detener escucha" : "Hablar";
+    mic.disabled = recMode === "whisper" && next === "thinking";
+    mic.title =
+      next === "listening" ? "Pausar" : input.value ? "Continuar" : "Hablar";
+    mic.setAttribute("aria-label", mic.title);
+    $("#vsa-caption").textContent = mic.title;
+    if (next === "idle" && input.value && edited)
+      stateEl.textContent = "En pausa";
+
     if (next !== "listening") setLevel(0);
   }
   function setLevel(value) {
@@ -288,6 +406,10 @@
   };
 
   function reply(message, safe) {
+    if (turn && !message.endsWith("…")) {
+      turn.reply = message.slice(0, 1000);
+      historyView();
+    }
     lastSpeech = safe || "";
     out.textContent = message;
     out.classList.toggle("vsa-list", message.includes("\n"));
@@ -354,7 +476,8 @@
     panel.open &&
     allowed() &&
     owner === VSAuth.user.id &&
-    context.page === window.vidresQuotePage;
+    context.page === window.vidresQuotePage &&
+    context.key === keyNow();
 
   function navigate(fn) {
     if (
@@ -565,8 +688,10 @@
   }
 
   async function run(rawText) {
+    checkAccount();
     if (!allowed() || !panel.open) return;
-    if (recMode !== "none" || request || state === "thinking") return;
+    if (recMode !== "none" || request || state === "thinking" || !valid(seq))
+      return;
     const text = String(rawText ?? input.value)
       .trim()
       .slice(0, 1000);
@@ -574,8 +699,10 @@
     if (String(rawText ?? input.value).trim().length > 1000)
       return reply("Acorta la consulta a 1000 caracteres.");
     edited = false;
+    memory.provisional = false;
     lastSpeech = "";
     mode.textContent = "";
+    input.scrollTop = 0;
     const id = ++seq;
     actions.replaceChildren();
     cancel();
@@ -583,6 +710,14 @@
     setState("thinking");
     out.textContent = "";
     out.classList.remove("vsa-list");
+    turn = { text };
+    memory.turns.push(turn);
+    memory.turns = memory.turns.slice(-6);
+    historyView();
+    const matches =
+      (!context.dialog || context.dialog === "editor") &&
+      VSFindJob(text, vidresGetJobs());
+    if (matches) return findJob(matches, id);
     // 1) Gemini en el Worker (si está configurado y responde a tiempo).
     let ai = null;
     const unit = text.match(
@@ -605,7 +740,13 @@
     const correction = text.match(
       /^(?:corrige |cambia )?(cliente|direccion|dirección|notas|responsable|descripción|descripcion)\s*(?:a |: *)?(.+)$/i,
     );
-    if (conversation && lastDraft && correction) {
+    if (
+      lastDraft &&
+      correction &&
+      (conversation ||
+        context.dialog === "editor" ||
+        /^corrige|^cambia/i.test(text))
+    ) {
       const key = correction[1].toLowerCase().replace("ó", "o");
       return jobPreview(
         text,
@@ -614,11 +755,22 @@
       );
     }
     const previous =
-      conversation &&
-      lastDraft &&
-      /^(?:corrige|cambia|mejor|añade|en realidad|no,)/i.test(text)
+      lastDraft && /^(?:corrige|cambia|mejor|añade|en realidad|no,)/i.test(text)
         ? lastDraft
         : null;
+    if (
+      lastDraft &&
+      /^(?:de |medidas? |mide |y )/i.test(text) &&
+      VSAssistantEngine.measure(text)
+    )
+      return jobPreview(
+        text,
+        {
+          ...lastDraft,
+          descripcion: [lastDraft.descripcion, text].filter(Boolean).join(" "),
+        },
+        "Medidas añadidas",
+      );
     if (!previous) lastDraft = null;
     const ctrl = new AbortController();
     request = ctrl;
@@ -889,58 +1041,48 @@
     }
   }
 
-  // Grabador Whisper local (VSRecorder): se usa como respaldo automático cuando
-  // el navegador no soporta SpeechRecognition o el dictado en vivo falla.
-  const recorder = window.VSRecorder(
-    panel,
-    whisperBtn,
-    stopBtn,
-    send,
-    send,
-    input,
-    (msg) => {
-      if (!panel.open) return;
-      if (/^Escuchando/.test(msg)) {
-        setState("listening");
-        out.textContent = "Whisper · Habla ahora. Se detiene tras una pausa.";
-        out.classList.remove("vsa-list");
-      } else if (/^(Transcribiendo|Comprobando)/.test(msg)) {
-        setState("thinking");
-        out.textContent = "Un momento…";
-        out.classList.remove("vsa-list");
-      } else {
-        if (recMode === "whisper") recMode = "none";
-        setState("idle");
-        out.textContent = msg;
-        out.classList.remove("vsa-list");
-      }
-    },
-    () => {
-      if (!panel.open) return;
-      recMode = "none";
-      renderHeard(input.value, "");
-      if (prefix) {
-        edited = true;
-        enableLoop(false);
-        if (textrow.hidden) keyboard.click();
-        out.textContent = "Revisa el texto antes de enviarlo.";
-        return;
-      }
-      out.textContent = "";
-      run();
-    },
-    {
-      auto: () => true,
+  function startWhisper() {
+    cleanupSpeech();
+    const item = memory;
+    item.text = input.value;
+    recMode = "whisper";
+    input.readOnly = true;
+    setState("thinking");
+    out.textContent = "Comprobando el servidor de voz…";
+    const capture = window.VSRecorder({
       pause: () => Number(pause.value),
-      valid: () => valid(seq),
-      onIdle: () => {
-        if (recMode === "whisper") recMode = "none";
-        if (panel.open) setState("idle");
+      valid: () =>
+        item.capture === capture && identity === VSAuth.user?.id && allowed(),
+      setMessage(msg) {
+        item.status = msg;
+        if (!activeCapture(item)) return;
+        const listening = msg.startsWith("Escuchando");
+        setState(listening ? "listening" : "thinking");
+        if (listening) stateEl.textContent = "Grabando";
+        out.textContent = listening
+          ? "Whisper · Habla ahora. El texto aparecerá tras cada pausa."
+          : msg;
       },
-    },
-  );
-
+      onIdle() {
+        finishWhisper(item, item.status);
+      },
+      onDone(text) {
+        item.text = [item.text, text].filter(Boolean).join(" ");
+        item.edited = true;
+        finishWhisper(item, "Revisa el texto. Pulsa Continuar o Enviar.");
+      },
+    });
+    recorder = item.capture = capture;
+    capture.start();
+  }
   function cleanupSpeech() {
+    if (closing) {
+      closing = false;
+      queueMicrotask(() => {
+        if (panel.open) panel.close();
+      });
+    }
+
     clearTimeout(recTimer);
     stopMeter();
     const r = recognition;
@@ -986,7 +1128,7 @@
     recognition = r;
     r.lang = "es-ES";
     r.interimResults = true;
-    r.continuous = false;
+    r.continuous = true;
     r.maxAlternatives = 1;
     r.onresult = (event) => {
       if (recognition !== r || !valid(seq)) return;
@@ -1003,11 +1145,17 @@
       }
       recFinal = finalPart.trim();
       recInterim = interimPart.trim();
-      renderHeard(recFinal, speechStopping ? "" : recInterim);
+      input.value = [prefix, recFinal, recInterim].filter(Boolean).join(" ");
+      memory.provisional = !!recInterim;
+      edited = true;
+      input.scrollTop = input.scrollHeight;
+      renderHeard([prefix, recFinal].filter(Boolean).join(" "), recInterim);
+      out.textContent = recInterim ? "Texto provisional" : "";
     };
     r.onerror = (event) => {
       if (recognition !== r) return;
       const error = event?.error || "";
+      const wasClosing = closing;
       cleanupSpeech();
       setState("idle");
       if (recFinal || recInterim) {
@@ -1019,7 +1167,7 @@
           "Dictado interrumpido. Revisa lo recogido antes de enviar.";
         return;
       }
-      if (error === "aborted") return;
+      if (wasClosing || error === "aborted") return;
       if (
         ["not-allowed", "service-not-allowed", "audio-capture"].includes(error)
       ) {
@@ -1030,7 +1178,11 @@
       }
       if (error === "no-speech") {
         setState("idle");
-        out.textContent = "No te he oído. Toca el micrófono para repetir.";
+        out.textContent = "Sin transcripción. Puedes repetir con Whisper.";
+        option("Repetir con Whisper", () => {
+          prefix = input.value.trim();
+          startWhisper();
+        });
         return;
       }
       // Red, permisos o servicio del navegador: pasamos a Whisper sin fricción.
@@ -1046,19 +1198,20 @@
       cleanupSpeech();
       setState("idle");
       if (!recFinal && !recInterim) {
-        out.textContent = "No te he oído. Toca el micrófono para repetir.";
+        out.textContent = "Sin transcripción. Puedes repetir con Whisper.";
+        option("Repetir con Whisper", () => {
+          prefix = input.value.trim();
+          startWhisper();
+        });
         return;
       }
       input.value = text;
-      renderHeard(text, "");
-      if (recInterim || prefix || text.length > 1000) {
-        edited = true;
-        enableLoop(false);
-        if (textrow.hidden) keyboard.click();
-        out.textContent = "Revisa el texto antes de enviarlo.";
-        return;
-      }
-      run();
+      edited = true;
+      renderHeard("", "");
+      setState("idle");
+      out.textContent = recInterim
+        ? "Revisa el último fragmento provisional antes de enviar."
+        : "Pulsa Continuar o Enviar.";
     };
     setState("listening");
     try {
@@ -1067,33 +1220,26 @@
       cleanupSpeech();
       return startWhisper();
     }
+    if (recognition !== r) return;
     startMeter(r);
+    out.textContent =
+      "Si no aparece texto, pulsa Pausar para revisar el dictado.";
     recTimer = setTimeout(() => {
       if (recognition !== r) return;
       finishSpeech();
     }, 15000);
   }
 
-  function startWhisper() {
-    cleanupSpeech();
-    recMode = "whisper";
-    renderHeard("", "");
-    actions.replaceChildren();
-    out.textContent = "";
-    out.classList.remove("vsa-list");
-    setState("listening");
-    whisperBtn.click();
-  }
-
   function onMic() {
-    if (!panel.open || !allowed()) return;
+    checkAccount();
+    if (!valid(seq)) return;
     if (recMode === "speech") {
       if (speechStopping) return;
       finishSpeech();
       return;
     }
     if (recMode === "whisper") {
-      if (!stopBtn.disabled) stopBtn.click();
+      if (recorder?.recording) pauseCapture();
       return;
     }
     stopRequest();
@@ -1102,7 +1248,8 @@
     actions.replaceChildren();
     out.textContent = "";
     out.classList.remove("vsa-list");
-    prefix = edited ? input.value.trim() : "";
+    prefix = pendingSize && !edited ? "" : input.value.trim();
+    turn = null;
     input.value = prefix;
     lastSpeech = "";
     mode.textContent = "";
@@ -1114,19 +1261,9 @@
   mic.onclick = onMic;
 
   keyboard.onclick = () => {
-    const open = textrow.hidden;
-    textrow.hidden = !open;
-    keyboard.classList.toggle("is-active", open);
-    keyboard.setAttribute("aria-expanded", open ? "true" : "false");
-    keyboard.setAttribute(
-      "aria-label",
-      open ? "Ocultar teclado" : "Escribir consulta",
-    );
-    clearTimeout(resumeTimer);
-    if (open && recMode !== "none") cut.click();
-    if (open) setTimeout(() => input.focus(), 0);
+    if (recMode !== "none") pauseCapture();
+    input.focus();
   };
-
   function clear() {
     seq++;
     stopRequest();
@@ -1138,6 +1275,7 @@
   }
   input.addEventListener("input", () => {
     if (recMode === "speech") cleanupSpeech();
+    if (memory) memory.provisional = false;
     renderHeard("", "");
     mode.textContent = "";
     edited = true;
@@ -1145,39 +1283,93 @@
     setState("idle");
   });
   send.onclick = () => run();
-  input.onkeydown = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+  function closePanel() {
+    if (recognition) {
+      closing = true;
+      finishSpeech();
+    } else panel.close();
+  }
+  $("#vsa-close").onclick = closePanel;
+  panel.addEventListener("cancel", (e) => {
+    if (recognition) {
       e.preventDefault();
-      run();
-    }
-  };
-  $("#vsa-close").onclick = () => panel.close();
-  panel.addEventListener("close", () => {
-    enableLoop(false);
-    prefix = "";
-    pendingSize = lastDraft = null;
-    clear();
-    cleanupSpeech();
-    if (recMode === "whisper") {
-      if (!stopBtn.disabled) stopBtn.click();
-      recMode = "none";
-    }
-    renderHeard("", "");
-    setState("idle");
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      cancel();
-      cleanupSpeech();
-      if (panel.open) panel.close();
+      closePanel();
     }
   });
 
+  $("#vsa-new").onclick = async () => {
+    const id = seq;
+    if (
+      (input.value || memory.turns.length || recMode !== "none") &&
+      !(await VSUI.confirm(
+        "¿Borrar solo el dictado y la conversación actuales?",
+      ))
+    )
+      return;
+    if (!valid(id)) return;
+    memory.capture?.cancel();
+    recorder = null;
+    recMode = "none";
+    cleanupSpeech();
+    clear();
+    enableLoop(false);
+    memory = { text: "", turns: [] };
+    sessions.set(context.key, memory);
+    turn = lastDraft = pendingSize = null;
+    input.value = prefix = "";
+    input.readOnly = false;
+    edited = false;
+    historyView();
+    renderHeard("", "");
+    mode.textContent = "";
+    setState("idle");
+    mic.focus();
+  };
+  function finishPanel() {
+    if (panel.open || !memory) return;
+    remember();
+    enableLoop(false);
+    cleanupSpeech();
+    if (recorder?.recording) recorder.stop();
+    else if (recorder && memory?.status?.startsWith("Comprobando")) {
+      recorder.cancel();
+      memory.capture = null;
+    }
+    recorder = null;
+    recMode = "none";
+    memory = turn = null;
+    prefix = input.value = "";
+    pendingSize = lastDraft = null;
+    clear();
+    renderHeard("", "");
+    historyView();
+    setState("idle");
+    if (origin?.isConnected && origin.closest("dialog")?.open) origin.focus();
+  }
+  panel.addEventListener("close", finishPanel);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && panel.open) panel.close();
+  });
+  new MutationObserver(() => {
+    if (panel.open && context.key !== keyNow()) panel.close();
+  }).observe(editor, {
+    attributes: true,
+    attributeFilter: ["open", "data-voice-key"],
+  });
   function show(e) {
     if (!allowed() || panel.open) return;
-    const parent = e.currentTarget.closest("dialog");
+    finishPanel();
+    checkAccount();
+    origin = e.currentTarget;
+    const parent = editor.open ? editor : origin.closest("dialog");
+    identity = VSAuth.user.id;
+    const key = keyNow();
+    memory = sessions.get(key) || { text: "", turns: [] };
+    sessions.set(key, memory);
+
     owner = VSAuth.user.id;
     context = {
+      key,
       page: window.vidresQuotePage,
       dialog: parent ? parent.id || "modal" : "",
     };
@@ -1185,19 +1377,24 @@
       parent?.querySelector("h2")?.textContent?.trim() ||
       PAGES[context.page] ||
       "Asistente";
-    $("#vsa-context").textContent = title + " · Asistente";
-    input.value = "";
-    textrow.hidden = true;
-    keyboard.classList.remove("is-active");
-    keyboard.setAttribute("aria-expanded", "false");
-    keyboard.setAttribute("aria-label", "Escribir consulta");
+    $("#vsa-context").textContent =
+      (editor.open ? (key.startsWith("nuevo-") ? "Parte nuevo" : key) : title) +
+      " · Asistente";
     clear();
     cleanupSpeech();
-    recMode = "none";
-    renderHeard("", "");
-    edited = false;
+    turn = null;
+    input.value = memory.text;
+    input.scrollTop = 0;
+    input.readOnly = !!memory.capture;
+    edited = memory.edited || false;
     mode.textContent = "";
-    pendingSize = lastDraft = null;
+    lastDraft = memory.draft || null;
+    pendingSize = memory.pending || null;
+    recorder = memory.capture;
+    recMode = recorder ? "whisper" : "none";
+    historyBox.open = false;
+    historyView();
+    renderHeard("", "");
     enableLoop(false);
     panel.showModal();
     mic.focus();
@@ -1206,10 +1403,18 @@
     }
     setState("idle");
     soundLabel();
-    out.textContent = GREETING;
+    if (recorder) setState("thinking");
+    if (memory.provisional)
+      mode.textContent = "Revisa el último fragmento provisional.";
+    out.textContent = recorder
+      ? "Transcribiendo…"
+      : input.value
+        ? "Texto recuperado. Puedes continuar o editarlo."
+        : GREETING;
     out.classList.remove("vsa-list");
   }
   $("#vsa-launch").onclick = show;
+  $("#voice-job-open").onclick = show;
   function mount(d) {
     if (
       !d.open ||
@@ -1225,10 +1430,7 @@
     b.className = "vsa-inline";
     b.textContent = "Asistente";
     b.onclick = show;
-    const target =
-      d.id === "editor" ? $("#voice-panel") : d.querySelector("form") || d;
-    if (d.id === "editor") target.before(b);
-    else target.prepend(b);
+    (d.querySelector("form") || d).prepend(b);
   }
   new MutationObserver((records) => {
     for (const r of records) {

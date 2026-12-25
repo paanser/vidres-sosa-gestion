@@ -10,14 +10,15 @@ module.exports = async (page) => {
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await el("[data-voice-job]").click();
-    await el("#voice-transcript").fill(
+    assert.equal(await el("#vsa-text").inputValue(), "");
+    await el("#vsa-text").fill(
       "Cliente Ana, trabajo cambiar cristal, dirección calle Mayor 15, estado Finalizado",
     );
-    await page.evaluate(() => (window.probarPregunta = true));
-    await el("#voice-apply").click();
-    await el("#vs-question [data-question-accept]").waitFor();
+    assert.equal(await el("#voice-job-open").count(), 1);
+    await el("#vsa-send").click();
+    await el("#vsa-actions button").waitFor();
     assert.equal(await el("#form [name=cliente]").inputValue(), "");
-    await el("#vs-question [data-question-accept]").click();
+    await el("#vsa-actions button").click();
     await page.waitForFunction(
       () => document.querySelector("#form [name=cliente]").value === "Ana",
     );
@@ -29,12 +30,15 @@ module.exports = async (page) => {
     assert.ok(
       await el("#editor").evaluate((d) => d.scrollWidth <= d.clientWidth + 1),
     );
-    await el("#voice-transcript").fill("Abre el parte número 999999");
-    await el("#voice-ai").click();
-    assert.match(await el("#voice-message").innerText(), /accesible/);
+    await el("#voice-job-open").click();
+    await el("#vsa-text").fill("Abre el parte número 999999");
+    await el("#vsa-send").click();
+    assert.match(await el("#vsa-out").innerText(), /accesible/);
+    await el("#vsa-close").click();
     await el("#cancel").click();
   }
   await page.evaluate(() => {
+    window.SpeechRecognition = window.webkitSpeechRecognition = undefined;
     window.probarPregunta = false;
     vidresGetJobs().push({
       id: "VS-0123",
@@ -62,9 +66,9 @@ module.exports = async (page) => {
       },
     }),
   );
-  await el("#voice-start").click();
+  await el("#vsa-mic").click();
   await page.waitForFunction(() =>
-    document.querySelector("#voice-message").innerText.includes("desconectado"),
+    document.querySelector("#vsa-out").innerText.includes("desconectado"),
   );
   online = true;
   await page.evaluate(() => {
@@ -77,19 +81,120 @@ module.exports = async (page) => {
       return dest.stream;
     };
   });
-  await el("#voice-start").click();
+  await el("#vsa-mic").click();
   await page.waitForFunction(
-    () => !document.querySelector("#voice-stop").disabled,
+    () => document.querySelector("#vsa-state").textContent === "Grabando",
   );
   await page.waitForTimeout(600);
-  await el("#voice-stop").click();
+  await el("#vsa-mic").click();
   await page.waitForFunction(() =>
-    document.querySelector("#voice-transcript").value.includes("123"),
+    document.querySelector("#vsa-text").value.includes("123"),
   );
   assert.ok(uploaded);
-  await el("#voice-ai").click();
+  await el("#vsa-send").click();
+  await el("#vsa-actions button").click();
   await page.waitForFunction(
     () => document.querySelector("#form [name=cliente]").value === "Voz prueba",
   );
+  await el("#cancel").click();
+  let sent = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/ai/assistant")) sent++;
+  });
+  await page.evaluate(() => {
+    vidresGetJobs().push({
+      ...vidresGetJobs().find((j) => j.id === "VS-0123"),
+      id: "VS-0124",
+    });
+    window.captures = 0;
+    window.SpeechRecognition = class {
+      start() {
+        window.sr = this;
+        window.captures++;
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {}
+    };
+  });
+  const openJob = async (id, global = false) => {
+    await page.evaluate((id) => vidresOpenJobEditor(id), id);
+    if (global)
+      await page.evaluate(() => document.querySelector("#vsa-launch").click());
+    else await el("#voice-job-open").click();
+    await el("#vsa-text").waitFor();
+  };
+  const closeJob = async () => {
+    await el("#vsa-close").click();
+    await el("#cancel").click();
+  };
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await openJob("VS-0123");
+    await el("#vsa-text").fill("");
+    await el("#vsa-mic").click();
+    await page.evaluate(() => {
+      document.querySelector("#vsa-launch").click();
+      const data = {
+        results: [
+          Object.assign([{ transcript: "dos cristales" }], { isFinal: false }),
+        ],
+      };
+      window.late = sr.onresult;
+      sr.onresult(data);
+      sr.onresult(data);
+    });
+    assert.equal(await el("#vsa-text").inputValue(), "dos cristales");
+    await el("#vsa-cut").click();
+    await el("#vsa-close").click();
+    await page.evaluate(() => document.querySelector("#vsa-launch").click());
+    await el("#vsa-mic").click();
+    await page.evaluate(() =>
+      sr.onresult({
+        results: [
+          Object.assign([{ transcript: "de 80 por 120" }], { isFinal: true }),
+        ],
+      }),
+    );
+    assert.equal(
+      await el("#vsa-text").inputValue(),
+      "dos cristales de 80 por 120",
+    );
+    await el("#vsa-text").fill("tres cristales de 80 por 120");
+    await closeJob();
+    await openJob("VS-0124", true);
+    await page.evaluate(() => late({ results: [[{ transcript: "tarde" }]] }));
+    assert.ok(!(await el("#vsa-text").inputValue()).includes("cristales"));
+    await el("#vsa-text").fill("Solo B");
+    await closeJob();
+    await openJob("VS-0123");
+    assert.equal(
+      await el("#vsa-text").inputValue(),
+      "tres cristales de 80 por 120",
+    );
+    await closeJob();
+  }
+  assert.equal(await page.evaluate(() => window.captures), 4);
+  assert.equal(sent, 0);
+  await openJob("VS-0123");
+  for (let i = 0; i < 7; i++) {
+    await el("#vsa-text").fill("Abre el parte número " + (9100 + i));
+    await el("#vsa-send").click();
+  }
+  assert.equal(await el("#vsa-history p").count(), 6);
+  await el("#vsa-new").click();
+  await page.waitForFunction(() => !document.querySelector("#vsa-text").value);
+  assert.equal(await el("#vsa-history p").count(), 0);
+  await closeJob();
+  await openJob("VS-0124");
+  assert.equal(await el("#vsa-text").inputValue(), "Solo B");
+  await closeJob();
+
+  await page.evaluate(() => {
+    VSAuth.user.id = "otra-cuenta";
+  });
+  await openJob("VS-0124");
+  assert.equal(await el("#vsa-text").inputValue(), "");
   console.log("PASS voz, confirmación, apertura y campos a 390 y 1280 px");
 };

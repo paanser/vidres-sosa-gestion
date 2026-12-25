@@ -83,7 +83,7 @@ module.exports = async (page, root) => {
   assert.equal(design.closeRadius, "50%");
   assert.equal(design.closeLabel, "Cerrar asistente");
   assert.ok(design.micW >= 64 && design.micH >= 64);
-  assert.equal(design.keyboardHidden, true);
+  assert.equal(design.keyboardHidden, false);
   assert.match(design.context, /· Asistente$/);
   assert.match(design.text, /¿Qué necesitas\?/);
   assert.ok(
@@ -91,7 +91,9 @@ module.exports = async (page, root) => {
   );
   await click("#vsa-keyboard");
   await el("#vsa-textrow").waitFor({ state: "visible" });
-  assert.equal(await el("#vsa-keyboard").getAttribute("aria-expanded"), "true");
+  assert.ok(
+    await el("#vsa-text").evaluate((n) => n === document.activeElement),
+  );
   await click("#vsa-close");
 
   // 2. Sin SpeechRecognition: respaldo automático al grabador Whisper local.
@@ -137,7 +139,7 @@ module.exports = async (page, root) => {
   });
   await click("#vsa-mic");
   await page.waitForFunction(
-    () => !document.querySelector("#vsa-stop").disabled,
+    () => document.querySelector("#vsa-state").textContent === "Grabando",
   );
   assert.equal(
     await el("#vs-assistant-dialog").evaluate((d) => d.dataset.state),
@@ -145,9 +147,14 @@ module.exports = async (page, root) => {
   );
   await page.waitForTimeout(300);
   await click("#vsa-mic");
+  await page.waitForFunction(() =>
+    document.querySelector("#vsa-text").value.includes("600123456"),
+  );
+  assert.equal(await el("#vsa-actions button").count(), 0);
+  await click("#vsa-send");
   await el("#vsa-actions button").waitFor();
   assert.match(await el("#vsa-out").innerText(), /600123456/);
-  assert.match(await el("#vsa-heard .vsa-final").innerText(), /600123456/);
+  assert.match(await el("#vsa-text").inputValue(), /600123456/);
   assert.ok(await page.evaluate(() => !spoken.join("").includes("600123456")));
   await click("#vsa-close");
 
@@ -179,6 +186,7 @@ module.exports = async (page, root) => {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await click("#vsa-launch");
+  await el("#vsa-text").fill("");
   await click("#vsa-mic");
   assert.equal(
     await el("#vs-assistant-dialog").evaluate((d) => d.dataset.state),
@@ -247,11 +255,13 @@ module.exports = async (page, root) => {
     });
     r.onend();
   });
+  assert.equal(await el("#vsa-actions button").count(), 0);
+  await click("#vsa-send");
   await el("#vsa-actions button").waitFor();
   const liveResult = await el("#vs-assistant-dialog").evaluate((d) => ({
     state: d.dataset.state,
     stateText: d.querySelector("#vsa-state").textContent,
-    heard: d.querySelector("#vsa-heard").innerText,
+    heard: d.querySelector("#vsa-text").value,
     out: d.querySelector("#vsa-out").innerText,
     pill: d.querySelector("#vsa-actions button").textContent,
   }));
@@ -276,7 +286,7 @@ module.exports = async (page, root) => {
       const items = [
         "#vsa-title",
         "#vsa-close",
-        "#vsa-heard",
+        "#vsa-text",
         "#vsa-out",
         "#vsa-actions button",
         "#vsa-mic",
@@ -345,9 +355,10 @@ module.exports = async (page, root) => {
     window.webkitSpeechRecognition = FailingSpeechRecognition;
   });
   await click("#vsa-launch");
+  await el("#vsa-text").fill("");
   await click("#vsa-mic");
   await page.waitForFunction(
-    () => !document.querySelector("#vsa-stop").disabled,
+    () => document.querySelector("#vsa-state").textContent === "Grabando",
   );
   assert.equal(
     await el("#vs-assistant-dialog").evaluate((d) => d.dataset.state),
@@ -355,6 +366,11 @@ module.exports = async (page, root) => {
   );
   await page.waitForTimeout(250);
   await click("#vsa-mic");
+  await page.waitForFunction(() =>
+    document.querySelector("#vsa-text").value.includes("600123456"),
+  );
+  assert.equal(await el("#vsa-actions button").count(), 0);
+  await click("#vsa-send");
   await el("#vsa-actions button").waitFor();
   assert.match(await el("#vsa-out").innerText(), /600123456/);
   await click("#vsa-close");
@@ -378,6 +394,7 @@ module.exports = async (page, root) => {
   });
 
   await click("#vsa-launch");
+  await el("#vsa-text").fill("");
   await click("#vsa-mic");
   await page.evaluate(() => {
     const r = window.__srList.at(-1),

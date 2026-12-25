@@ -10238,3 +10238,75 @@ label.exp-sheet-photo:has(> input[type="checkbox"]) {
     animation: none !important;
   }
 }
+
+#vsa-send {
+  width: auto;
+  padding: 0 15px;
+  border-radius: 22px;
+  font-weight: 650;
+}
+#vsa-history {
+  width: 100%;
+  text-align: left;
+  color: #bce5ef;
+  font-size: 0.9rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#vsa-history summary {
+  cursor: pointer;
+  padding: 8px;
+}
+#vsa-caption {
+  position: absolute;
+  top: calc(100% + 3px);
+  color: #e0f6ff;
+  font-size: 13px;
+  font-weight: 600;
+}
+#vsa-mic {
+  position: relative;
+}
+.vsa-dock {
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+}
+#vs-assistant-dialog .vsa-tools {
+  gap: 4px;
+  padding: 4px;
+}
+#vs-assistant-dialog .vsa-tools button {
+  font-size: 13px;
+  padding: 5px 9px;
+}
+#vs-assistant-dialog .vsa-stage:has(.vsa-actions:not(:empty)) .vsa-orbwrap {
+  display: none;
+}
+#vs-assistant-dialog .vsa-stage:has(.vsa-actions:not(:empty)) {
+  gap: 6px;
+}
+#vsa-text {
+  font-size: 16px;
+}
+.vsa-textrow:focus-within {
+  border-color: #86edff;
+}
+@media (max-height: 600px) {
+  #vs-assistant-dialog .vsa-orbwrap {
+    display: none;
+  }
+  .vsa-dock {
+    padding-top: 2px;
+  }
+}
+
+#vs-assistant-dialog #vsa-send,
+#vs-assistant-dialog .vsa-actions button:first-child {
+  color: #052631 !important;
+}
+#vs-assistant-dialog .vsa-mic svg {
+  color: #052631;
+}
+#vs-assistant-dialog #vsa-text {
+  line-height: 1.4;
+  padding: 6px 0;
+}

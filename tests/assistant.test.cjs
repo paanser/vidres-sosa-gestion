@@ -70,6 +70,14 @@ test("el parser extrae cliente y descripción técnica sin perder medidas", () =
     document: { querySelector: () => el },
     navigator: {},
   });
+  const jobs = [
+    { id: "VS-0012", cliente: "Ana" },
+    { id: "VS-0014", cliente: "Ana" },
+  ];
+  assert.equal(win.VSFindJob("Abre el parte número 12.", jobs)[0], jobs[0]);
+  assert.equal(win.VSFindJob("Abre el parte de Ana", jobs).length, 2);
+  assert.equal(win.VSFindJob("Abre el parte número 45", jobs).length, 0);
+  assert.equal(win.VSFindJob("Abre un parte para Ana", jobs), null);
   const { values, uncertain } = win.VSPartParser(
     "que se llama Marta López, vidrio laminado 5,5 canto pulido 2 por 90 para instalar",
   );

@@ -1,14 +1,6 @@
 "use strict";
 (() => {
-  const dialog = document.querySelector("#editor"),
-    form = document.querySelector("#form");
-  const button = document.querySelector("#voice-start"),
-    stop = document.querySelector("#voice-stop"),
-    apply = document.querySelector("#voice-apply"),
-    transcript = document.querySelector("#voice-transcript"),
-    message = document.querySelector("#voice-message");
-  const aiButton = document.querySelector("#voice-ai");
-  const setMessage = (s) => (message.textContent = s);
+  const form = document.querySelector("#form");
   const clean = (s) =>
     String(s || "")
       .trim()
@@ -179,18 +171,7 @@
     return { values, uncertain };
   }
   window.VSPartParser = parse;
-  window.VSRecorder = function (
-    dialog,
-    button,
-    stop,
-    apply,
-    aiButton,
-    transcript,
-    setMessage,
-    onDone,
-    opts,
-  ) {
-    let suggestion = null;
+  window.VSRecorder = function ({ setMessage, onDone, valid, pause, onIdle }) {
     let silent = false;
     let generation = 0,
       recorder,
@@ -208,24 +189,14 @@
         if (pending === ctrl) pending = null;
       }
     }
-    function busy(active) {
-      button.disabled =
-        apply.disabled =
-        aiButton.disabled =
-        transcript.readOnly =
-          active;
-      stop.disabled = !active || recorder?.state !== "recording";
-    }
     function release() {
       clearTimeout(timer);
       if (recorder?.state === "recording") recorder.stop();
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
       recorder = null;
-      stop.disabled = true;
     }
-    const live = (id) =>
-      id === generation && dialog.open && (opts?.valid?.() ?? true);
+    const live = (id) => id === generation && valid();
     async function send(id, blob) {
       try {
         if (!live(id)) return;
@@ -255,14 +226,7 @@
               "No se entendió el dictado. Repite o escribe el texto.",
             );
           if (status === "done") {
-            suggestion = transcript.value.trim() ? null : result.fields;
-            transcript.value = [transcript.value.trim(), result.transcript]
-              .filter(Boolean)
-              .join(". ");
-            setMessage(
-              "Revisa el texto y elige abrir un parte o rellenar el borrador.",
-            );
-            onDone?.();
+            onDone(result.transcript);
             return;
           }
         }
@@ -270,10 +234,8 @@
       } catch (e) {
         if (live(id)) {
           setMessage(e.message);
-          opts?.onIdle?.("error");
+          onIdle("error");
         }
-      } finally {
-        if (live(id)) busy(false);
       }
     }
     function autoStop(input, id) {
@@ -302,9 +264,9 @@
           heard = true;
           last = now;
         }
-        if (opts?.pause) silent = !heard;
+        silent = !heard;
         if (
-          (heard && now - last > (opts?.pause?.() || 2000)) ||
+          (heard && now - last > (pause() || 2000)) ||
           (!heard && now - start > 7000)
         ) {
           silent = !heard;
@@ -314,10 +276,10 @@
         }
       }, 100);
     }
-    button.onclick = async () => {
+    async function start() {
       const id = ++generation;
       silent = false;
-      busy(true);
+
       try {
         if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
           throw Error("Micrófono no disponible.");
@@ -344,17 +306,16 @@
           if (live(id)) {
             release();
             if (silent) {
-              busy(false);
               setMessage("No te he oído.");
-              opts?.onIdle?.("silence");
+              onIdle("silence");
               return;
             }
             send(id, new Blob(parts));
           }
         };
         recorder.start();
-        busy(true);
-        if (opts?.auto?.()) {
+
+        {
           try {
             autoStop(input, id);
           } catch {
@@ -368,155 +329,42 @@
       } catch (e) {
         if (live(id)) {
           release();
-          busy(false);
-          opts?.onIdle?.("error");
+
           setMessage(
             (e.name === "Error"
               ? e.message
               : "No se pudo acceder al micrófono.") +
               " Puedes escribir o dictar con el teclado.",
           );
+          onIdle("error");
         }
       }
-    };
-    stop.onclick = release;
-    transcript.oninput = () => {
-      suggestion = null;
-    };
-    function reset() {
-      generation++;
-      pending?.abort();
-      release();
-      busy(false);
-      transcript.value = "";
-      suggestion = null;
-      setMessage("Nada se guarda en el parte hasta pulsar Guardar.");
     }
-    dialog.addEventListener("close", reset);
-    window.addEventListener("pagehide", reset);
+
     return {
-      cancel: reset,
-      suggested: () => suggestion,
-      live,
-      current: () => generation,
+      start,
+      stop: release,
+      get recording() {
+        return recorder?.state === "recording";
+      },
+      cancel() {
+        generation++;
+        pending?.abort();
+        release();
+      },
     };
   };
-  const { suggested, live, current } = window.VSRecorder(
-    dialog,
-    button,
-    stop,
-    apply,
-    aiButton,
-    transcript,
-    setMessage,
-  );
-  const command =
-    /^(?:abre|abrir|busca|buscar|mu[eé]strame)\s+(?:el\s+)?(?:parte|trabajo)\s+(?:(?:n[uú]mero|de|del cliente)\s+)?(.+)$/i;
-  aiButton.onclick = async () => {
-    const id = current();
-    const raw = clean(transcript.value);
-    const query = clean(raw.match(command)?.[1] || raw).toLowerCase();
-    if (!query)
-      return setMessage(
-        "Indica el número del parte o el nombre completo del cliente.",
-      );
-    const num = query.match(/^(?:vs[\s-]*)?(\d+)$/i);
-    const matches = window
-      .vidresGetJobs()
-      .filter((j) =>
-        num
-          ? j.id === "VS-" + num[1].padStart(4, "0")
-          : j.cliente.trim().toLowerCase() === query,
-      );
-    if (matches.length !== 1)
-      return setMessage(
-        matches.length
-          ? "Varios partes. Indica el número exacto."
-          : "No hay un parte accesible con esos datos.",
-      );
-    const job = matches[0];
-    if (
-      !(await VSUI.confirm(
-        "¿Abrir " +
-          job.id +
-          " · " +
-          VSUtils.jobLabel(job) +
-          "? Se descartarán los cambios sin guardar del formulario actual.",
-      )) ||
-      !live(id)
-    )
-      return;
-    dialog.addEventListener("close", () => window.vidresOpenJobEditor(job.id), {
-      once: true,
-    });
-    dialog.close();
-  };
-  apply.onclick = async () => {
-    const id = current(),
-      text = clean(transcript.value);
-    if (!text) return setMessage("Primero dicta o escribe el parte.");
-    if (command.test(text)) return aiButton.click();
-    const { values, uncertain } = parse(text);
-    const changes = [];
-    for (const key of [
-      "cliente",
-      "descripcion",
-      "direccion",
-      "responsable",
-      "fecha",
-      "notas",
-    ]) {
-      const field = form.elements[key],
-        value = clean(values[key] || suggested()?.[key]);
-      if (
-        !field ||
-        field.disabled ||
-        field.readOnly ||
-        !value ||
-        value === field.value
-      )
-        continue;
-      if (
-        (field.maxLength > 0 && value.length > field.maxLength) ||
-        (key === "fecha" &&
-          (!/^\d{4}-\d\d-\d\d$/.test(value) ||
-            !Number.isFinite(Date.parse(value)) ||
-            new Date(value).toISOString().slice(0, 10) !== value)) ||
-        (field.options && ![...field.options].some((o) => o.value === value))
-      ) {
-        uncertain.push(key);
-        continue;
-      }
-      changes.push({ field, key, value });
-    }
-    if (!changes.length)
-      return setMessage(
-        "Sin cambios. Prueba «cliente Ana, trabajo cambiar cristal».",
-      );
-    if (
-      !(await VSUI.confirm(
-        "¿Aplicar estos datos al borrador?\n" +
-          changes
-            .map(
-              (c) =>
-                c.key +
-                " → " +
-                c.value +
-                (c.field.value ? " (sustituye el valor actual)" : ""),
-            )
-            .join("\n") +
-          "\nRevisa antes de guardar.",
-      )) ||
-      !live(id)
-    )
-      return;
-    for (const { field, value } of changes) {
-      field.value = value;
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    setMessage(
-      (uncertain.length ? "Revisa " + uncertain.join(", ") + ". " : "") +
-        "Borrador pendiente de revisar y guardar.",
+  window.VSFindJob = function (text, jobs) {
+    const match = clean(text).match(
+      /^(?:abre|abrir|busca|buscar|mu[eé]strame)\s+(?:el\s+)?(?:parte|trabajo)\s+(?:(?:n[uú]mero|de|del cliente)\s+)?(.+)$/i,
+    );
+    if (!match || /^(?:nuevo|para)\b/i.test(match[1])) return null;
+    const query = match[1].toLowerCase(),
+      num = query.match(/^(?:vs[\s-]*)?(\d+)$/i);
+    return jobs.filter((j) =>
+      num
+        ? j.id === "VS-" + num[1].padStart(4, "0")
+        : j.cliente.trim().toLowerCase() === query,
     );
   };
 })();

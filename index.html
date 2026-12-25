@@ -250,6 +250,10 @@
           </button>
         </header>
         <div class="vsa-stage">
+          <details id="vsa-history" hidden>
+            <summary>Últimos turnos</summary>
+            <div></div>
+          </details>
           <div class="vsa-orbwrap" aria-hidden="true">
             <span class="vsa-halo"></span>
             <span class="vsa-ring"></span>
@@ -267,6 +271,7 @@
           ></div>
         </div>
         <div class="vsa-tools">
+          <button type="button" id="vsa-new">Nueva conversación</button>
           <button type="button" id="vsa-loop" aria-pressed="false">
             Conversación
           </button>
@@ -277,10 +282,9 @@
             <option value="4000">4 s</option>
           </select>
         </div>
-        <div id="vsa-textrow" class="vsa-textrow" hidden>
+        <div id="vsa-textrow" class="vsa-textrow">
           <textarea
             rows="2"
-            maxlength="2000"
             id="vsa-text"
             placeholder="Escribe lo que necesitas…"
             aria-label="Escribe tu consulta"
@@ -291,9 +295,7 @@
             aria-label="Enviar consulta"
             title="Enviar"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 12h13M13 6l6 6-6 6" />
-            </svg>
+            Enviar
           </button>
         </div>
         <div class="vsa-dock" role="group" aria-label="Controles del asistente">
@@ -302,7 +304,6 @@
             id="vsa-keyboard"
             class="vsa-dockbtn"
             aria-label="Escribir consulta"
-            aria-expanded="false"
             aria-controls="vsa-textrow"
             title="Escribir"
           >
@@ -319,7 +320,8 @@
             aria-pressed="false"
             title="Hablar"
           >
-            <svg class="vsa-ic-mic" viewBox="0 0 24 24" aria-hidden="true">
+            <span id="vsa-caption" aria-hidden="true">Hablar</span
+            ><svg class="vsa-ic-mic" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="9" y="3" width="6" height="11" rx="3" />
               <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" />
             </svg>
@@ -345,25 +347,6 @@
             </svg>
           </button>
         </div>
-        <button
-          type="button"
-          id="vsa-whisper"
-          class="vsa-sr"
-          tabindex="-1"
-          aria-hidden="true"
-        >
-          Dictado
-        </button>
-        <button
-          type="button"
-          id="vsa-stop"
-          class="vsa-sr"
-          tabindex="-1"
-          aria-hidden="true"
-          disabled
-        >
-          Detener dictado
-        </button>
       </div>
     </dialog>
     <div class="layout" hidden inert>
@@ -580,63 +563,9 @@
           ></p>
         </div>
         <div class="job-editor-body">
-          <details id="voice-panel" class="voice-panel">
-            <summary>
-              <svg class="vs-icon" aria-hidden="true" focusable="false">
-                <use href="#icono-microfono"></use>
-              </svg>
-              Asistente de voz · Abrir o rellenar parte
-            </summary>
-            <p class="muted">
-              «Abre el parte número 123» o «Cliente Ana, trabajo cambiar
-              cristal, dirección calle Mayor 15». El audio pasa temporalmente
-              por Cloudflare y se transcribe en el equipo de la empresa.
-            </p>
-            <div class="voice-buttons">
-              <button type="button" id="voice-start" class="primary">
-                <svg class="vs-icon" aria-hidden="true" focusable="false">
-                  <use href="#icono-microfono"></use>
-                </svg>
-                <span>Empezar a dictar</span>
-              </button>
-              <button type="button" id="voice-stop" disabled>
-                <svg class="vs-icon" aria-hidden="true" focusable="false">
-                  <use href="#icono-detener"></use>
-                </svg>
-                <span>Detener</span>
-              </button>
-            </div>
-            <label
-              >Transcripción (puedes corregirla o usar el micrófono del
-              teclado)<textarea
-                id="voice-transcript"
-                rows="3"
-                placeholder="Aquí aparecerá lo que dictes…"
-              ></textarea>
-            </label>
-            <div class="voice-buttons">
-              <button type="button" id="voice-ai" class="primary">
-                <svg class="vs-icon" aria-hidden="true" focusable="false">
-                  <use href="#icono-destellos"></use>
-                </svg>
-                <span>Abrir parte dictado</span>
-              </button>
-              <button type="button" id="voice-apply">
-                <svg class="vs-icon" aria-hidden="true" focusable="false">
-                  <use href="#icono-marca"></use>
-                </svg>
-                <span>Revisar y rellenar</span>
-              </button>
-            </div>
-            <p
-              id="voice-message"
-              class="muted"
-              role="status"
-              aria-live="polite"
-            >
-              No se guardará nada sin pulsar Guardar.
-            </p>
-          </details>
+          <button type="button" class="vsa-inline" id="voice-job-open">
+            Dictar o abrir parte
+          </button>
           <div class="job-client-field">
             <label
               >Cliente<input
@@ -1566,8 +1495,8 @@
     </dialog>
 
     <script src="ai-config.js"></script>
-    <script src="auth.js?v=20261225-voz-turnos"></script>
-    <script src="pwa.js?v=20261225-voz-turnos"></script>
-    <script src="loader.js?v=20261225-voz-turnos"></script>
+    <script src="auth.js?v=20261225-dictado-unico"></script>
+    <script src="pwa.js?v=20261225-dictado-unico"></script>
+    <script src="loader.js?v=20261225-dictado-unico"></script>
   </body>
 </html>
